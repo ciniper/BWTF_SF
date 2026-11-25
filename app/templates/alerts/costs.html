@@ -45,6 +45,7 @@
 {% include "_icons.html" %}{% from "_frame.html" import topbar, page_head, footer, tabbar with context %}
 {{ topbar() }}
 <div class="wrap">
+  {{ admin_tabs("costs") }}
   {% call page_head("Running costs", "What the site would cost each month at any number of subscribers: published prices, the alert record, and what the site uses today.", None, "How this is counted") %}
     <p>One alert per station posting in the State's record and one per station a reported discharge flags, per zone, averaged over {{ data.rates.years[0] }}–{{ data.rates.years[1] }}.
     The site collects changes in a fixed {{ data.email_planning.batch_window_minutes }}-minute window and suppresses same-day repeats. These historical station counts are a conservative monthly-volume estimate, not a replay of that batching policy. Paid email plans are sized for the busiest month, which runs {{ data.rates.busiest_month_factor }} times an average month;
@@ -54,8 +55,6 @@
     Vercel uses the existing $20/month Pro plan, its $20 usage credit, and Flat Rate CDN capacity tiers. Supabase stays free while the projection is within 500 MB of database space and 5 GB/month of uncached egress; exceeding either models Pro.
     The optional domain purchase remains at {{ data.thresholds.domain_from }} subscribers, independently of hosting plans. Infrastructure prices were checked on {{ data.infrastructure_prices_checked }}; other prices on {{ data.prices_checked }}.</p>
   {% endcall %}
-
-  {{ admin_tabs("costs") }}
 
   {% if data.today %}<p class="today">Today: <b>{{ data.today.subscribers }}</b> subscriber{{ '' if data.today.subscribers == 1 else 's' }}, <b>{{ data.today.texting }}</b> by text, averaging <b>{{ data.today.alerts_per_year }}</b> alerts a year from the zones they chose.</p>{% endif %}
 
