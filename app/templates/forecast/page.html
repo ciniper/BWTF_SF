@@ -269,7 +269,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 <p><b>Two forecasts, different questions.</b> SewerCast shows same-day discharge impact risk by beach zone, using the model’s historical outfall mapping. Water Quality Forecast assigns a modeled risk level to each beach zone using same-day discharge likelihood and lingering effects from earlier discharges. Both update every 30 minutes. Its percentage is a model score used to assign a risk level, not a calibrated probability of contamination, a bacteria concentration or a measurement of the water.</p>
 <p><b>Stage 1: how much rain?</b> Daily rainfall comes from NOAA's Downtown and Oceanside gauges; recent hourly observations and ICON weather forecasts supply the live forecast's inputs.</p>
 <p><b>Stage 2: will the combined sewer system discharge?</b> The current model uses daily rain, recent rain totals, the three-hour rain peak and south wind during rain to estimate discharge likelihood by basin. It was trained on the city's filed discharge records, including older reports from 2011. These basin probabilities feed the Stage 3 mapping shown in SewerCast.</p>
-<p><b>Stage 3: which beaches?</b> The model maps a basin's discharge chance to beach groups using the outfalls that post those beaches and the historical share of discharge days on which those outfalls discharged, grouped by estimated event size. This is a statistical mapping, not a simulation of currents or a direct observation at the beach.</p>
+<p><b>Stage 3: which beaches?</b> The model maps a basin's discharge chance to beach groups using the outfalls that post those beaches and the historical share of discharge days on which those outfalls discharged, grouped by estimated event size. This is a statistical mapping, not a simulation of currents or a direct observation at the beach. A discharge advisory elsewhere in the same basin can raise a beach's modeled risk; basin adjustment badges describe that model input, while current beach advisories are shown separately below.</p>
 <p><b>Stage 4: for how long?</b> Bacteria samples after past discharges inform how risk may linger, by beach group, event size and days since discharge. The beach forecast combines the same-day mapped discharge chance with lingering effects from the previous seven days. A discharge day counts as affected in this forecast; the percentage is not the probability of a particular lab result.</p>
 <p><b>Stage 5: live corrections.</b> SFPUC discharge advisories and lab results can adjust the model's numbers. An advisory still posted at a beach group can hold its risk up; it does not establish that a discharge is still flowing. A reduction requires complete panels below limits at every station in the group on the same collection date, with no unresolved advisory or newer pending sample. Results arriving in batches remain partial until then. The toggle shows the model with or without these corrections.</p>
 <p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Current default rules do not raise risk for elevated dry-weather samples without a recent discharge. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
@@ -348,8 +348,8 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;
 const badge = (kind, icon, label) => `<span class="badge ${kind}">${ic(icon)}${esc(label)}</span>`;
 // Live corrections (live_v2, src/models/live_rules.py): how a number moved and why.
 const RULE_BADGE = {
-    cso_onset:             a => ['danger', 'octagon-alert', 'discharge observed'],
-    cso_anchor_prev_day:   a => ['danger', 'octagon-alert', 'discharge observed (flag next day)'],
+    cso_onset:             a => ['muted', 'octagon-alert', 'basin discharge advisory recorded'],
+    cso_anchor_prev_day:   a => ['muted', 'octagon-alert', 'basin model adjusted from next-day advisory'],
     no_flag_downgrade:     a => ['muted', 'trending-down', `no discharge flag${a.quiet_days ? ` · ${a.quiet_days} quiet day${a.quiet_days === 1 ? '' : 's'} after` : ' overnight'} · ${pct(a.from)}% → ${pct(a.to)}%`],
     sample_elevated_floor: a => ['danger', 'microscope', `sample elevated · held ≥ ${pct(a.to)}%`],
     sample_dry_floor:      a => ['warn', 'microscope', `sample elevated, dry weather · ≥ ${pct(a.to)}%`],
@@ -360,12 +360,23 @@ const RULE_BADGE = {
     overflow_nearby:       a => ['warn', 'octagon-alert', `discharge flagged nearby · ${pct(a.from)}% → ${pct(a.to)}%`],
 };
 const ruleBadge = (rule, a) => { const f = RULE_BADGE[rule]; return f ? badge(...f(a || {})) : ''; };
+// Stage-1 observations locate a basin, not an individual beach. Never render
+// them as a local discharge observation on every beach card in that basin.
+function basinRuleBadge(basin, a) {
+    const name = (BASIN_META[basin] || {}).name || basin;
+    if (a.rule === 'cso_onset') return badge('muted', 'octagon-alert', `${name} basin model adjustment · discharge advisory in basin`);
+    if (a.rule === 'cso_anchor_prev_day') return badge('muted', 'octagon-alert', `${name} basin model adjustment · advisory recorded next day`);
+    const f = RULE_BADGE[a.rule];
+    if (!f) return '';
+    const [kind, icon, label] = f(a);
+    return badge(kind, icon, `${name} basin · ${label}`);
+}
 // every live-rule badge that touches a zone: its basins' stage-1 rules and its groups' stage-2 rules
 function liveBadgesZone(day, zk) {
     const live = day.live_corrections || {}; const out = [];
     const groups = ZONE_GROUPS[zk] || [];
     const basins = new Set(groups.map(g => Object.keys(ZONE_GROUPS_BY_BASIN).find(b => (ZONE_GROUPS_BY_BASIN[b] || []).includes(g))).filter(Boolean));
-    for (const b of basins) { const a = (live.stage1 || {})[b]; if (a) out.push(ruleBadge(a.rule, a)); }
+    for (const b of basins) { const a = (live.stage1 || {})[b]; if (a) out.push(basinRuleBadge(b, a)); }
     for (const g of groups) { const a = (live.groups || {})[g]; if (a) out.push(ruleBadge(a.rule, a)); }
     for (const g of groups) {
         const evidence = (day.sample_evidence || {})[g];
@@ -760,7 +771,7 @@ function renderPredictionCards(day, actual) {
                 <div class="basin-name">${ic(meta.icon)} ${esc(meta.name)}</div>
                 <div class="basin-prob" style="color:${r.color}">${p == null ? 'Unavailable' : pct(p) + '%'}</div>
                 <div class="basin-bar"><div class="basin-bar-fill" style="width:${pct(p)}%;background:${r.color}"></div></div>
-                <div class="basin-detail">${esc(meta.desc)}${current.mode === 'live' ? ' · same-day discharge probability' : ' · modeled beach risk' + (key !== 'citywide' && dp[key] != null ? ' · same-day discharge ' + pct(dp[key]) + '%' : '')}${observed ? ' · ' + badge('danger', 'octagon-alert', 'discharge observed') : ''}${s1 ? ' · ' + ruleBadge(s1.rule, s1) : ''}</div>
+                <div class="basin-detail">${esc(meta.desc)}${current.mode === 'live' ? ' · same-day discharge probability' : ' · modeled beach risk' + (key !== 'citywide' && dp[key] != null ? ' · same-day discharge ' + pct(dp[key]) + '%' : '')}${observed ? ' · ' + badge('muted', 'octagon-alert', 'discharge advisory recorded in this basin') : ''}${s1 ? ' · ' + basinRuleBadge(key, s1) : ''}</div>
                 ${groups.length ? '<div class="status-line"><span class="mute">Beach impact scores:</span>' + groups.map(([g, v]) => `<span class="badge muted">${esc(g)} ${pct(v)}%</span>` + ((live.groups || {})[g] ? ruleBadge(live.groups[g].rule, live.groups[g]) : '')).join('') + '</div>' : ''}`;
             el.appendChild(card);
         }
