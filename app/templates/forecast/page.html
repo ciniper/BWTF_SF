@@ -612,7 +612,7 @@ function stage3Zones(day) {
 }
 function stage3Note(day) {
     const count = Object.keys(stage3Zones(day)).length;
-    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot produced with those scores; reloading this page cannot add them. ') + 'Stage 3 maps the selected day’s combined sewer discharge risk to beach zones using historical outfall patterns. No lingering effects or lab measurements. Model scores, not calibrated contamination probabilities.';
+    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot produced with those scores; reloading this page cannot add them. ') + 'Stage 3 maps the selected day’s combined sewer discharge risk to beach zones using historical outfall patterns. With live corrections on, a station’s recorded discharge-advisory onset sets its zone to 100% for that event day. A continuing advisory alone does not establish a new event each day. No lingering effects or lab measurements; this is not a contamination probability.';
 }
 function forecastRisk(day) {
     if (currentView !== 'basins') return worstZone(day);
@@ -645,6 +645,7 @@ function renderLive(data) {
     timeline.innerHTML = '';
     days.forEach(day => {
         const m = forecastRisk(day), r = m == null ? { cls: '', color: 'var(--muted)' } : riskInfo(m);
+        const observed = currentView === 'basins' && stage3ObservedZones(day).length > 0;
         const card = document.createElement('div');
         card.className = 'day-card g-' + r.cls + (day.is_today ? ' today' : '');
         card.dataset.date = day.date;
@@ -652,9 +653,9 @@ function renderLive(data) {
             <div class="day-label ${day.is_today ? 'today-label' : ''}">${esc(day.label)}</div>
             <div class="day-rain">${ic('droplets')} <span class="amount">${fmtIn(day.rain_inches)}</span></div>
             <div class="day-prob" style="color:${r.color}">${m == null ? '—' : pct(m) + '%'}</div>
-            <div class="day-risk" style="color:${r.color}">${m == null ? 'Unavailable' : r.label}</div>
+            <div class="day-risk" style="color:${r.color}">${observed ? 'Observed' : m == null ? 'Unavailable' : r.label}</div>
             <div class="day-bar"><div class="day-bar-fill" style="width:${pct(m)}%;background:${r.color}"></div></div>
-            <div class="day-source">${currentView === 'basins' ? 'Same-day impact score' : 'Model risk score'}</div>
+            <div class="day-source">${observed ? 'Discharge reported' : currentView === 'basins' ? 'Same-day impact score' : 'Model risk score'}</div>
             <div class="day-source">${rainSourceLabel(day)}</div>`;
         card.onclick = () => selectDay(day);
         timeline.appendChild(card);
@@ -715,22 +716,47 @@ function renderBanner(day) {
         banner.innerHTML = '<div class="eyebrow">' + esc(forecastTitle()) + ' · ' + esc(dayTitle(day)) + '</div><h2>' + headline + '</h2><p class="sub">' + stage3Note(day) + '</p>';
         return;
     }
+    const observedZones = currentView === 'basins' ? stage3ObservedZones(day) : [];
+    if (observedZones.length) {
+        const banner = document.getElementById('riskBanner');
+        banner.className = 'risk-banner';
+        banner.innerHTML = '<div class="eyebrow">' + esc(forecastTitle()) + ' · ' + esc(dayTitle(day)) + '</div><h2>Discharge reported in ' +
+            observedZones.map(key => esc(ZONES.find(z => z.key === key).label)).join(', ') + '.</h2><p class="sub">' + stage3Note(day) + '</p>';
+        return;
+    }
     setBanner(m, { when: whenWord(day), eyebrow: forecastTitle() + ' · ' + dayTitle(day), sub: currentView === 'basins' ? stage3Note(day) : liveFacts(day, m) });
 }
 
 // Zone (or basin) cards for one prediction day; `actual` (model check) adds
 // the verdict badge.
+function stage3Observations(day, zone) {
+    return showLiveCorrections ? ((day.stage3_observations || {})[zone] || []) : [];
+}
+function stage3ObservedZones(day) {
+    const values = stage3Zones(day);
+    return ZONE_ORDER.filter(key => values[key] === 1 && stage3Observations(day, key).length > 0);
+}
+function beachStatus(beach) { return beach.has_cso ? 'cso' : beach.status; }
+function currentDischargeBadge(day, zone) {
+    if (currentMode !== 'live' || !day.is_today) return '';
+    const names = ((lastLiveData || {}).beach_status || [])
+        .filter(b => b.zone === zone && beachStatus(b) === 'cso').map(b => b.name);
+    return names.length ? badge('danger', 'octagon-alert', `Current SFPUC discharge advisory active: ${names.join(', ')}`) : '';
+}
 function renderStage3Cards(day) {
     const values = stage3Zones(day);
     document.getElementById('detail').innerHTML = ZONE_ORDER.map(key => {
         const z = ZONES.find(z => z.key === key), p = values[key];
+        const observations = stage3Observations(day, key);
+        const observed = observations.length > 0 && p === 1;
         const r = p == null ? { color: 'var(--muted)', label: 'Unavailable' } : riskInfo(p);
         return `<div class="basin-card" style="border-color:${r.color}">
             <div class="basin-name">${ic(ZONE_ICON[key])} ${esc(z.label)}</div>
-            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${r.label}</span></div>
+            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${observed ? 'Observed' : r.label}</span></div>
             <div class="basin-bar"><div class="basin-bar-fill" style="width:${p == null ? 0 : pct(p)}%;background:${r.color}"></div></div>
-            <div class="basin-detail">${p == null ? 'No Stage 3 score available for this zone.' : 'Same-day discharge impact score · No lingering effects'}</div>
-            <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div></div>`;
+            <div class="basin-detail">${observed ? 'Discharge reported for this day · SFPUC advisory onset at ' + observations.map(o => esc(o.name)).join(', ') : p == null ? 'No Stage 3 score available for this zone.' : 'Same-day modeled discharge impact score · No lingering effects'}</div>
+            <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
+            <div class="status-line">${currentDischargeBadge(day, key)}</div></div>`;
     }).join('');
 }
 function renderPredictionCards(day, actual) {
@@ -751,6 +777,7 @@ function renderPredictionCards(day, actual) {
                 <div class="basin-bar"><div class="basin-bar-fill" style="width:${pct(p)}%;background:${r.color}"></div></div>
                 <div class="basin-detail">Model risk score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
                 <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
+                <div class="status-line">${currentDischargeBadge(day, zk)}</div>
                 ${liveBadgesZone(day, zk) ? '<div class="status-line">' + liveBadgesZone(day, zk) + '</div>' : ''}
                 ${actual ? verdictLine(p, actual.zones && actual.zones[zk]) : ''}`;
             el.appendChild(card);
@@ -787,13 +814,15 @@ function renderBeaches(beaches) {
     grid.className = 'site-chips'; grid.innerHTML = '';
     if (!beaches.length) { grid.innerHTML = '<div class="mute">Unable to fetch beach status</div>'; return; }
     const order = { cso: 0, posted: 1, safe: 2, not_sampled: 3, unknown: 4 };
-    beaches.sort((a, b) => (order[a.status] || 9) - (order[b.status] || 9));
+    beaches = [...beaches].sort((a, b) => (order[beachStatus(a)] ?? 9) - (order[beachStatus(b)] ?? 9));
     const DOT = { cso: 'discharge', posted: 'posted', safe: 'safe', not_sampled: 'unknown', unknown: 'unknown' };
+    const STATUS = { cso: 'Discharge advisory active', posted: 'Bacteria advisory posted', safe: 'No advisory', not_sampled: 'Not routinely sampled', unknown: 'Status unavailable' };
     beaches.forEach(b => {
         const item = document.createElement(b.source ? 'button' : 'span');
         if (b.source) { item.type = 'button'; item.dataset.sampleStation = b.source; item.dataset.sampleName = b.name; item.dataset.sampleFeedDate = b.sample_date_iso || ''; item.title = 'Latest lab results'; }
         item.className = 'site';
-        item.innerHTML = `<i class="status-dot ${DOT[b.status] || 'unknown'}"></i>${esc(b.name)}<small>${b.sample_date ? 'sampled ' + esc(b.sample_date) : 'no sample date'}</small>`;
+        const status = beachStatus(b);
+        item.innerHTML = `<i class="status-dot ${DOT[status] || 'unknown'}" aria-hidden="true"></i>${esc(b.name)}<small>${STATUS[status] || STATUS.unknown} · ${b.sample_date ? 'sampled ' + esc(b.sample_date) : 'no sample date'}</small>`;
         grid.appendChild(item);
     });
 }
