@@ -21,17 +21,48 @@
   .board .facts div{display:flex;gap:12px;align-items:baseline;font-size:14px;line-height:1.4;color:var(--muted)}
   .board .facts dt{flex:none;width:156px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
   .board .facts dd{margin:0}
-  .board.replaying .facts{display:none}   /* today's samples are not a past day's */
+  .board.replaying .facts,.board.replaying #zone-sites .site:not(.bwtf) small{display:none}   /* today's samples are not a past day's */
   .zones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .zone{border:1px solid var(--line);border-radius:var(--r);padding:12px 13px 11px;color:inherit;background:#fff;display:block;width:100%;text-align:left;cursor:pointer;font:inherit}
   .zone:hover{border-color:var(--sky)}
   .zone.safe{border-color:var(--safe)}.zone.posted{border-color:var(--posted)}.zone.discharge{border-color:var(--discharge)}   /* same grade colours as the card, thin */
-  /* the chosen zone (Chase, 2026-10-01: "more obvious"): a brand ring outside the grade border, which keeps its colour,
-     and the other zones dimmed, as their stations are off the map; tap it again, or Whole city, for all */
-  .zone{transition:opacity .15s,box-shadow .15s}
-  .zone.focus{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--brand)}
-  .zones.has-focus .zone:not(.focus){opacity:.5}
-  .zones.has-focus .zone:not(.focus):hover{opacity:.85}
+  /* An expanded tile shares the space with a compact rail of the other zones. */
+  .zone{padding:0;min-width:0;cursor:default;overflow:hidden;transform-origin:top left}
+  .zone-toggle{display:block;width:100%;height:100%;border:0;background:none;color:inherit;text-align:left;font:inherit;padding:12px 13px;cursor:pointer}
+  .zone-toggle:focus-visible,.zone .site:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+  .zone.focus{background:#f6fbfe;box-shadow:0 0 0 2px var(--brand)}
+  .zone.focus{display:flex;flex-direction:column;min-height:0}
+  .zone.focus .zone-toggle{height:auto;flex:none;padding:8px 11px}
+  .zone.focus .stations,.zone.focus .meta,.zone.focus .rainline{display:none}
+  .zone-action{float:right;font-size:12px;font-weight:700;color:var(--brand);margin:3px 0 0 8px}
+  .zone-action::after{content:"＋"}
+  .zone.focus .zone-action::after{content:"Close ×"}
+  .zones.has-focus{grid-template-columns:minmax(0,3fr) minmax(130px,1fr);grid-template-rows:repeat(3,minmax(0,1fr));align-items:stretch;height:var(--zone-height)}
+  .zones.has-focus .zone.focus{grid-column:1;grid-row:1 / 4}
+  .zones.has-focus .zone:not(.focus){grid-column:2;background:#fafbfc}
+  .zones.has-focus .zone:not(.focus) .meta,.zones.has-focus .zone:not(.focus) .stations,.zones.has-focus .zone:not(.focus) .rainline{display:none}
+  .zones.has-focus .zone:not(.focus) .nm{font-size:14px}
+  .zones.has-focus .zone:not(.focus) .st{font-size:11px;gap:5px}
+  .zones.has-focus .zone:not(.focus) .zone-toggle{padding:7px 9px}
+  .zone #zone-sites{display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0 10px 6px;padding:0;border-top:1px solid var(--line)}
+  .zone #zone-sites[hidden],.zone #zone-sites .site[hidden]{display:none}
+  .zone #zone-sites .site{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;align-items:center;gap:7px;width:100%;min-height:28px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:5px 1px;text-align:left;font:700 12px/1.3 Roboto,sans-serif;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .zone #zone-sites .site:hover{background:#e7f3fa}
+  .zone #zone-sites .site .status-dot,.zone #zone-sites .site .bwtf-dot{width:7px;height:7px}
+  .zone #zone-sites .site small{font-weight:400;font-size:11px;color:var(--muted)}
+  .zone #zone-sites .site-state{font-size:11px;font-weight:400;color:var(--muted)}
+  .zone #zone-sites .site-label{overflow:hidden;text-overflow:ellipsis}
+  .zone-sites-empty{font-size:12px;color:var(--muted)}
+  @media(max-width:560px){
+    .zones.has-focus{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr) 66px}
+    .zones.has-focus .zone.focus{grid-column:1 / -1;grid-row:1}
+    .zones.has-focus .zone:not(.focus){grid-column:auto;grid-row:2}
+    .zones.has-focus .zone:not(.focus) .zone-toggle{padding:5px 6px}
+    .zones.has-focus .zone:not(.focus) .nm{font-size:11px}
+    .zones.has-focus .zone:not(.focus) .st{font-size:10px;align-items:flex-start}
+    .zones.has-focus .zone:not(.focus) .zone-action{display:none}
+    .zone #zone-sites .site{min-height:30px;gap:5px}
+  }
   .zone .st{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
   .zone.posted .st{color:var(--posted)}.zone.discharge .st{color:var(--discharge)}.zone.unknown .st{color:var(--faint)}
   .zone .nm{font-size:16px;font-weight:900;margin:5px 0 1px;line-height:1.2}
@@ -243,15 +274,18 @@
         <div class="zones" id="zones">
           {# the tiles sit where their zones are on the map (landing.TILE_GRID, Chase, 2026-11-08); board.zones keeps registry order #}
           {% for z in board.tiles %}
-          <button type="button" class="zone {{ z.status }}" data-zone="{{ z.key }}" aria-pressed="false" title="Zoom the map to {{ z.label }}">
+          <div class="zone {{ z.status }}" data-zone="{{ z.key }}">
+          <button type="button" class="zone-toggle" aria-expanded="false" aria-controls="zone-sites" title="Explore {{ z.label }}">
+            <span class="zone-action" aria-hidden="true"></span>
             <div class="st"><i class="status-dot {{ z.status }}"></i>{{ z.status_text }}</div>
             <div class="nm">{{ z.label }}</div>
             <div class="stations">{% for s in z.stations %}<i class="status-dot {{ s.status }}" title="{{ s.full_name }} · {{ s.status_text }}"></i>{% endfor %}</div>
             <div class="meta">{{ z.meta }}</div>
           </button>
+          </div>
           {% endfor %}
         </div>
-        <div class="zone-tools"><p class="zones-hint">Tap a zone to explore. Tap a map dot for samples and history.</p>
+        <div class="zone-tools"><p class="zones-hint">Expand a zone for individual sites. Tap a site for samples and history.</p>
         {% if controls %}<div class="board-toggles">
           <div class="board-past"><button type="button" class="preset layer" data-layer="replay" aria-expanded="false" aria-controls="day-strip" title="The city's map on each of the past days">Past week</button></div>
           <div class="board-forecast"><button type="button" class="preset layer" data-layer="risk" aria-expanded="false" aria-controls="forecast-body" title="Experimental Water Quality Forecast: modeled beach risk from combined sewer discharges and lingering effects">Today’s forecast · Beta</button></div>
@@ -309,7 +343,8 @@
     </details>
     {% if sites %}
     <div class="site-chips" id="zone-sites" aria-label="The chosen zone's stations, as the city shows them, and Surfrider's sites there" hidden>
-      {% for z in board.zones %}{% for s in z.stations %}<button type="button" class="site" data-zone="{{ z.key }}" data-station="{{ s.source }}" data-sample-station="{{ s.source }}" data-sample-name="{{ s.full_name }}" data-sample-feed-date="{{ s.sampled }}" title="Latest lab results"><i class="status-dot {{ s.status }}"></i>{{ s.full_name }}<small>{{ s.sampled_text }}</small></button>{% endfor %}{% endfor %}
+      {% for z in board.zones %}{% for s in z.stations %}<button type="button" class="site" data-zone="{{ z.key }}" data-station="{{ s.source }}" data-sample-station="{{ s.source }}" data-sample-name="{{ s.full_name }}" data-sample-feed-date="{{ s.sampled }}" title="{{ s.full_name }} · {{ s.status_text }} · {{ s.sampled_text }}" aria-label="{{ s.full_name }} · {{ s.status_text }} · {{ s.sampled_text }}"><i class="status-dot {{ s.status }}"></i><span class="site-label">{{ s.name }}</span><span class="site-state">{{ {"safe":"No warning", "posted":"Posted", "discharge":"Discharge", "unknown":"No data"}.get(s.status, s.status_text) }}</span><small>{{ s.sampled_age_days ~ "d ago" if s.sampled_age_days is not none else "Undated" }}</small></button>{% endfor %}{% endfor %}
+      <p class="zone-sites-empty" hidden>Turn on City Results or Surfrider Results to see sites.</p>
     </div>
     {% endif %}
   </section>
@@ -406,9 +441,19 @@ function followZoomLimits() {
 function dragOnlyZoomedIn() { if (MAP.getZoom() > MAP.getMinZoom()) MAP.dragging.enable(); else MAP.dragging.disable(); }
 function fitAll(animate = true) { const v = cityView(); if (v) MAP.setView(v.center, v.zoom, {animate}); }
 function focusZone(key) {
+  const tiles = [...document.querySelectorAll("#zones > .zone")];
+  const before = tiles.map(b => b.getBoundingClientRect());
+  if (!ACTIVE) document.getElementById("zones").style.setProperty("--zone-height", document.getElementById("zones").offsetHeight + "px");
+  tiles.forEach(b => b.getAnimations().forEach(a => a.cancel()));
   ACTIVE = ACTIVE === key ? null : key;
-  document.querySelectorAll(".zone").forEach(b => { const on = b.dataset.zone === ACTIVE; b.classList.toggle("focus", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-  document.getElementById("zones").classList.toggle("has-focus", !!ACTIVE);   // the others dim while one is chosen
+  tiles.forEach(b => { const on = b.dataset.zone === ACTIVE; b.classList.toggle("focus", on); b.querySelector(".zone-toggle").setAttribute("aria-expanded", String(on)); });
+  document.getElementById("zones").classList.toggle("has-focus", !!ACTIVE);
+  filterSites();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) tiles.forEach((b, i) => {
+    const after = b.getBoundingClientRect(), old = before[i];
+    b.animate([{transform:`translate(${old.x-after.x}px,${old.y-after.y}px) scale(${old.width/after.width},${old.height/after.height})`}, {transform:"none"}], {duration:380,easing:"cubic-bezier(.22,1,.36,1)"});
+  });
+  if (!MAP) return;
   // only the chosen zone's stations stay on the map (Chase, 2026-09-29: "if you click a zone, it only shows those sites"); re-added in rank order
   for (const m of ALL_ORDERED) MAP.removeLayer(m);
   if (CITY_ON) for (const m of ALL_ORDERED) if (!ACTIVE || m.__z.key === ACTIVE) m.addTo(MAP);
@@ -420,8 +465,44 @@ function focusZone(key) {
   MAP.setView(z.center, z.zoom);
 }
 // the chips stay hidden until a zone is chosen, then show that zone's stations and Surfrider sites (Chase, 2026-09-29)
-function filterSites() { const box = document.getElementById("zone-sites"); if (box) box.hidden = !ACTIVE; document.querySelectorAll("#zone-sites .site").forEach(c => { c.hidden = (!c.classList.contains("bwtf") && !CITY_ON) || (!!ACTIVE && c.dataset.zone !== ACTIVE); }); }
+function compactSiteStatus(status, replay = false) {
+  return {discharge:"Discharge",posted:"Posted",safe:replay ? "Not posted" : "No warning",unknown:replay ? "No record" : "No data"}[status] || "No data";
+}
+function filterSites() {
+  const box = document.getElementById("zone-sites"); if (!box) return;
+  box.hidden = !ACTIVE;
+  if (ACTIVE) document.querySelector('.zone[data-zone="' + ACTIVE + '"]').appendChild(box);
+  let count = 0;
+  box.querySelectorAll(".site").forEach(c => {
+    c.hidden = (!c.classList.contains("bwtf") && !CITY_ON) || (!!ACTIVE && c.dataset.zone !== ACTIVE);
+    if (!c.hidden) count++;
+  });
+  box.querySelector(".zone-sites-empty").hidden = count > 0;
+}
 function initMap() {
+  const zones = document.getElementById("zones");
+  if (zones) {
+    if (window.ResizeObserver) {
+      let width = zones.clientWidth;
+      new ResizeObserver(() => {
+        if (zones.clientWidth === width) return;
+        width = zones.clientWidth;
+        if (!ACTIVE) return;
+        const copy = zones.cloneNode(true);
+        copy.classList.remove("has-focus"); copy.removeAttribute("id");
+        copy.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+        copy.querySelectorAll(".site-chips").forEach(el => el.remove());
+        copy.querySelectorAll(".focus").forEach(el => el.classList.remove("focus"));
+        copy.setAttribute("aria-hidden", "true"); copy.inert = true;
+        Object.assign(copy.style, {position:"absolute",visibility:"hidden",width:width + "px",pointerEvents:"none"});
+        zones.after(copy);
+        zones.style.setProperty("--zone-height", copy.offsetHeight + "px");
+        copy.remove();
+      }).observe(zones);
+    }
+    zones.addEventListener("click", e => { const b = e.target.closest(".zone-toggle"); if (b) focusZone(b.closest(".zone").dataset.zone); });
+    zones.addEventListener("keydown", e => { if (e.key === "Escape" && ACTIVE) { const b = zones.querySelector(".focus .zone-toggle"); focusZone(ACTIVE); b.focus(); } });
+  }
   if (!window.L || !document.getElementById("today-map")) return;
   MAP = L.map("today-map", {scrollWheelZoom: false, zoomControl: true, attributionControl: false, zoomSnap: 0.25, maxBoundsViscosity: 1}).setView([37.765, -122.44], 11);
   const credits = L.control({position: "bottomright"});         // credits bottom right, collapsed to "© Esri"; the Whole-city button takes the bottom left (Chase, 2026-11-08)
@@ -470,7 +551,6 @@ function initMap() {
   // Roboto arrives after the first labels are placed (the page asks for it with display=swap), and the labels were measured in
   // the fallback font: placed again once it is in, so the first view matches every later one (Chase, 2026-11-14)
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => refreshLabels());
-  document.getElementById("zones").addEventListener("click", e => { const b = e.target.closest(".zone"); if (b) focusZone(b.dataset.zone); });
   document.getElementById("map-reset").addEventListener("click", () => focusZone(ACTIVE));
   initLayers();
 }
@@ -808,7 +888,7 @@ function restoreBoard() {
   document.querySelector(".board").className = ORIG.tone; applyRisk();   // the Risk view outlives a replay's snapshot
   for (const z of ZONES) { const t = tileParts(z.key), o = ORIG.tiles[z.key]; if (!t || !o) continue; t.b.className = o.cls + (t.b.classList.contains("focus") ? " focus" : ""); t.b.style.borderColor = ""; t.st.innerHTML = o.st; t.dots.forEach((d, i) => d.className = o.dots[i]); }
   for (const m of allMarkers()) { m.setStyle({fillColor: COL[m.__s.status] || COL.unknown, radius: dotR(m.__s.status)}); placeRank(m, m.__s.status); labelFor(m, m.__s.status); }
-  for (const [src, cls] of ORIG.sites || []) { const d = document.querySelector('#zone-sites .site[data-station="' + src + '"] .status-dot'); if (d) d.className = cls; }
+  for (const [src, cls] of ORIG.sites || []) { const d = document.querySelector('#zone-sites .site[data-station="' + src + '"] .status-dot'); if (d) { d.className = cls; const st = ZONES.flatMap(z => z.stations).find(s => s.source === src); d.parentElement.querySelector(".site-state").textContent = compactSiteStatus(st.status); } }
 }
 // Forecast details expand below their control, independently of the city status cards.
 function applyRisk() {
@@ -828,7 +908,7 @@ function applyReplay() {
       const c = ((REPLAY.stations[st.source] || {})[day]) || "unknown"; zc[c]++; counts[c]++;
       if (RANK_ST[c] > RANK_ST[zw] || zw === "unknown") zw = c === "unknown" && zw !== "unknown" ? zw : c;
       const m = allMarkers().find(m => m.__s === st); if (m) { m.setStyle({fillColor: COL[c], radius: dotR(c)}); placeRank(m, c); labelFor(m, c); }
-      const chip = document.querySelector('#zone-sites .site[data-station="' + st.source + '"] .status-dot'); if (chip) chip.className = "status-dot " + c;
+      const chip = document.querySelector('#zone-sites .site[data-station="' + st.source + '"] .status-dot'); if (chip) { chip.className = "status-dot " + c; chip.parentElement.querySelector(".site-state").textContent = compactSiteStatus(c, true); }
       if (t) t.dots[i].className = "status-dot " + c;
     });
     if (RANK_ST[zw] > RANK_ST[worst]) worst = zw;
@@ -907,7 +987,10 @@ const BUILD = {
       const grade = s.over ? "posted" : s.caution ? "caution" : s.value == null ? "unknown" : "safe";
       const chip = document.createElement("button"); chip.type = "button"; chip.className = "site bwtf"; chip.dataset.zone = s.zone; chip.title = "Surfrider's latest result here";
       chip.dataset.sampleBwtf = s.name; chip.dataset.sampleName = s.city_name || s.name; chip.dataset.sampleDate = s.date || "";
-      chip.innerHTML = '<i class="bwtf-dot ' + grade + (s.stale ? " stale" : "") + '"></i>' + esc(s.name) + "<small>Surfrider · " + (s.raw ? esc(s.raw) + " MPN" : "no result") + (s.date ? " · sampled " + esc(s.age_text) : "") + "</small>";
+      const shortName = (city.find(c => c.full_name === (s.city_name || s.name)) || {}).name || s.name;
+      chip.title = "Surfrider · " + s.name + " · " + (s.raw ? s.raw + " MPN/100 mL" : "no result") + " · " + (s.age_text || "no sample date");
+      chip.setAttribute("aria-label", chip.title);
+      chip.innerHTML = '<i class="bwtf-dot ' + grade + (s.stale ? " stale" : "") + '"></i><span class="site-label">' + esc(shortName) + '</span><span class="site-state">' + (s.raw ? esc(s.raw) + " MPN" : "No result") + '</span><small>' + esc((s.age_text || "Undated").replace(/(\d+) days? ago/, "$1d ago")) + '</small>';
       const last = [...box.querySelectorAll('.site[data-zone="' + s.zone + '"]')].pop();
       if (last) last.after(chip); else box.appendChild(chip);
     }
@@ -923,7 +1006,7 @@ async function setLayer(key, on, btn) {
   if (!on) { if (L_.group) MAP.removeLayer(L_.group); L_.on = false; markOn(btn, false); setCityLimits();
     if (key === "rain") { document.querySelectorAll(".zone .rainline").forEach(e => e.remove()); document.querySelectorAll(".zone.wet").forEach(e => e.classList.remove("wet")); }
     if (key === "bwtf") document.querySelectorAll("#zone-sites .site.bwtf").forEach(c => c.remove());
-    status(""); renderLegend(); return; }
+    filterSites(); status(""); renderLegend(); return; }
   btn.disabled = true; status("Loading…");
   try {
     if (!L_.data) L_.data = await fetchJSON("/api/today/" + (key === "bwtf" ? "surfrider" : key));
@@ -981,7 +1064,7 @@ function setCity(on) {
   for (const m of ALL_ORDERED) MAP.removeLayer(m);
   if (on) for (const m of ALL_ORDERED) if (!ACTIVE || m.__z.key === ACTIVE) m.addTo(MAP);
   document.querySelectorAll("#zone-sites .site:not(.bwtf)").forEach(c => { c.hidden = !on || (!!ACTIVE && c.dataset.zone !== ACTIVE); });
-  renderLegend(); refreshLabels();
+  filterSites(); renderLegend(); refreshLabels();
 }
 function initLayers() {
   const strip = $("layers"); if (!strip) return;
