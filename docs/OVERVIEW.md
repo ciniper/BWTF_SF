@@ -1,7 +1,14 @@
 # BWTF SF — what this repository is, and every data source it uses
 
+> **Historical reference:** this overview began in September 2026 and has only
+> been partially updated. Page-layout descriptions, model details, and migration
+> status below can describe different releases. Use the [root README](../README.md)
+> for current onboarding, navigation, and local-development guidance. Treat the
+> source inventory as background, not instructions to configure production.
+
+
 *Written 2026-09-26. This is the map; the other documents are the territory:
-[README](../README.md) (the original monitor and its standards), [features/forecast/README](../features/forecast/README.md)
+[README](../README.md) (current onboarding, repo workflow, and local-development boundaries), [features/forecast/README](../features/forecast/README.md)
 (the forecast), [DEPLOY](../DEPLOY.md) (hosting, Supabase, the watcher), [features/forecast/RETRAIN_PLAN](../features/forecast/RETRAIN_PLAN.md)
 (model history), [features/forecast/LIVE_COMPOSITION_DESIGN](../features/forecast/LIVE_COMPOSITION_DESIGN.md)
 (how live CSO flags and samples should change the forecast), [features/forecast/STAGE2_V3_FINDINGS](../features/forecast/STAGE2_V3_FINDINGS.md)
@@ -66,8 +73,11 @@ fail the state standard; this project makes that information timely, searchable 
   thread and the Railway host were retired in 2026-08/09.
 - **Forecast** — computed on visit: `/forecast/api/data` serves the cached snapshot while it is under 30 minutes old and
   recomputes otherwise (5–20 s), with a claim guard so concurrent visitors never double-compute.
-- **Local dev** — `venv/bin/python -m app.wsgi` on port 8080. A local `.env` with Supabase keys shares the production
-  database: set `ALERT_WATCHER_INTERVAL=off` and never POST a simulation to production (real subscribers receive it).
+- **Local dev** — start with the [README setup guide](../README.md#installation) and copy `.env.example` to `.env`.
+  `venv/bin/python -m app.wsgi` serves port 8080. Leave credentials blank for initial work; use a separate development
+  database for integration work. Production keys connect local actions to production. `ALERT_WATCHER_INTERVAL=off`
+  disables only the local watcher, and `observe` still writes state and logs. See the
+  [local database write risks](../README.md#local-development-and-database-access) before adding credentials.
 
 ## 3. The pages
 

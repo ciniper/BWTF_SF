@@ -76,8 +76,9 @@ old production still depends on it. After cleanup, roll back only to an app
 version that uses current visibility. Restoring the old review editor requires
 schema/data restoration; do not deploy an older incompatible build blindly.
 
-No migration or deployment occurs merely by editing or pushing a branch.
-Both require explicit approval. The user approved this cleanup after merging
+Editing a file does not apply a migration. Branch pushes can trigger Vercel
+deployments according to `vercel.json`; migrations and deployments both require
+explicit approval. The user approved this cleanup after merging
 PR #39; only the email migration was applied. No tests were run.
 
 ## Configuration and receiving setup
