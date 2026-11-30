@@ -438,9 +438,10 @@ class LiveData:
                 # simulated flags too in case that semantic ever changes
                 if isinstance(t, dict) and t.get("to") == "cso" and not t.get("simulated"):
                     station_ids.append(t.get("station_id", ""))
-            if not station_ids:
+            if not transitions:
                 station_ids = row.get("station_ids") or []
             for sid in station_ids:
+                sid = str(sid)
                 basin = OBSERVED_STATION_BASIN.get(sid)
                 if basin:
                     observed.setdefault(local_date, set()).add(sid if stations else basin)
@@ -688,6 +689,7 @@ class LiveData:
             return []
         return [{"name": st.station_name, "status": self._beach_status(st),
                  "has_cso": bool(st.has_cso),
+                 "zone": ZONE_OF_SOURCE.get((SFPUC_TO_SFGOV_SOURCES.get(st.station_name) or [None])[0]),
                  "sample_date": st.sample_date.strftime("%m/%d/%y") if getattr(st, "sample_date", None) else None,
                  # for the sample popover: the DataSF station id and the feed's sample date as ISO
                  "source": (SFPUC_TO_SFGOV_SOURCES.get(st.station_name) or [None])[0],
@@ -991,8 +993,10 @@ class LiveData:
         start, end = min(dates), min(max(dates), today)
         health = self._watcher_health()
         self._live_watcher = health
+        # Keep the event's station location for SewerCast's same-day override.
+        # A currently posted sign alone is not evidence of another onset today.
+        stations = {d: s for d, s in self._fetch_observed_cso(start, stations=True).items() if start <= d <= end}
         if getattr(self, "corrections", None):   # A7, link_zone_v1: the day a station's CSO flag goes up, its link = 1 after the split
-            stations = {d: s for d, s in self._fetch_observed_cso(start, stations=True).items() if d <= end}
             return {"enabled": True, "source": source, "rule": LINK_ZONE, "stations": stations,
                     "onsets": observed or {}, "health": health, "today": today}
         flags = self._cso_flag_days(start, end, today) if health.get("mode") else {}
@@ -1016,7 +1020,7 @@ class LiveData:
                                                  watcher_from=watcher_from, watcher_ok=bool(health.get("ok")))
         return {"enabled": True, "source": source, "probs": probs2, "vols": vols2, "notes": notes, "flags": flags,
                 "samples": samples, "sample_sources": sample_sources, "flag_groups": flag_groups,
-                "onsets": observed or {}, "health": health, "today": today}
+                "onsets": observed or {}, "stations": stations, "health": health, "today": today}
 
     def _day_payload(self, frames: dict, idx: int, feats: list, probs: list, vols: list,
                      dates: list, observed: dict, live: dict | None = None) -> dict:
@@ -1073,6 +1077,21 @@ class LiveData:
                            "flags_active": sorted(live["flags"].get(dates[idx], ())), "watcher_ok": bool(live["health"].get("ok")),
                            "sample_sources": live.get("sample_sources")}
             probs_live = p2[idx]
+        # SewerCast reports same-day discharge impact. Apply local evidence
+        # AFTER the basin split so a known Baker event cannot be diluted by
+        # its historical share. Keep Water Quality Forecast's composition,
+        # unobserved zones, and the model-only toggle unchanged.
+        stage3_observations = {}
+        if live and live.get("enabled"):
+            for sid in sorted(live.get("stations", {}).get(dates[idx], ())):
+                source = STATION_BY_SFPUC_ID.get(str(sid))
+                zone = ZONE_OF_STATION.get(str(sid))
+                if source and zone:
+                    stage3_zones[zone] = 1.0
+                    stage3_observations.setdefault(zone, []).append({
+                        "station_id": str(sid), "source": source, "name": STATIONS[source].name,
+                        "evidence": "sfpuc_advisory_onset", "date": str(dates[idx]),
+                    })
         f = feats[idx]["avg"]
         row = frames["avg"].iloc[idx]
         return {
@@ -1086,6 +1105,7 @@ class LiveData:
             "impact_groups": impact_groups,
             "zones": zone_risks(impact_groups),
             "stage3_zones": stage3_zones,
+            "stage3_observations": stage3_observations,
             "discharge_probs": probs[idx],
             "discharge_probs_live": probs_live,
             "observed_cso": sorted(observed.get(dates[idx], ())),
