@@ -135,8 +135,26 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert 'aria-controls="layer-group"' in h and 'aria-expanded="false"' in h.split('id="layers-toggle"')[0][-80:] + h.split('id="layers-toggle"')[1][:120]
     board = (ROOT / "app/templates/_today_board.html").read_text()
     assert ".layers .layer-group{display:none}.layers .layer-group.open{display:flex}" in board and ".layers-toggle{display:inline-flex}" in board and "openLayers(true)" in board and 'querySelectorAll(".layer.active").length' in board
-    # the chosen zone: a brand ring outside its grade border, the others dimmed
-    assert ".zone.focus{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--brand)}" in board and ".zones.has-focus .zone:not(.focus){opacity:.5}" in board and 'classList.toggle("has-focus", !!ACTIVE)' in board
+    # Zone disclosure buttons remain separate from the sample buttons they reveal.
+    from html.parser import HTMLParser
+    class Buttons(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.open_button = False
+            self.toggles = []
+        def handle_starttag(self, tag, attrs):
+            if tag != "button": return
+            assert not self.open_button, "Sample buttons must not be nested in disclosure buttons"
+            self.open_button = True
+            attrs = dict(attrs)
+            if attrs.get("class") == "zone-toggle": self.toggles.append(attrs)
+        def handle_endtag(self, tag):
+            if tag == "button": self.open_button = False
+    dom = Buttons()
+    dom.feed(h)
+    assert len(dom.toggles) == 4
+    assert all(b.get("aria-expanded") == "false" and b.get("aria-controls") == "zone-sites" for b in dom.toggles)
+    assert 'classList.toggle("has-focus", !!ACTIVE)' in board
     # The compact legend sits beneath the map and the disclosure explains both sources.
     assert h.index('id="today-map"') < h.index('id="map-legend"') < h.index('<details class="colour-key">')
     assert "bwtfline" not in board
