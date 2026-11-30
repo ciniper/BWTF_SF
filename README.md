@@ -95,6 +95,10 @@ locally: without it, restarting the app generates a new session-signing key.
 
 ## Project structure
 
+For a visual overview, see [How it's built — systems diagram](https://bwtf-sf.vercel.app/about#built)
+on the live site. It shows how the data sources, web app, database, and alerts
+fit together. The same section is available at `/about#built` in the local app.
+
 ```text
 app/
   wsgi.py            Flask entry point, route registration, Admin access gates
