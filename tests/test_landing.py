@@ -97,8 +97,9 @@ def test_today_board_leads_with_the_answer_and_one_tile_per_zone():
     assert b["tone"] == "warn" and b["headline"] == "Posted at 1 beach. 3 others have no warning."
     assert b["headline_html"] == '<em class="posted">Posted at 1 beach.</em> 3 others have no warning.' and b["date"] == "Tue Sep 29" and b["checked"] == "6:12 AM" and b["feed_ok"]
     assert b["lead"] == "Posted: Crissy East. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # the news only: no "no discharge", no forecast (2026-10-18)
-    assert b["facts"] == [{"label": "City samples", "text": "Samples were collected 6 days ago (Sep 23)."}, {"label": "Surfrider samples", "text": "5 days ago (Sep 24)"}]   # one labelled row per fact, ages not bare dates (2026-11-06); the city's and Surfrider's only
+    assert b["facts"] == [{"label": "City samples", "text": "Collected 6 days ago (Sep 23)"}, {"label": "Surfrider samples", "text": "Collected 5 days ago (Sep 24)"}]   # one labelled row per fact, ages not bare dates (2026-11-06); the city's and Surfrider's only
     # the forecast's risk is the board's collapsed "Sewer-overflow forecast · Beta" line under the tiles (2026-11-08): no facts row for it
+    assert b["newest_collection"] == "Surfrider samples"
     assert b["risk_lead"] == "Modeled beach-risk score today: 4% at most (East Beaches), staying low through Sun Oct 04."
     assert not any(f["label"] == "Overflow risk today" for f in b["facts"])
     z = {t["key"]: t for t in b["zones"]}
@@ -120,23 +121,26 @@ def test_today_board_leads_with_the_answer_and_one_tile_per_zone():
     assert cso["tone"] == "danger" and cso["headline"] == "Sewage discharge at 1 beach. Posted at 1 beach. 3 have no warning."
     assert cso["headline_html"] == '<em class="discharge">Sewage discharge at 1 beach.</em> <em class="posted">Posted at 1 beach.</em> 3 have no warning.'
     assert cso["lead"] == "Discharging: Crane Cove Park. Posted: Crissy East. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # facts only, no advice
-    assert cso["facts"] == [{"label": "City samples", "text": "Samples were collected 6 days ago (Sep 23)."}]
+    assert cso["facts"] == [{"label": "City samples", "text": "Collected 6 days ago (Sep 23)"}]
     ok = L.today_board([S("4601", "Fort Funston", "safe"), S("4602", "Ocean Beach at Sloat", "safe")], {}, "", now=now)
     assert ok["headline"] == "No warnings posted at any of the 2 monitored beaches." and ok["headline_html"] == '<em class="good">No warnings posted</em> at any of the 2 monitored beaches.'
-    assert ok["lead"] == "" and ok["facts"] == [{"label": "City samples", "text": "Samples were collected 6 days ago (Sep 23)."}]
+    assert ok["lead"] == "" and ok["facts"] == [{"label": "City samples", "text": "Collected 6 days ago (Sep 23)"}]
     assert ok["risk_lead"] == "" and L.today_board([], {}, "")["feed_ok"] is False and L.today_board([], {}, "", now=now)["facts"] == []
     import types as _t
     split = L.today_board([S("4601", "Fort Funston", "safe"), _t.SimpleNamespace(station_id="4602", station_name="Ocean Beach at Sloat", status=_t.SimpleNamespace(value="safe"), has_cso=False, sample_date=datetime(2026, 9, 16))], {}, "city 9/23 · 1 over", now=now)
-    assert split["facts"][0]["text"] == "Samples were collected 6–13 days ago (Sep 23–16)."
+    assert split["facts"][0]["text"] == "Collected 6–13 days ago (Sep 16–23)"
     one = L.today_board([S("4612", "Crissy Field East", "posted"), S("4613", "Aquatic Park", "safe")], {}, "", now=now)
     assert one["headline"] == "Posted at 1 beach. 1 other has no warning." and one["lead"].startswith("Posted: Crissy East.")
     assert L.today_board([S("4612", "Crissy Field East", "posted")], {}, "", now=now)["headline"] == "Posted at 1 beach."
     solo = L.today_board([S("4601", "Fort Funston", "safe")], {}, "Surfrider 12/28", now=datetime(2027, 1, 3))
-    assert solo["headline"] == "No warnings posted at the 1 monitored beach." and solo["facts"][-1] == {"label": "Surfrider samples", "text": "6 days ago (Dec 28)"}   # a December date read in January is last year's
-    # Surfrider older than the city's newest sample: the row says the city has sampled since — a fact, no verdict on either (Chase, 2026-11-07)
+    assert solo["headline"] == "No warnings posted at the 1 monitored beach." and solo["facts"][-1] == {"label": "Surfrider samples", "text": "Collected 6 days ago (Dec 28)"}   # a December date read in January is last year's
+    # The marker compares the newest collection from each source, in either direction.
     older = L.today_board([S("4601", "Fort Funston", "safe")], {}, "city 9/23 · Surfrider 9/14", now=now)
-    assert older["facts"][-1] == {"label": "Surfrider samples", "text": "15 days ago (Sep 14) · the city has a newer sample"}
-    assert L.today_board(sts, {}, "Surfrider 9/23", now=now)["facts"][-1]["text"] == "6 days ago (Sep 23)"   # the same day is not older
+    assert older["newest_collection"] == "City samples"
+    assert L.today_board(sts, {}, "Surfrider 9/23", now=now)["newest_collection"] == "same"
+    assert L.today_board([], {}, "Surfrider 9/23", now=now)["newest_collection"] == ""
+    assert older["facts"][-1] == {"label": "Surfrider samples", "text": "Collected 15 days ago (Sep 14)"}
+    assert L.today_board(sts, {}, "Surfrider 9/23", now=now)["facts"][-1]["text"] == "Collected 6 days ago (Sep 23)"   # the same day is not older
     from shared.zones import ZONES as Z
     storm = [S(sid, st.name, "posted", cso=True) for sid, st in zip(Z["ocean"].station_ids, Z["ocean"].stations)] + [S("4619", "Islais Creek", "posted", cso=True), S("4620", "Crane Cove Park", "posted", cso=True),
              S("4612", "Crissy Field East", "posted"), S("4613", "Aquatic Park", "posted"), S("4611", "Crissy Field West", "safe")]
