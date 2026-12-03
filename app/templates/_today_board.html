@@ -234,7 +234,7 @@
 {%- endmacro %}
 
 {% macro city_email_trigger() -%}
-<a href="#city-email-dialog" class="city-email-trigger" data-city-email aria-haspopup="dialog" aria-controls="city-email-dialog">See Latest SFPUC update.</a>
+<a href="#city-email-dialog" class="city-email-trigger" data-city-email aria-haspopup="dialog" aria-controls="city-email-dialog">See latest SFPUC update.</a>
 {%- endmacro %}
 
 {% macro board_section(board, sites=false, controls=false, city_emails=false) -%}
@@ -243,7 +243,7 @@
       <div class="left">
         <div class="eyebrow">Beach status · {{ board.date }} · {% if board.feed_ok %}SFPUC map checked {{ board.checked }}{% else %}SFPUC map unreachable{% endif %}</div>
         <h1 id="today-h">{{ board.headline_html|safe }}</h1>
-        <p class="lead"><span class="lead-text">{% if board.status_details is defined %}{% for detail in board.status_details %}<span class="status-detail {{ detail.tone }}"><strong>{{ detail.label }}</strong> {{ detail.text }}</span>{% endfor %}{% if board.posted %}<span class="posting-note">SFPUC posts warnings for beaches with bacteria above state standards or as a precaution.</span>{% endif %}{% else %}{{ board.lead }}{% endif %}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
+        <p class="lead"><span class="lead-text">{% if board.status_details is defined %}{% for detail in board.status_details %}<span class="status-detail {{ detail.tone }}"><strong>{{ detail.label }}</strong> {{ detail.text }}</span>{% endfor %}{% if board.posted %}<span class="posting-note">SFPUC posts warnings at beaches with bacteria levels above state standards or as a precaution.</span>{% endif %}{% else %}{{ board.lead }}{% endif %}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
         {% if board.facts or city_emails %}<dl class="facts">
         {% set ns = namespace(has_city=false) %}
         {% for f in board.facts %}<div><dt>{% if f.label == 'City samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}{% if board.newest_collection == f.label %}<span class="sample-recency" title="Compares the newest collection date from each source, not every beach.">· Newest</span>{% elif board.newest_collection == 'same' %}<span class="sample-recency">· Same latest date</span>{% endif %}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
