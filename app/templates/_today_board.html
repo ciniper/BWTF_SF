@@ -18,9 +18,10 @@
   .board h1 em.posted,.board h1 em.warn{color:var(--posted)}.board h1 em.discharge{color:var(--discharge)}.board h1 em.good{color:var(--safe)}
   .board .lead{font-size:15px;color:var(--ink);margin:0 0 14px}
   .board .status-detail{display:block;margin:0 0 3px}
-  .board .status-detail strong{margin-right:5px}
-  .board .status-detail.discharge strong{color:var(--discharge)}
-  .board .status-detail.posted strong{color:var(--posted)}
+  .board .status-detail strong{margin-right:5px;color:var(--ink);white-space:nowrap}
+  .board .status-detail strong::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+  .board .status-detail.discharge strong::before{background:var(--discharge)}
+  .board .status-detail.posted strong::before{background:var(--posted)}
   .board .posting-note{display:inline;font-size:12px;line-height:1.4;color:var(--muted)}
   .board .left{container-type:inline-size}
   @container (min-width:540px){.board .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
