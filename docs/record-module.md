@@ -33,7 +33,21 @@ Drive grant needs to be deliberately authorized by the account owner. Merely
 sharing a folder with a user does not grant a `drive.file` app access to it.
 Never paste refresh tokens into Jira, commits, browser JavaScript, or chat.
 
-With the authorized OAuth variables set, create the dedicated Sheet once:
+The collection Sheet was created on December 4, 2026 through the connected Drive
+account. Use this existing workbook rather than creating another:
+
+- Sheet: https://docs.google.com/spreadsheets/d/11msZQJAhwh_BCBdPB3HuzeIENZugK7lpQoX0RNg9ETc/edit
+- `RECORD_SHEET_ID=11msZQJAhwh_BCBdPB3HuzeIENZugK7lpQoX0RNg9ETc`
+- Tabs: `Reports` and `Photos`, with the exact required headers in row 1.
+- Parent: the collection folder above. Both tabs freeze the header and first column.
+- Created 20 sampling-site folders and 34 outfall folders from the Record registry,
+  plus `Unverified Spots`. Existing images remain in their existing locations.
+- Public-link editing was enabled with user confirmation on December 4, 2026:
+  anyone with the link is an Editor on the collection and its contents, including
+  the Sheet. Google Drive requires sign-in to organize, add, and edit folder files.
+
+For a separate test collection, with the authorized OAuth variables set, create a
+dedicated Sheet once:
 
 ```sh
 python -m scripts.setup_record_sheet
@@ -45,6 +59,7 @@ Do not run it repeatedly; it creates a new Sheet each time. If setup fails after
 creation, inspect the newly created workbook before retrying. Headers are checked
 before each new submission so structural changes do not silently misplace data.
 The script has not been run in this task: application credentials are absent.
+Creating the collection Sheet through Codex does not configure those credentials.
 
 ## Submission and recovery
 
