@@ -104,8 +104,9 @@ repeat finalization, and lack of storage/network access. Verify actual image byt
 Sheet rows, and sharing inheritance. Camera capture depends on device support;
 HEIC originals are preserved even when the browser cannot preview them.
 
-No merge or deployment has been authorized. `vercel.json` deploys `design/**` on
-push, so do not push this branch until the user explicitly approves deployment.
+The user authorized a preview deployment of `design/record` on December 4, 2026.
+No merge or production release has been authorized. `vercel.json` deploys
+`design/**` on push.
 
 Google API references used by the implementation:
 - https://developers.google.com/workspace/drive/api/guides/manage-uploads
