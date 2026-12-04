@@ -1,0 +1,99 @@
+# Record — BWTF-4
+
+Branch: `design/record`. Entry point: `/learn/record`, next to Collect in Learn.
+
+The form supports site selection on a map or dropdown, volunteer-selected new
+pins, sampling/outfall/unsure classification, photographer and photo date,
+notes, and up to 12 original photos with individual purpose labels and captions.
+There are no conditions fields. Existing Collect pins take precedence over city
+monitoring coordinates for the four volunteer sites. Unknown pipe type remains
+unverified; a volunteer classification does not change the canonical registry.
+
+## Google connection
+
+The connected Google Drive tool in Codex is not an application credential. The
+website needs its own authorized Google OAuth identity with write access to the
+collection folder and destination Sheet. Credentials remain on the server.
+Configure these environment variables in the intended local/preview environment:
+
+- `FLASK_SECRET_KEY`: stable, random session/signing key (at least 32 random bytes).
+- `RECORD_ACCESS_CODE`: a strong, randomly generated volunteer invitation code.
+  This is separate from Admin access. Distribute it only to participating volunteers.
+- `RECORD_GOOGLE_CLIENT_ID` and `RECORD_GOOGLE_CLIENT_SECRET`: your OAuth application.
+- `RECORD_GOOGLE_REFRESH_TOKEN`: authorized offline access for that application.
+- `RECORD_SHEET_ID`: the ID of the Sheet with Reports and Photos tabs.
+- `RECORD_DRIVE_ROOT_ID`: optional; defaults to the supplied Sample Site and Outfalls
+  folder `1_6XC-BmAqGm58kdHzRbdvldvo4MHWq85`.
+
+Enable Google Drive API and Google Sheets API in the OAuth application's Cloud
+project. Authorize Drive and Sheets access for the Google identity that owns or
+can edit the collection. Prefer `drive.file` where the target folder and Sheet
+have been explicitly granted to this app via Google Picker; otherwise a broader
+Drive grant needs to be deliberately authorized by the account owner. Merely
+sharing a folder with a user does not grant a `drive.file` app access to it.
+Never paste refresh tokens into Jira, commits, browser JavaScript, or chat.
+
+With the authorized OAuth variables set, create the dedicated Sheet once:
+
+```sh
+python -m scripts.setup_record_sheet
+```
+
+This creates a new formatted workbook with exact Reports/Photos headers, moves
+it into the collection folder, and prints its ID. Set `RECORD_SHEET_ID` to that ID.
+Do not run it repeatedly; it creates a new Sheet each time. If setup fails after
+creation, inspect the newly created workbook before retrying. Headers are checked
+before each new submission so structural changes do not silently misplace data.
+The script has not been run in this task: application credentials are absent.
+
+## Submission and recovery
+
+1. Browser requests a CSRF token; a volunteer unlocks submissions with the code.
+2. A local IndexedDB draft retains original files and notes before network writes.
+3. The server validates fields and resolves existing coordinates from the registry.
+4. A signed plan fixes the report, file IDs, destination, and SHA-256 checksums.
+5. Photos upload via resumable Drive sessions in 2 MiB chunks, below the hosting
+   request-body limit. No resizing or EXIF stripping occurs. Generated filenames
+   contain site, date, purpose, report prefix, and sequence; original filenames
+   remain in the Sheet.
+6. Server verifies each Drive file's size, SHA-256, parent, name, and report hash.
+7. One atomic Sheets batch appends the Reports row and Photos rows plus a unique
+   developer-metadata marker. Repeating finalization does not append duplicate rows.
+8. Only confirmed completion displays shared success and links to Drive and Sheets.
+
+Folders are `Sample Sites / Site [ID]`, `Outfalls / Site [ID]`, or
+`Unverified Spots / Site [ID]`. Permissions are inherited; the app does not change
+sharing or publish files. Captions and photographer names accompany the images.
+New spots use UUIDs and remain suggestions pending coordinator verification.
+
+After the signed plan is saved, editing is locked; retry the same record after a
+network failure. Completed files are reused. An interrupted individual file restarts
+its resumable session from zero on retry. A failed Sheets write leaves verified
+photos in Drive; retry completes the Sheet without recopying those photos.
+Signed plans expire after six days. Expired/changed-destination drafts require
+coordinator review; do not manually create another record until checking Drive.
+Local drafts are browser-specific, can be cleared by the browser, and are not a
+backup. The form keeps one current draft; completed records offer Start another.
+
+## Verification and release
+
+Targeted tests cover canonical coordinates, invalid input, auth/CSRF/origin checks,
+upload size boundaries, checksum verification, incomplete uploads, atomic Sheets
+writes, retry idempotency, and literal text cells (no formula interpretation).
+Run `python -m pytest tests/test_record.py tests/test_collect.py -q` and
+`node --check app/static/record.js`.
+
+Before a release, test with a dedicated Google test folder/Sheet: existing site,
+new unsure pin, camera capture on a phone, multi-photo upload, interrupted upload,
+repeat finalization, and lack of storage/network access. Verify actual image bytes,
+Sheet rows, and sharing inheritance. Camera capture depends on device support;
+HEIC originals are preserved even when the browser cannot preview them.
+
+No merge or deployment has been authorized. `vercel.json` deploys `design/**` on
+push, so do not push this branch until the user explicitly approves deployment.
+
+Google API references used by the implementation:
+- https://developers.google.com/workspace/drive/api/guides/manage-uploads
+- https://developers.google.com/workspace/drive/api/reference/rest/v3/files
+- https://developers.google.com/workspace/sheets/api/guides/batch
+- https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.developerMetadata

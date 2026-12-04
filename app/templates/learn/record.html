@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Record — SF Beach Water · Surfrider SF Blue Water Task Force</title>
+<link rel="icon" href="{{ asset('brand/favicon.ico') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('brand.css') }}">
+<link rel="stylesheet" href="{{ asset('record.css') }}">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script defer src="{{ asset('record.js') }}"></script>
+</head><body>
+{% include '_icons.html' %}{% from '_frame.html' import topbar, page_head, footer, tabbar with context %}
+{{ topbar() }}
+<main class="wrap record-page">
+{{ page_head('Record', 'Help the next volunteer find the spot. Add photos, access tips, and observations.') }}
+<div class="record-notice"><strong>Record</strong><span id="connection-status">Checking the photo collection connection… You can always save a draft on this device.</span></div>
+<noscript><p class="record-error">JavaScript is needed to choose a map location, add photos, and save a draft.</p></noscript>
+<p id="draft-status" role="status" aria-live="polite"></p><div id="submission-links" hidden></div><button type="button" id="new-record" class="record-secondary" hidden>Start another record</button>
+<form id="record-form">
+<div class="record-layout">
+<section class="record-card location-card" aria-labelledby="location-title">
+<div class="record-heading"><span class="step-number">1</span><div><h2 id="location-title">Choose the spot</h2><p>Use the dropdown or select a marker on the map.</p></div></div>
+<label for="site-select">Site</label>
+<select id="site-select" required>
+<option value="">Choose a site…</option>
+<optgroup label="Sampling spots">{% for site in sites if site.kind == 'sample' %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</optgroup>
+<optgroup label="Outfalls">{% for site in sites if site.kind == 'outfall' %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</optgroup>
+<option value="new">＋ Add a new spot</option>
+</select>
+<div id="new-site-fields" hidden>
+<label for="site-name">New spot name</label><input id="site-name" maxlength="120" placeholder="e.g. China Beach — near east pipe">
+<p class="field-help">Tap the map to place a pin. Drag it to adjust the location.</p>
+<div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div>
+</div>
+<div id="record-map" aria-label="Map of sampling spots and outfalls"></div>
+<p id="map-status" class="field-help" role="status"></p>
+<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="show-all" type="button">Show all sites</button></div>
+<div id="selected-site" class="selected-site" aria-live="polite"><strong>No spot selected yet</strong><p>The selected site’s location will be attached to your report.</p></div>
+<p class="field-help">These coordinates describe the spot, not where the camera was standing.</p>
+</section>
+<div class="record-details">
+<section class="record-card" aria-labelledby="details-title">
+<div class="record-heading"><span class="step-number">2</span><div><h2 id="details-title">About this record</h2><p>A little context makes the photos useful.</p></div></div>
+<fieldset><legend>What kind of spot is this?</legend><div class="kind-options">
+<label><input type="radio" name="kind" value="sample" required> Sampling spot</label>
+<label><input type="radio" name="kind" value="outfall"> Outfall / drain</label>
+<label><input type="radio" name="kind" value="unsure"> Unsure</label>
+</div></fieldset>
+<p class="field-help">An outfall or drain isn’t necessarily a combined-sewer discharge point. Choose unsure if you don’t know.</p>
+<div class="record-pair"><div><label for="photographer">Photographer</label><input id="photographer" autocomplete="name" maxlength="100" required placeholder="Your name"></div><div><label for="photo-date">Date photographed</label><input id="photo-date" type="date" value="{{ today }}" max="{{ today }}" required></div></div>
+<label for="notes">Observations &amp; notes <span class="optional">optional</span></label>
+<textarea id="notes" rows="4" maxlength="4000" placeholder="What should another volunteer know? Where to park, which path to take, or a detail to verify…"></textarea>
+</section>
+<section class="record-card" aria-labelledby="photos-title">
+<div class="record-heading"><span class="step-number">3</span><div><h2 id="photos-title">Add your photos <span id="photo-count" class="photo-count">0 / 12</span></h2><p>Show the spot, the way in, or a useful landmark.</p></div></div>
+<div class="photo-actions"><button type="button" id="choose-photos" class="record-primary">Choose photos</button><button type="button" id="take-photo" class="record-secondary">Take a photo</button></div>
+<input id="photo-files" class="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabindex="-1" aria-label="Choose photo files">
+<input id="camera-file" class="file-input" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo with your camera">
+<p class="field-help">Up to 12 photos, 25 MB each. Originals are kept. Use one record per site and photo date.</p>
+<p id="photo-error" class="record-error" role="alert"></p>
+<div id="photo-list"></div>
+<div id="photo-empty" class="photo-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H3v13h18V7h-4z"/><circle cx="12" cy="13" r="4"/></svg><p>A clear overview and a photo of the access route are a great start.</p></div>
+</section>
+<div class="record-submit"><p>Review the location, labels, and notes before saving.</p><button type="submit" class="record-primary">Review record <span aria-hidden="true">→</span></button></div>
+</div></div>
+</form>
+<dialog id="review-dialog" aria-labelledby="review-title"><div class="review-inner"><div class="review-heading"><h2 id="review-title">Review your record</h2><button id="close-review" type="button" aria-label="Close review">×</button></div><div id="review-content"></div><p class="review-note">Save a draft on this device, or submit original photos and notes to the volunteer Google Drive collection and its Google Sheet. Keep your originals until submission is confirmed.</p><div id="access-fields" hidden><label for="access-code">Volunteer access code</label><input id="access-code" type="password" autocomplete="off" placeholder="Provided by your coordinator"></div><p id="save-status" role="status"></p><div class="review-actions"><button type="button" id="back-edit" class="record-secondary">Keep editing</button><button type="button" id="save-draft" class="record-secondary">Save draft on this device</button><button type="button" id="submit-record" class="record-primary" disabled>Submit to collection</button></div></div></dialog>
+</main>
+{{ footer() }}{{ tabbar() }}
+<script id="record-config" type="application/json">{{ {'sites': sites, 'basemap': BASEMAP}|tojson }}</script>
+</body></html>

@@ -1,0 +1,251 @@
+"""Google-backed Record storage. OAuth credentials never leave the server.
+
+Original images use resumable uploads; each proxied chunk is <= 2 MiB. A signed
+plan fixes metadata and generated Drive IDs across retries. Sheets' atomic
+batch includes a unique developerMetadata ID to make finalization idempotent.
+"""
+from __future__ import annotations
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from datetime import date
+from urllib.parse import urlparse
+from uuid import UUID
+
+import requests
+from shared.clock import now_pacific
+
+DRIVE = 'https://www.googleapis.com/drive/v3'
+SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
+CHUNK = 2 * 1024 * 1024
+MAX_PHOTO = 25 * 1024 * 1024
+PURPOSES = {'overview', 'sampling', 'access', 'signage'}
+KINDS = {'sample', 'outfall', 'unsure'}
+MIMES = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'heic': 'image/heic', 'heif': 'image/heif'}
+REPORT_HEADERS = ['Report ID', 'Photo date', 'Photographer', 'Site ID', 'Site', 'Type', 'Latitude', 'Longitude', 'Coordinate source', 'Notes', 'Photo count', 'Drive folder', 'Recorded at']
+PHOTO_HEADERS = ['Report ID', 'Photo ID', 'Site ID', 'Photo date', 'Photographer', 'Purpose', 'Caption', 'Original filename', 'Stored filename', 'Drive file', 'SHA-256']
+REQUIRED = ('FLASK_SECRET_KEY', 'RECORD_ACCESS_CODE', 'RECORD_GOOGLE_CLIENT_ID', 'RECORD_GOOGLE_CLIENT_SECRET', 'RECORD_GOOGLE_REFRESH_TOKEN', 'RECORD_SHEET_ID')
+
+
+class StorageError(Exception):
+    pass
+
+
+def configured():
+    return all(os.environ.get(key) for key in REQUIRED)
+
+
+def text(value, limit, required=False):
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+        raise ValueError('A required text field is missing or too long.')
+    return value.strip()
+
+
+def uuid(value):
+    return str(UUID(value))
+
+
+def slug(value):
+    clean = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '-', clean).strip('-')[:70] or 'site'
+
+
+def validate_report(data, inventory):
+    if not isinstance(data, dict):
+        raise ValueError('Invalid record.')
+    rid = uuid(data.get('id'))
+    kind = data.get('kind')
+    if kind not in KINDS:
+        raise ValueError('Choose a location type.')
+    photographed = date.fromisoformat(data.get('photographedOn', ''))
+    if photographed > now_pacific().date():
+        raise ValueError('Photo date cannot be in the future.')
+    selected = data.get('selectedSite')
+    if selected == 'new':
+        loc = data.get('location') or {}
+        lat, lon = float(loc.get('lat')), float(loc.get('lon'))
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError('Choose a valid location.')
+        location = {'id': 'new-' + uuid(data.get('newId')), 'name': text(loc.get('name'), 120, True),
+                    'lat': lat, 'lon': lon, 'source': 'Volunteer-selected pin; needs verification'}
+    else:
+        location = next((dict(s) for s in inventory if s['id'] == selected), None)
+        if not location:
+            raise ValueError('Choose a known site or add a new spot.')
+    photos = data.get('photos')
+    if not isinstance(photos, list) or not 1 <= len(photos) <= 12:
+        raise ValueError('Add between 1 and 12 photos.')
+    out = []
+    for i, photo in enumerate(photos):
+        if not isinstance(photo, dict):
+            raise ValueError('Invalid photo.')
+        name = text(photo.get('name'), 255, True)
+        ext = name.rsplit('.', 1)[-1].lower()
+        size = photo.get('size')
+        if ext not in MIMES or type(size) is not int or not 0 < size <= MAX_PHOTO:
+            raise ValueError('Choose supported images no larger than 25 MB each.')
+        if photo.get('purpose') not in PURPOSES or not re.fullmatch(r'[0-9a-f]{64}', photo.get('sha256', '')):
+            raise ValueError('Invalid photo purpose or checksum.')
+        out.append({'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
+                    'purpose': photo['purpose'], 'caption': text(photo.get('caption', ''), 300),
+                    'sha256': photo['sha256'],
+                    'filename': f"{slug(location['name'])}_{photographed}_{photo['purpose']}_{rid[:8]}_{i+1:02d}.{ext}"})
+    if len({p['id'] for p in out}) != len(out):
+        raise ValueError('Duplicate photo identifiers.')
+    return {'id': rid, 'location': location, 'kind': kind, 'photographedOn': str(photographed),
+            'photographer': text(data.get('photographer'), 100, True), 'notes': text(data.get('notes', ''), 4000), 'photos': out}
+
+
+def image_signature(content, mime):
+    """Reject non-image payloads before the first chunk reaches Drive."""
+    if mime == 'image/jpeg':
+        return content.startswith(b'\xff\xd8\xff')
+    if mime == 'image/png':
+        return content.startswith(b'\x89PNG\r\n\x1a\n')
+    if mime == 'image/webp':
+        return content[:4] == b'RIFF' and content[8:12] == b'WEBP'
+    if mime in ('image/heic', 'image/heif'):
+        return content[4:8] == b'ftyp' and any(brand in content[8:64] for brand in (b'heic', b'heix', b'hevc', b'hevx', b'mif1', b'msf1'))
+    return False
+
+
+def fingerprint(report):
+    return hashlib.sha256(json.dumps(report, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+class GoogleStore:
+    def __init__(self):
+        self.http = requests.Session()
+        try:
+            response = self.http.post('https://oauth2.googleapis.com/token', data={
+                'client_id': os.environ['RECORD_GOOGLE_CLIENT_ID'],
+                'client_secret': os.environ['RECORD_GOOGLE_CLIENT_SECRET'],
+                'refresh_token': os.environ['RECORD_GOOGLE_REFRESH_TOKEN'], 'grant_type': 'refresh_token'}, timeout=20)
+            response.raise_for_status()
+            self.http.headers['Authorization'] = 'Bearer ' + response.json()['access_token']
+        except (requests.RequestException, KeyError, ValueError) as exc:
+            raise StorageError('Google authorization is unavailable. Your draft is still on this device.') from exc
+        self.sheet = os.environ.get('RECORD_SHEET_ID', '')
+
+    def request(self, method, url, **kwargs):
+        try:
+            response = self.http.request(method, url, timeout=35, **kwargs)
+            response.raise_for_status()
+            return response
+        except requests.RequestException as exc:
+            # Never send upstream response bodies, credentials, or upload URLs to logs/UI.
+            raise StorageError('Google could not finish this step. Keep your draft and retry.') from exc
+
+    def json(self, method, url, **kwargs):
+        return self.request(method, url, **kwargs).json()
+
+    def folder(self, parent, name):
+        safe = name.replace('\\', '\\\\').replace("'", "\\'")
+        q = f"'{parent}' in parents and trashed=false and mimeType='application/vnd.google-apps.folder' and name='{safe}'"
+        found = self.json('GET', DRIVE + '/files', params={'q': q, 'fields': 'files(id)', 'pageSize': 100, 'supportsAllDrives': 'true', 'includeItemsFromAllDrives': 'true'})['files']
+        if found:
+            return found[0]['id']
+        return self.json('POST', DRIVE + '/files', params={'supportsAllDrives': 'true'}, json={'name': name, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent]})['id']
+
+    def sheet_layout(self):
+        meta = self.json('GET', f'{SHEETS}/{self.sheet}', params={'fields': 'sheets.properties'})
+        tabs = {s['properties']['title']: s['properties']['sheetId'] for s in meta['sheets']}
+        if not {'Reports', 'Photos'} <= tabs.keys():
+            raise StorageError('The Google Sheet needs Reports and Photos tabs. Ask the coordinator to finish setup.')
+        for name, headers in [('Reports', REPORT_HEADERS), ('Photos', PHOTO_HEADERS)]:
+            values = self.json('GET', f"{SHEETS}/{self.sheet}/values/{name}!A1:{chr(64+len(headers))}1").get('values', [])
+            if not values or values[0] != headers:
+                raise StorageError('The Google Sheet headers need coordinator review before submitting.')
+        return tabs
+
+    def plan(self, report):
+        tabs = self.sheet_layout()  # Fail before creating folders or uploading if setup is incomplete.
+        root = os.environ.get('RECORD_DRIVE_ROOT_ID', '1_6XC-BmAqGm58kdHzRbdvldvo4MHWq85')
+        category = {'sample': 'Sample Sites', 'outfall': 'Outfalls', 'unsure': 'Unverified Spots'}[report['kind']]
+        parent = self.folder(root, category)
+        folder = self.folder(parent, f"{report['location']['name']} [{report['location']['id']}]")
+        ids = self.json('GET', DRIVE + '/files/generateIds', params={'count': len(report['photos']), 'space': 'drive', 'type': 'files'})['ids']
+        return {'report': report, 'fingerprint': fingerprint(report), 'folder': folder, 'fileIds': ids, 'tabs': tabs, 'sheet': self.sheet, 'recordedAt': now_pacific().isoformat()}
+
+    def file(self, fid):
+        response = self.http.get(DRIVE + '/files/' + fid, params={'fields': 'id,name,size,mimeType,parents,appProperties,sha256Checksum,webViewLink,trashed', 'supportsAllDrives': 'true'}, timeout=20)
+        if response.status_code == 404:
+            return None
+        if not response.ok:
+            raise StorageError('Could not verify the uploaded photo. Keep your draft and retry.')
+        return response.json()
+
+    def verify_photo(self, plan, index, file):
+        photo = plan['report']['photos'][index]
+        return bool(file and not file.get('trashed') and file.get('size') == str(photo['size'])
+                    and plan['folder'] in file.get('parents', [])
+                    and file.get('sha256Checksum') == photo['sha256']
+                    and file.get('name') == photo['filename']
+                    and file.get('appProperties', {}).get('recordHash') == plan['fingerprint'])
+
+    def begin_photo(self, plan, index):
+        photo = plan['report']['photos'][index]
+        existing = self.file(plan['fileIds'][index])
+        if existing:
+            if not self.verify_photo(plan, index, existing):
+                raise StorageError('An existing photo does not match this record. Keep the draft and ask the coordinator to review.')
+            return None
+        response = self.request('POST', 'https://www.googleapis.com/upload/drive/v3/files', params={'uploadType': 'resumable', 'supportsAllDrives': 'true'}, headers={'X-Upload-Content-Type': photo['mime'], 'X-Upload-Content-Length': str(photo['size'])}, json={
+            'id': plan['fileIds'][index], 'name': photo['filename'], 'mimeType': photo['mime'], 'parents': [plan['folder']],
+            'description': f"{photo['caption']}\nPhotographer: {plan['report']['photographer']}\nDate: {plan['report']['photographedOn']}\nPurpose: {photo['purpose']}\nReport: {plan['report']['id']}",
+            'appProperties': {'recordId': plan['report']['id'], 'photoId': photo['id'], 'recordHash': plan['fingerprint']}})
+        url = response.headers.get('Location', '')
+        parsed = urlparse(url)
+        if parsed.scheme != 'https' or parsed.netloc != 'www.googleapis.com' or not parsed.path.startswith('/upload/'):
+            raise StorageError('Google did not return a valid upload session.')
+        return url
+
+    def chunk(self, url, size, offset, content):
+        # URL comes exclusively from a server-signed upload token, never a raw client URL.
+        response = self.http.put(url, data=content, headers={'Content-Type': 'application/octet-stream', 'Content-Range': f'bytes {offset}-{offset+len(content)-1}/{size}'}, timeout=35, allow_redirects=False)
+        if response.status_code in (200, 201):
+            return size
+        if response.status_code == 308:
+            match = re.fullmatch(r'bytes=0-(\d+)', response.headers.get('Range', ''))
+            return int(match[1]) + 1 if match else 0
+        raise StorageError('Photo transfer was interrupted. Retry submission to resume completed photos.')
+
+    def completed(self, plan):
+        mid = int(hashlib.sha256(plan['report']['id'].encode()).hexdigest()[:8], 16) % 2147483646 + 1
+        response = self.http.get(f'{SHEETS}/{self.sheet}/developerMetadata/{mid}', timeout=20)
+        if response.status_code == 404:
+            return mid, False
+        if not response.ok:
+            raise StorageError('Could not check the report status. Retry before creating another record.')
+        value = response.json()
+        if value.get('metadataKey') != plan['report']['id'] or value.get('metadataValue') != plan['fingerprint']:
+            raise StorageError('This report identifier already has different content. Ask the coordinator to review.')
+        return mid, True
+
+    def finish(self, plan):
+        mid, done = self.completed(plan)
+        result = {'reportId': plan['report']['id'], 'folderUrl': 'https://drive.google.com/drive/folders/' + plan['folder'], 'sheetUrl': 'https://docs.google.com/spreadsheets/d/' + self.sheet}
+        if done:
+            return result
+        for i, fid in enumerate(plan['fileIds']):
+            if not self.verify_photo(plan, i, self.file(fid)):
+                raise StorageError('Not all original photos are verified in Drive yet. Retry submission.')
+        r = plan['report']; loc = r['location']
+        row = [r['id'], r['photographedOn'], r['photographer'], loc['id'], loc['name'], r['kind'], loc['lat'], loc['lon'], loc['source'], r['notes'], len(r['photos']), result['folderUrl'], plan['recordedAt']]
+        photos = [[r['id'], p['id'], loc['id'], r['photographedOn'], r['photographer'], p['purpose'], p['caption'], p['name'], p['filename'], 'https://drive.google.com/file/d/' + fid + '/view', p['sha256']] for p, fid in zip(r['photos'], plan['fileIds'])]
+        def cells(rows):
+            # Explicit stringValue prevents spreadsheet formula injection in volunteer text.
+            return [{'values': [{'userEnteredValue': {'stringValue': str(v)}} for v in row]} for row in rows]
+        batch = [
+            {'createDeveloperMetadata': {'developerMetadata': {'metadataId': mid, 'metadataKey': r['id'], 'metadataValue': plan['fingerprint'], 'visibility': 'DOCUMENT', 'location': {'spreadsheet': True}}}},
+            {'appendCells': {'sheetId': plan['tabs']['Reports'], 'rows': cells([row]), 'fields': 'userEnteredValue'}},
+            {'appendCells': {'sheetId': plan['tabs']['Photos'], 'rows': cells(photos), 'fields': 'userEnteredValue'}},
+        ]
+        try:
+            self.json('POST', f'{SHEETS}/{self.sheet}:batchUpdate', json={'requests': batch})
+        except StorageError:
+            if not self.completed(plan)[1]:
+                raise
+        return result

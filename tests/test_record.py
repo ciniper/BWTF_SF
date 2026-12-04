@@ -1,0 +1,158 @@
+"""Record boundaries: inventory identity, untrusted payloads, auth and atomic persistence."""
+from unittest.mock import Mock, patch
+import pytest
+from app.wsgi import create_app
+from features.learn.record import record_sites
+from features.learn import record_store as S
+
+
+@pytest.fixture
+def payload():
+    return {'id': '10000000-0000-4000-8000-000000000001', 'selectedSite': 'sample-4607', 'kind': 'sample', 'photographedOn': '2026-11-13', 'photographer': 'Chase', 'notes': '=IMPORTXML("bad")', 'photos': [
+        {'id': '20000000-0000-4000-8000-000000000001', 'name': 'IMG_01.JPG', 'size': 400, 'sha256': 'a'*64, 'purpose': 'access', 'caption': 'Stairs'}]}
+
+
+def test_existing_location_is_canonical(payload):
+    payload['location'] = {'lat': 0, 'lon': 0, 'name': 'wrong'}
+    record = S.validate_report(payload, record_sites())
+    assert record['location']['name'] == 'China Beach'
+    assert record['location']['lat'] == 37.788167
+    assert record['photos'][0]['filename'].startswith('china-beach_2026-11-13_access_')
+    assert len({s['id'] for s in record_sites()}) == len(record_sites())
+
+
+@pytest.mark.parametrize('field,value', [('kind', 'combined-sewer'), ('selectedSite', 'unknown'), ('photographer', ' '), ('photographedOn', '2999-01-01'), ('photos', [])])
+def test_invalid_records(payload, field, value):
+    payload[field] = value
+    with pytest.raises((ValueError, TypeError)):
+        S.validate_report(payload, record_sites())
+
+
+@pytest.mark.parametrize('field,value', [('size', S.MAX_PHOTO+1), ('size', True), ('name', 'evil.svg'), ('sha256', 'bad'), ('purpose', 'conditions')])
+def test_invalid_photos(payload, field, value):
+    payload['photos'][0][field] = value
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+
+
+def test_new_pin_requires_valid_coordinates(payload):
+    payload.update(selectedSite='new', newId=payload['id'], location={'name': 'Unknown pipe', 'lat': float('nan'), 'lon': -122.4})
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+    payload['location']['lat'] = 37.78
+    assert 'needs verification' in S.validate_report(payload, record_sites())['location']['source']
+
+
+@pytest.fixture
+def client(monkeypatch):
+    for key in S.REQUIRED:
+        monkeypatch.setenv(key, 'test-only-not-a-real-credential')
+    app = create_app(); app.config.update(TESTING=True)
+    return app.test_client()
+
+
+def authorize(client):
+    csrf = client.get('/api/record/config').json['csrf']
+    headers = {'X-Record-CSRF': csrf}
+    assert client.post('/api/record/unlock', json={'code': 'test-only-not-a-real-credential'}, headers=headers).status_code == 200
+    return headers
+
+
+def test_config_disabled_by_default(client, monkeypatch):
+    monkeypatch.delenv('RECORD_GOOGLE_REFRESH_TOKEN')
+    assert not client.get('/api/record/config').json['enabled']
+    assert client.post('/api/record/plan', json={}).status_code == 503
+
+
+def test_upload_requires_auth_csrf_and_same_origin(client, payload):
+    assert client.post('/api/record/plan', json=payload).status_code == 403
+    csrf = client.get('/api/record/config').json['csrf']
+    assert client.post('/api/record/plan', json=payload, headers={'X-Record-CSRF': csrf}).status_code == 401
+    headers = authorize(client)
+    assert client.post('/api/record/plan', json=payload, headers={**headers, 'Origin': 'https://untrusted.example'}).status_code == 403
+    assert client.post('/api/record/photo', json={'plan': 'forged', 'index': 0}, headers=headers).status_code == 400
+
+
+def test_registered_page_and_siblings(client):
+    response = client.get('/learn/record')
+    assert response.status_code == 200
+    assert b'Collect a sample' in response.data and b'Record' in response.data
+    assert b'capture="environment"' in response.data
+    assert b'Google submissions' not in response.data  # runtime connection status is fetched, not guessed
+    assert b'name="conditions"' not in response.data
+
+
+def make_plan(payload):
+    report = S.validate_report(payload, record_sites())
+    return {'report': report, 'fingerprint': S.fingerprint(report), 'folder': 'folder', 'fileIds': ['file'], 'tabs': {'Reports': 0, 'Photos': 1}, 'sheet': 'sheet', 'recordedAt': '2026-12-04'}
+
+
+def store_without_network():
+    store = object.__new__(S.GoogleStore); store.sheet = 'sheet'; store.http = Mock(); return store
+
+
+def test_finish_atomic_and_formula_safe(payload):
+    store = store_without_network(); plan = make_plan(payload)
+    store.completed = Mock(return_value=(123, False)); store.file = Mock(return_value={}); store.verify_photo = Mock(return_value=True); store.json = Mock()
+    result = store.finish(plan)
+    batch = store.json.call_args.kwargs['json']['requests']
+    assert [next(iter(r)) for r in batch] == ['createDeveloperMetadata', 'appendCells', 'appendCells']
+    assert batch[1]['appendCells']['rows'][0]['values'][9] == {'userEnteredValue': {'stringValue': payload['notes']}}
+    assert result['reportId'] == payload['id']
+
+
+def test_finish_retry_does_not_append(payload):
+    store = store_without_network(); store.completed = Mock(return_value=(123, True)); store.json = Mock()
+    store.finish(make_plan(payload)); store.json.assert_not_called()
+
+
+def test_finish_waits_for_all_photos(payload):
+    store = store_without_network(); store.completed = Mock(return_value=(123, False)); store.file = Mock(return_value=None); store.json = Mock()
+    with pytest.raises(S.StorageError, match='Not all'):
+        store.finish(make_plan(payload))
+    store.json.assert_not_called()
+
+
+def test_checks_original_checksum_and_parent(payload):
+    store = store_without_network(); plan = make_plan(payload); photo = plan['report']['photos'][0]
+    file = {'size': str(photo['size']), 'name': photo['filename'], 'parents': ['folder'], 'sha256Checksum': photo['sha256'], 'appProperties': {'recordHash': plan['fingerprint']}}
+    assert store.verify_photo(plan, 0, file)
+    file['sha256Checksum'] = 'b'*64
+    assert not store.verify_photo(plan, 0, file)
+
+
+def test_chunk_is_bounded_and_signed(client):
+    headers = authorize(client)
+    assert client.post('/api/record/chunk', data=b'x' * (S.CHUNK+65537), headers=headers).status_code == 413
+    assert client.post('/api/record/chunk', data=b'test', headers={**headers, 'X-Record-Upload': 'forged', 'X-Record-Offset': '0'}).status_code == 400
+
+
+def test_full_api_flow_with_google_boundary_mocked(client, payload):
+    headers = authorize(client)
+    store = Mock(); store.plan.return_value = make_plan(payload)
+    store.plan.return_value['sheet'] = 'test-only-not-a-real-credential'
+    store.begin_photo.return_value = 'https://www.googleapis.com/upload/session'
+    store.chunk.return_value = 400
+    store.finish.return_value = {'reportId': payload['id'], 'folderUrl': 'https://drive.google.com/drive/folders/folder', 'sheetUrl': 'https://docs.google.com/spreadsheets/d/sheet'}
+    with patch('features.learn.record_routes.GoogleStore', return_value=store):
+        token = client.post('/api/record/plan', json=payload, headers=headers).json['plan']
+        upload = client.post('/api/record/photo', json={'plan': token, 'index': 0}, headers=headers).json
+        response = client.post('/api/record/chunk', data=b'\xff\xd8\xff' + b'x'*397, headers={**headers, 'X-Record-Upload': upload['upload'], 'X-Record-Offset': '0'})
+        assert response.json == {'offset': 400}
+        response = client.post('/api/record/finish', json={'plan': token}, headers=headers)
+        assert response.json['ok'] and response.json['reportId'] == payload['id']
+        assert 'no-store' in response.headers['Cache-Control']
+
+
+def test_non_image_bytes_rejected():
+    assert not S.image_signature(b'<html><script>bad</script>', 'image/jpeg')
+    assert S.image_signature(b'\xff\xd8\xffabc', 'image/jpeg')
+    assert S.image_signature(b'\x89PNG\r\n\x1a\nabc', 'image/png')
+
+
+def test_sheet_timeout_reconciles_committed_batch(payload):
+    store = store_without_network(); store.completed = Mock(side_effect=[(123, False), (123, True)])
+    store.file = Mock(return_value={}); store.verify_photo = Mock(return_value=True)
+    store.json = Mock(side_effect=S.StorageError('timeout'))
+    assert store.finish(make_plan(payload))['reportId'] == payload['id']
+    assert store.json.call_count == 1
