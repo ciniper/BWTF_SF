@@ -2193,6 +2193,8 @@ def input_files(bundle: SetBundle, model: str) -> list:
     files += [T4.HOURLY_WIND_CSV, E.OMP.wind_path(model)]           # every entry's south wind (rain_features.WIND_FEATURES)
     if RF.GAUGE_OUTAGE_V2["name"] in input_rules(bundle) or (bundle.stage is None and RF.GAUGE_OUTAGE_V2["name"] in bundle.s2.train_input_rules):
         files.append(T4.MRMS_DAILY_CSV)                             # what gauge_outage_v2 fills a dead gauge with
+    if RF.GAUGE_OUTAGE_V3["name"] in input_rules(bundle) or (bundle.stage is None and RF.GAUGE_OUTAGE_V3["name"] in bundle.s2.train_input_rules):
+        files += [T4.SMR_OSP_CSV, T4.MRMS_DAILY_CSV]                # what gauge_outage_v3 fills a dead gauge with
     if bundle.stage is not None:
         files += list(bundle.stage.files)
     else:
