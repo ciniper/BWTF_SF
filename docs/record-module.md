@@ -58,8 +58,18 @@ it into the collection folder, and prints its ID. Set `RECORD_SHEET_ID` to that 
 Do not run it repeatedly; it creates a new Sheet each time. If setup fails after
 creation, inspect the newly created workbook before retrying. Headers are checked
 before each new submission so structural changes do not silently misplace data.
-The script has not been run in this task: application credentials are absent.
-Creating the collection Sheet through Codex does not configure those credentials.
+The script has not been run in this task because the collection Sheet already exists.
+Google OAuth credentials and the volunteer code are configured as sensitive,
+branch-scoped Vercel preview variables for `design/record`.
+
+Public OAuth information: https://bwtf-record-info.vercel.app/
+Privacy policy: https://bwtf-record-info.vercel.app/privacy.html
+These static pages are deployed separately from the application; their source is
+in `public/record-info`. The application also serves `/learn/record/privacy`.
+Google Branding points to the public information site and policy. OAuth remains
+in Testing pending the account owner's final production confirmation; the
+current refresh token has the seven-day testing expiry. After publication,
+reauthorize and replace the preview refresh token before rebuilding the preview.
 
 ## Submission and recovery
 
@@ -107,6 +117,18 @@ HEIC originals are preserved even when the browser cannot preview them.
 The user authorized a preview deployment of `design/record` on December 4, 2026.
 No merge or production release has been authorized. `vercel.json` deploys
 `design/**` on push.
+
+The user authorized publishing the standalone privacy/information site on
+December 4, 2026. Its public policy URL was verified without a login. This does
+not release the Record application to production or merge its PR.
+
+Live connection verification on December 4, 2026 passed using Flask's route test
+client against real Google APIs: unlock, plan, resumable photo upload, checksum
+verification, Reports/Photos writes, and repeated finalization without duplicate
+rows. A clearly labeled synthetic setup-test image remains in the China Beach
+folder, report `d1fa5c9d-c97a-4b5d-856e-ba2d15983ca2`; it is not a field observation.
+The deployed preview's config endpoint reports `enabled: true`. This is not yet
+a complete browser upload test of the protected deployed preview.
 
 Google API references used by the implementation:
 - https://developers.google.com/workspace/drive/api/guides/manage-uploads
