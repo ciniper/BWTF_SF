@@ -66,10 +66,12 @@ Public OAuth information: https://bwtf-record-info.vercel.app/
 Privacy policy: https://bwtf-record-info.vercel.app/privacy.html
 These static pages are deployed separately from the application; their source is
 in `public/record-info`. The application also serves `/learn/record/privacy`.
-Google Branding points to the public information site and policy. OAuth remains
-in Testing pending the account owner's final production confirmation; the
-current refresh token has the seven-day testing expiry. After publication,
-reauthorize and replace the preview refresh token before rebuilding the preview.
+Google Branding points to the public information site and policy. OAuth was published with the account owner's confirmation on December 4, 2026.
+The owner reauthorized afterward; Google returned a new refresh token without
+a testing-expiration field. It replaces the old token in the branch-scoped
+preview environment. Tokens can still be revoked; this is not a guarantee of
+permanent access. Google OAuth publication is separate from app verification
+and from releasing the Record website to production.
 
 ## Submission and recovery
 
