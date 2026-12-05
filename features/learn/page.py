@@ -35,6 +35,7 @@ from flask import render_template
 
 from features.discharges.page import _CSV as CSD_CSV
 from features.learn.collect import GET_ROUTES as COLLECT_ROUTES
+from features.learn.record import GET_ROUTES as RECORD_ROUTES
 from features.postings.page import _CSV as POSTINGS_CSV
 from shared.outfalls import OUTFALLS
 from shared.standards import ENTERO_CAUTION, STANDARDS
@@ -339,4 +340,4 @@ def handle_page(query, body):
 
 # The hub's two other pages (Chase, 2026-10-18) live in their own modules: Collect (features/learn/collect.py) and the
 # The Lab SOP moved to an Admin tab on 2026-11-04 (features/alerts/lab_sop.py); /learn/lab-sop redirects there.
-GET_ROUTES = {"/learn": handle_page, **COLLECT_ROUTES}
+GET_ROUTES = {"/learn": handle_page, **COLLECT_ROUTES, **RECORD_ROUTES}
