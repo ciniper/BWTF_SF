@@ -78,7 +78,11 @@ GAUGE_OUTAGE_V2 = {"name": "gauge_outage_v2", "runs": GAUGE_OUTAGE_RULE["name"],
 # yet), which is what v3 falls through to on those days.
 GAUGE_OUTAGE_V3 = {"name": "gauge_outage_v3", "runs": GAUGE_OUTAGE_RULE["name"], "fill": "smr_osp,mrms"}
 INPUT_RULES_KNOWN = (GAUGE_OUTAGE_RULE["name"], GAUGE_OUTAGE_V2["name"], GAUGE_OUTAGE_V3["name"])
-INPUT_RULES_SERVABLE = (GAUGE_OUTAGE_RULE["name"],)   # the rules live_dashboard applies today
+# The rules a set may be promoted with (promote.check_servable). v1 is what live_dashboard applies. v3 is servable because
+# it differs from v1 only on days the committed SMR file covers, which are always past months (the report arrives about a
+# month after month end): on a run in progress the file has no day and v3 falls through to v1, so the live page applying
+# v1 to a v3-trained set is the rule's own behaviour on those days. v2 is not: MRMS is not on the live page.
+INPUT_RULES_SERVABLE = (GAUGE_OUTAGE_RULE["name"], GAUGE_OUTAGE_V3["name"])
 
 
 def masks_outages(rules) -> bool:

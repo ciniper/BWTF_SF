@@ -15,7 +15,7 @@
  "family": "logit",
  "spec_version": "2e03a1eae7",
  "protocol": "stages_v3@22a2695e2e950188d37b753928932c6f6f2dc83296482a4fddf5a373ce86df3f",
- "built_at": "2026-12-05T03:50:04+00:00",
+ "built_at": "2026-12-05T04:46:53+00:00",
  "windows": {
   "holdout_start": "2023-07-01",
   "post_start": "2025-11-01",
@@ -135,7 +135,7 @@
   "features/forecast/src/models/leaderboard.py": "90856c73509ea22e02a636f992309b192617f83771afc59755b58799acdaff9e",
   "features/forecast/src/models/live_rules.py": "92bd5a95fb49231118c953b57c0f9a7775f611880204bbd650c2917c01857f10",
   "features/forecast/src/models/posting_label.py": "1e26a8d8a70d07308e3e5d2621b95773fa63e541638fde474d5661448b1e5642",
-  "features/forecast/src/models/rain_features.py": "69f6acec118017a647ebed1815455224eee0bd9360b9de5cbc2546d904eae831",
+  "features/forecast/src/models/rain_features.py": "6e52989791142863af1d3cda4e08dccb51fc1bbbc9697f9f6a3333e425a0c0d0",
   "features/forecast/src/models/replay_live.py": "682f9280c9baa3cc1e5ba39f94d0339663a4c8df1aa5c46b3b98ea56d10af0c0",
   "features/forecast/src/models/samples.py": "fb8974d17f79ca5965fecefe1c0e5120940f92a806a6c5400505c0e18c70cb3f",
   "features/forecast/src/models/scorecard.py": "48b85b4a6bfe95753cd9fceb5f149d808f59a7f368e96edf9fa6ee471d52efdf",

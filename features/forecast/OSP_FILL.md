@@ -169,8 +169,10 @@ run in progress; `promote.py` refuses the set until then. The other two linger-t
   (`SFPUC_GAUGES_PLAN.md` §8) and not taken further: a basin's own gauge is already predicted by the NOAA pair at
   r 0.96 to 0.98, a constant ratio is absorbed by the per-basin models, and nothing can serve them live. AQPI
   tracked them worse than the NOAA gauges do (r 0.85 to 0.89, one wet day in six missed) in its first season.
-- **Pre-2018 dead runs** (2016 to 2017, four more runs in the training record) are in scanned reports that need
-  OCR or hand reading. Not done; v3 leaves them to MRMS and Downtown as before.
+- **Only the Oceanside gauge is filled.** The record's four other dead runs (37 days) are Downtown's, and the
+  report has no Downtown column; v3 leaves them to MRMS and Oceanside as before. Every Oceanside run in the
+  training record (2016 on) is after Jan 2018 and is covered. The older 2011–2015 rain file, read only by the
+  older-reports training path, has its own Oceanside outages in scanned reports; not done.
 
 ## 7. Files
 

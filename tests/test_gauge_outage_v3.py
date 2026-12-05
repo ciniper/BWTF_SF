@@ -47,7 +47,15 @@ def test_the_file_is_the_gauges_own_record():
 
 def test_the_rule_fills_from_the_report_first():
     assert V3 in RF.INPUT_RULES_KNOWN and RF.masks_outages([V3]) and RF.GAUGE_OUTAGE_V3["runs"] == V1
-    assert RF.INPUT_RULES_LIVE == [V1] and RF.INPUT_RULES_SERVABLE == (V1,)          # the live page: unchanged
+    assert RF.INPUT_RULES_LIVE == [V1] and RF.INPUT_RULES_SERVABLE == (V1, V3)       # the live page applies v1; v3 may be promoted
+    import promote as PR
+    PR.check_servable({"name": "x", "input_rules": [V3]})                            # accepted
+    try:
+        PR.check_servable({"name": "x", "input_rules": [V2]})
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("v2 accepted")
     assert E._rules([V3]) == (V3,)
     for bad in ([V1, V3], [V2, V3]):
         try:
