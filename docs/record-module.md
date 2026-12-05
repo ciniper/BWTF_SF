@@ -129,8 +129,12 @@ client against real Google APIs: unlock, plan, resumable photo upload, checksum
 verification, Reports/Photos writes, and repeated finalization without duplicate
 rows. A clearly labeled synthetic setup-test image remains in the China Beach
 folder, report `d1fa5c9d-c97a-4b5d-856e-ba2d15983ca2`; it is not a field observation.
-The deployed preview's config endpoint reports `enabled: true`. This is not yet
-a complete browser upload test of the protected deployed preview.
+The rebuilt preview (`4cd60ea`) was verified in Chrome and reports its Google
+connection enabled. A second full test through the deployed HTTP API passed
+unlock, upload, checksum/folder verification, and both Sheet rows with duplicate
+finalization prevented (report `786ecff5-1ecf-4a3a-9627-6255b903ea62`). It also
+used a clearly labeled synthetic image in China Beach. Phone camera capture
+and a complete browser form submission remain separate UI checks.
 
 Google API references used by the implementation:
 - https://developers.google.com/workspace/drive/api/guides/manage-uploads
