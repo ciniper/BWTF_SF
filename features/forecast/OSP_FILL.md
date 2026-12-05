@@ -9,9 +9,13 @@ sources, which introduced the MRMS fill). Every number below is printed by
 
 The forecast's rain is the two NOAA gauges, SF Downtown and SF Oceanside. The Westside and Southeast overflow
 models are trained on their mean. The Oceanside station goes quiet for weeks at a time, reporting exactly 0.00
-through storms; the record has eight such runs since 2018, 341 days. The served set is trained on the raw record,
-so on those days its Westside rain is half of Downtown's, and ten of the 65 Westside discharge days since 2018,
-including the three largest, were learned that way. Serving and scoring apply a rule (`gauge_outage_v1`) that
+through storms; the record has eight such runs since 2018, 341 days. The served set is trained on the raw record:
+through those runs the record says Oceanside had 0.00, and the Westside and Southeast models are fed the mean of
+the two gauges, so on Jan 6 2019 (a 39 MG discharge) the model was fed 0.64 in where the mean should have been
+1.36, roughly half. Ten of the 65 Westside discharge days since 2018 fall in a dead run: seven of the 51 in the
+training window (through Oct 2025) were learned on half their rain, and the other three are Feb 2026 scoring
+days. They are mid-sized days, 15% of the days and 8% of the volume; the period's three largest (Dec 31 2022,
+Jan 8 2018, Oct 24 2021) are not among them. Serving and scoring apply a rule (`gauge_outage_v1`) that
 detects the run and reads Downtown instead; a candidate rule (`gauge_outage_v2`) reads MRMS radar at the
 gauge's cell from Oct 2020. Neither is the gauge.
 
@@ -73,10 +77,13 @@ The served set trains on the raw record (no input rule). On a dead-run day the t
 | 2026-02-17 | 1 | 0.12 | 0.84 | 0.00 | 0.61 | 0.42 | 0.72 |
 | 2026-02-19 | 3 | 48.10 | 0.77 | 0.00 | 0.79 | 0.39 | 0.78 |
 
-Ten of 65 Westside discharge days since 2018, and one of 21 Southeast days (2019-01-16). The three largest
-Westside discharges of the period (Feb 19 2026, Jan 6 2019, Feb 16 2026) are all in the list. The trainer saw
-them as 0.4 to 0.6 in days. The 2026 pair is also why the Feb 16 and Feb 19 2026 forecasts scored 24% and 1%
-(`rain_features.py`, the comment above the outage rule).
+Ten of 65 Westside discharge days since 2018, and one of 21 Southeast days (2019-01-16). Seven of the ten are in
+the served set's training window (through 2025-10-31): 7 of its 51 Westside discharge days, 14%, learned with
+0.2 to 0.6 in where the gauge had 0.3 to 1.5. The three largest in the list (Feb 19 2026, Jan 6 2019, Feb 16
+2026; 48, 39 and 37 MG) are mid-sized for the period, whose largest days (Dec 31 2022, 491 MG; Jan 8 2018, 245;
+Oct 24 2021, 216) are not in a dead run. The 2026 pair came after training ended, so the served set did not learn
+them; they are the days whose live forecasts scored 24% and 1% (`rain_features.py`, the comment above the outage
+rule).
 
 ## 4. What a stand-in costs on an ordinary day
 
