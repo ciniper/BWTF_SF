@@ -26,6 +26,8 @@ KINDS = {'sample', 'outfall'}
 MIMES = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'heic': 'image/heic', 'heif': 'image/heif'}
 REPORT_HEADERS = ['Report ID', 'Photo date', 'Photographer', 'Site ID', 'Site', 'Type', 'Latitude', 'Longitude', 'Coordinate source', 'Notes', 'Photo count', 'Drive folder', 'Recorded at']
 PHOTO_HEADERS = ['Report ID', 'Photo ID', 'Site ID', 'Photo date', 'Photographer', 'Purpose', 'Caption', 'Original filename', 'Stored filename', 'Drive file', 'SHA-256']
+LEGACY_PHOTO_HEADERS = list(PHOTO_HEADERS)
+PHOTO_HEADERS += ['Observations', 'Latitude', 'Longitude', 'Coordinate source', 'GPS accuracy (m)']
 REQUIRED = ('FLASK_SECRET_KEY', 'RECORD_ACCESS_CODE', 'RECORD_GOOGLE_CLIENT_ID', 'RECORD_GOOGLE_CLIENT_SECRET', 'RECORD_GOOGLE_REFRESH_TOKEN', 'RECORD_SHEET_ID')
 
 
@@ -50,6 +52,19 @@ def uuid(value):
 def slug(value):
     clean = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode().lower()
     return re.sub(r'[^a-z0-9]+', '-', clean).strip('-')[:70] or 'site'
+
+
+def photo_location(value):
+    if value is None:
+        return None
+    if not isinstance(value, dict) or value.get('source') not in ('manual', 'gps', 'gps-adjusted', 'map'):
+        raise ValueError('Invalid photo coordinate source.')
+    lat, lon, accuracy = value.get('lat'), value.get('lon'), value.get('accuracy')
+    if type(lat) not in (int, float) or type(lon) not in (int, float) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError('Choose valid photo coordinates.')
+    if accuracy is not None and (type(accuracy) not in (int, float) or not 0 <= accuracy < float('inf') or value['source'] not in ('gps', 'gps-adjusted')):
+        raise ValueError('Invalid photo GPS accuracy.')
+    return {'lat': lat, 'lon': lon, 'source': value['source'], 'accuracy': accuracy}
 
 
 def validate_report(data, inventory):
@@ -127,10 +142,18 @@ def validate_report(data, inventory):
         if photo.get('purpose') not in PURPOSES or not re.fullmatch(r'[0-9a-f]{64}', photo.get('sha256', '')):
             raise ValueError('Invalid photo purpose or checksum.')
         purpose = 'access' if report_type == 'access' else photo['purpose']
-        out.append({'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
+        per_photo = data.get('version') == 2
+        photo_date = date.fromisoformat(photo.get('photographedOn', '' if per_photo else str(photographed)))
+        if photo_date > now_pacific().date():
+            raise ValueError('Photo date cannot be in the future.')
+        photographer = text(photo.get('photographer', '' if per_photo else data.get('photographer')), 100, True)
+        precise = photo_location(photo.get('coordinateOverride'))
+        out.append({'photographer': photographer, 'photographedOn': str(photo_date),
+                    'observations': text(photo.get('observations', ''), 4000), 'coordinateOverride': precise,
+                    'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
                     'purpose': purpose, 'caption': text(photo.get('caption', ''), 300),
                     'sha256': photo['sha256'],
-                    'filename': f"{slug(location['name'])}_{photographed}_{purpose}_{rid[:8]}_{i+1:02d}.{ext}"})
+                    'filename': f"{slug(location['name'])}_{photo_date}_{purpose}_{rid[:8]}_{i+1:02d}.{ext}"})
     if len({p['id'] for p in out}) != len(out):
         raise ValueError('Duplicate photo identifiers.')
     return {'id': rid, 'location': location, 'kind': kind, 'reportType': report_type,
@@ -197,6 +220,11 @@ class GoogleStore:
             raise StorageError('The Google Sheet needs Reports and Photos tabs. Ask the coordinator to finish setup.')
         for name, headers in [('Reports', REPORT_HEADERS), ('Photos', PHOTO_HEADERS)]:
             values = self.json('GET', f"{SHEETS}/{self.sheet}/values/{name}!A1:{chr(64+len(headers))}1").get('values', [])
+            if name == 'Photos' and values == [LEGACY_PHOTO_HEADERS]:
+                # Append fields only after verifying the entire legacy header. Preserve existing rows.
+                self.json('PUT', f'{SHEETS}/{self.sheet}/values/Photos!L1:P1',
+                          params={'valueInputOption': 'RAW'}, json={'values': [PHOTO_HEADERS[len(LEGACY_PHOTO_HEADERS):]]})
+                values = [PHOTO_HEADERS]
             if not values or values[0] != headers:
                 raise StorageError('The Google Sheet headers need coordinator review before submitting.')
         return tabs
@@ -239,7 +267,7 @@ class GoogleStore:
             return None
         response = self.request('POST', 'https://www.googleapis.com/upload/drive/v3/files', params={'uploadType': 'resumable', 'supportsAllDrives': 'true'}, headers={'X-Upload-Content-Type': photo['mime'], 'X-Upload-Content-Length': str(photo['size'])}, json={
             'id': plan['fileIds'][index], 'name': photo['filename'], 'mimeType': photo['mime'], 'parents': [plan['folder']],
-            'description': f"{photo['caption']}\nPhotographer: {plan['report']['photographer']}\nDate: {plan['report']['photographedOn']}\nPurpose: {photo['purpose']}\nReport: {plan['report']['id']}",
+            'description': f"{photo.get('observations') or photo['caption']}\nPhotographer: {photo.get('photographer', plan['report']['photographer'])}\nDate: {photo.get('photographedOn', plan['report']['photographedOn'])}\nPhoto location: {json.dumps(photo.get('coordinateOverride'))}\nPurpose: {photo['purpose']}\nReport: {plan['report']['id']}",
             'appProperties': {'recordId': plan['report']['id'], 'photoId': photo['id'], 'recordHash': plan['fingerprint']}})
         url = response.headers.get('Location', '')
         parsed = urlparse(url)
@@ -288,7 +316,12 @@ class GoogleStore:
             old = r['originalLocation']
             notes = f"Suggested site correction — pending coordinator review.\nOriginal reference: {old['lat']}, {old['lon']}\n\n{notes}"
         row = [r['id'], r['photographedOn'], r['photographer'], loc['id'], loc['name'], record_type, loc['lat'] if loc['lat'] is not None else '', loc['lon'] if loc['lon'] is not None else '', loc['source'], notes, len(r['photos']), result['folderUrl'], plan['recordedAt']]
-        photos = [[r['id'], p['id'], loc['id'], r['photographedOn'], r['photographer'], p['purpose'], p['caption'], p['name'], p['filename'], 'https://drive.google.com/file/d/' + fid + '/view', p['sha256']] for p, fid in zip(r['photos'], plan['fileIds'])]
+        photos = [[r['id'], p['id'], loc['id'], p.get('photographedOn', r['photographedOn']), p.get('photographer', r['photographer']), p['purpose'], p['caption'], p['name'], p['filename'], 'https://drive.google.com/file/d/' + fid + '/view', p['sha256']] for p, fid in zip(r['photos'], plan['fileIds'])]
+        for photo_row, photo in zip(photos, r['photos']):
+            precise = photo.get('coordinateOverride') or {}
+            photo_row.extend([photo.get('observations', ''), precise.get('lat', ''), precise.get('lon', ''),
+                        precise.get('source', '') + ('; suggested position, needs review' if precise and r.get('reportType', 'site') == 'site' else ''),
+                        precise.get('accuracy') if precise.get('accuracy') is not None else ''])
         def cells(rows):
             # Explicit stringValue prevents spreadsheet formula injection in volunteer text.
             return [{'values': [{'userEnteredValue': {'stringValue': str(v)}} for v in row]} for row in rows]

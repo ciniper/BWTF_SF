@@ -190,7 +190,9 @@ def test_unsure_is_not_a_new_submission_type(payload):
 def test_record_satellite_and_optional_coordinates(client):
     html = client.get('/learn/record').data
     assert b'World_Imagery' in html
-    assert b'id="custom-coordinates"' in html and b'id="use-gps"' in html
+    assert b'id="photo-map"' in html and b'id="use-gps"' in html
+    assert html.index(b'id="record-map"') < html.index(b'What are you documenting?')
+    assert html.count(b'class="step-number"') == 2
     assert b'value="unsure"' not in html
 
 
@@ -247,3 +249,58 @@ def test_access_uses_one_shared_folder(payload):
     assert store.folder.call_args_list[0].args[1] == 'Parking & Access'
     assert p['folder'] == 'access-report-folder'
     assert store.folder.call_count == 2
+
+
+def test_per_photo_metadata_reaches_sheet_and_filename(payload):
+    payload['version'] = 2
+    first = payload['photos'][0]
+    first.update(photographer='First volunteer', photographedOn='2026-11-10', observations='=literal observation',
+                 coordinateOverride={'lat': 37.78, 'lon': -122.49, 'source': 'gps', 'accuracy': 7})
+    payload['photos'].append(dict(first, id='20000000-0000-4000-8000-000000000002',
+                                 photographer='Second volunteer', photographedOn='2026-11-11', observations='Entrance', coordinateOverride=None))
+    plan = make_plan(payload)
+    assert '_2026-11-10_' in plan['report']['photos'][0]['filename']
+    assert '_2026-11-11_' in plan['report']['photos'][1]['filename']
+    assert plan['report']['location']['lat'] == 37.788167
+    plan['fileIds'] = ['file1', 'file2']
+    store = store_without_network()
+    store.completed = Mock(return_value=(123, False)); store.file = Mock(return_value={}); store.verify_photo = Mock(return_value=True); store.json = Mock()
+    store.finish(plan)
+    rows = store.json.call_args.kwargs['json']['requests'][2]['appendCells']['rows']
+    values = [[c['userEnteredValue']['stringValue'] for c in row['values']] for row in rows]
+    assert values[0][3:5] == ['2026-11-10', 'First volunteer']
+    assert values[1][3:5] == ['2026-11-11', 'Second volunteer']
+    assert values[0][11:14] == ['=literal observation', '37.78', '-122.49']
+    assert values[0][15] == '7'
+    assert values[1][11:] == ['Entrance', '', '', '', '']
+
+
+@pytest.mark.parametrize('field,value', [('photographer', ''), ('photographedOn', '2999-01-01'),
+    ('observations', 'x'*4001), ('coordinateOverride', {'lat': True, 'lon': 0, 'source': 'map'}),
+    ('coordinateOverride', {'lat': 37, 'lon': -122, 'source': 'manual', 'accuracy': 5}),
+    ('coordinateOverride', {'lat': float('nan'), 'lon': 0, 'source': 'gps'})])
+def test_per_photo_metadata_validation(payload, field, value):
+    payload['version'] = 2
+    payload['photos'][0].update(photographer='Volunteer', photographedOn='2026-11-10')
+    payload['photos'][0][field] = value
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+
+
+def test_legacy_sheet_upgrade_only_appends_photo_headers():
+    store = store_without_network()
+    store.json = Mock(side_effect=[{'sheets': [{'properties': {'title': 'Reports', 'sheetId': 0}}, {'properties': {'title': 'Photos', 'sheetId': 1}}]},
+        {'values': [S.REPORT_HEADERS]}, {'values': [S.LEGACY_PHOTO_HEADERS]}, {}])
+    assert store.sheet_layout() == {'Reports': 0, 'Photos': 1}
+    upgrade = store.json.call_args
+    assert upgrade.args[0] == 'PUT' and upgrade.args[1].endswith('/values/Photos!L1:P1')
+    assert upgrade.kwargs['json']['values'] == [S.PHOTO_HEADERS[11:]]
+
+
+def test_unrecognized_sheet_headers_are_not_overwritten():
+    store = store_without_network()
+    store.json = Mock(side_effect=[{'sheets': [{'properties': {'title': 'Reports', 'sheetId': 0}}, {'properties': {'title': 'Photos', 'sheetId': 1}}]},
+        {'values': [S.REPORT_HEADERS]}, {'values': [S.LEGACY_PHOTO_HEADERS + ['Volunteer custom column']]}])
+    with pytest.raises(S.StorageError):
+        store.sheet_layout()
+    assert all(call.args[0] == 'GET' for call in store.json.call_args_list)

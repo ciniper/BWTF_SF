@@ -2,23 +2,26 @@
 
 Branch: `design/record`. Entry point: `/learn/record`, next to Collect in Learn.
 
-Select a sampling site or outfall, then choose **The site itself** or
-**Parking & access**. Access includes paths, entrances, parking and landmarks;
-there is no third category. Access records can link to additional registry sites.
-Each access record has an optional name and its own optional coordinates: it
-never inherits the site's position. Existing sampling sites and outfalls remain
-separate registry entries.
+The form has two steps. **Choose the spot** includes the registry dropdown and
+satellite selection map, followed by **The site itself** or **Parking & access**.
+Access can serve additional sites. Sampling sites and outfalls remain separate.
+**Add your photos** gives each photo its own photographer, photo date,
+observations and optional precise coordinates. New photos copy the previous
+photo's photographer/date, never its location or observations.
 
-Record uses Esri World Imagery with a fixed crosshair location picker. Volunteers
-can move the map, start from device GPS, or enter coordinates manually. GPS only
-runs on button click; its result must be confirmed. Adjusted GPS positions retain
-the device accuracy estimate and are identified as map-adjusted. Existing-site
-corrections retain the original coordinates and are saved as pending coordinator
-review, without changing the registry. A coordinator approval UI is not included.
-New spots require a location and sampling/outfall classification. Photographer,
-photo date, notes and up to 12 original photos accompany each record.
-The Unsure option is removed for new reports; existing signed uploads can still
-finish against their original plans.
+Each photo opens a separate satellite map with a fixed crosshair. Volunteers can
+move the map, start from device GPS, or enter coordinates manually. GPS only runs
+on button click and must be confirmed; it is the current device location, not
+an older photo's capture location. No automatic EXIF location/date extraction is
+performed. Coordinates are saved per photo, with source and GPS accuracy where
+available. Existing site positions remain unchanged; photo positions are
+suggestions for review. Access photos never inherit site coordinates. New spots
+require a position on at least one photo and sampling/outfall classification.
+There is no coordinator approval interface yet.
+
+Version 2 local drafts retain per-photo fields. Version 1 drafts restore their
+shared photographer/date and optional location into photo cards, preserving
+legacy report notes. Already signed upload plans keep their original metadata.
 There are no conditions fields. Existing Collect pins take precedence over city
 monitoring coordinates for the four volunteer sites. Unknown pipe type remains
 unverified; a volunteer classification does not change the canonical registry.
@@ -109,9 +112,19 @@ New spots use UUIDs and remain suggestions pending coordinator verification.
 Access photos go once into `Parking & Access / Name [access-REPORT-ID]`, shared
 by every site listed in that record. The existing Reports Sheet schema is kept:
 Type identifies Parking & access, Notes lists related site IDs and names, and
-Latitude/Longitude hold the optional access position (blank when omitted).
+Latitude/Longitude hold legacy report-level access positions (blank for new per-photo reports).
 Site-correction Notes retain the original position and pending-review status.
 Relationships are recorded in Notes for now, rather than a separate join table.
+
+New photo rows use each photo's date and photographer; filenames and Drive
+descriptions use the same individual metadata. The Photos tab appends five
+columns (L:P): Observations, Latitude, Longitude, Coordinate source, GPS accuracy
+(m). On the first new submission, the server appends these headers only if the
+complete existing header exactly matches the legacy schema. Existing rows and
+columns are retained; unexpected headers stop submission for review. Reports
+remain a site/access grouping with the first photo's date and photographer as
+summary values; Photos is authoritative for individual details. This schema
+upgrade has been tested with mocked Google calls; it has not yet run live.
 
 After the signed plan is saved, editing is locked; retry the same record after a
 network failure. Completed files are reused. An interrupted individual file restarts
