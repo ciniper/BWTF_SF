@@ -192,3 +192,58 @@ def test_record_satellite_and_optional_coordinates(client):
     assert b'World_Imagery' in html
     assert b'id="custom-coordinates"' in html and b'id="use-gps"' in html
     assert b'value="unsure"' not in html
+
+
+def test_access_never_reuses_site_coordinates(payload):
+    payload.update(reportType='access', relatedSiteIds=['sample-4608'], accessName='Beach stairs')
+    # Use a real second registry ID without relying on any particular station code.
+    other = next(s['id'] for s in record_sites() if s['id'] != payload['selectedSite'])
+    payload['relatedSiteIds'] = [other, other]
+    r = S.validate_report(payload, record_sites())
+    assert r['location']['lat'] is None and r['location']['lon'] is None
+    assert len(r['relatedSites']) == 2
+    assert r['photos'][0]['purpose'] == 'access'
+    assert '_access_' in r['photos'][0]['filename']
+
+
+def test_access_point_and_shared_sites_written_to_sheet(payload):
+    other = next(s['id'] for s in record_sites() if s['id'] != payload['selectedSite'])
+    payload.update(reportType='access', relatedSiteIds=[other], accessName='Shared parking',
+                   coordinateOverride={'lat': 37.79, 'lon': -122.49, 'source': 'gps-adjusted', 'accuracy': 8})
+    plan = make_plan(payload); store = store_without_network()
+    store.completed = Mock(return_value=(123, False)); store.file = Mock(return_value={}); store.verify_photo = Mock(return_value=True); store.json = Mock()
+    store.finish(plan)
+    row = store.json.call_args.kwargs['json']['requests'][1]['appendCells']['rows'][0]['values']
+    values = [c['userEnteredValue']['stringValue'] for c in row]
+    assert values[5] == 'Parking & access' and values[6] == '37.79'
+    assert 'Access point' in values[8] and '8 m' in values[8]
+    assert other in values[9] and payload['selectedSite'] in values[9]
+
+
+def test_site_correction_retains_original_and_requires_review(payload):
+    payload['coordinateOverride'] = {'lat': 37.79, 'lon': -122.49, 'source': 'map'}
+    r = S.validate_report(payload, record_sites())
+    assert r['originalLocation']['lat'] == 37.788167
+    assert r['location']['lat'] == 37.79 and r['locationReview'] == 'pending'
+
+
+@pytest.mark.parametrize('changes', [
+    {'reportType': 'other'}, {'reportType': 'access', 'relatedSiteIds': ['invalid']},
+    {'reportType': 'site', 'relatedSiteIds': ['sample-4607']},
+    {'reportType': 'access', 'selectedSite': 'new'},
+])
+def test_invalid_access_relationships(payload, changes):
+    payload.update(changes)
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+
+
+def test_access_uses_one_shared_folder(payload):
+    payload['reportType'] = 'access'
+    store = store_without_network(); store.sheet_layout = Mock(return_value={'Reports': 0, 'Photos': 1})
+    store.folder = Mock(side_effect=['access-root', 'access-report-folder'])
+    store.json = Mock(return_value={'ids': ['photo-id']})
+    p = store.plan(S.validate_report(payload, record_sites()))
+    assert store.folder.call_args_list[0].args[1] == 'Parking & Access'
+    assert p['folder'] == 'access-report-folder'
+    assert store.folder.call_count == 2

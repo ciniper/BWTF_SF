@@ -62,7 +62,12 @@ def validate_report(data, inventory):
     photographed = date.fromisoformat(data.get('photographedOn', ''))
     if photographed > now_pacific().date():
         raise ValueError('Photo date cannot be in the future.')
+    report_type = data.get('reportType', 'site')
+    if report_type not in ('site', 'access'):
+        raise ValueError('Choose site or access.')
     selected = data.get('selectedSite')
+    if report_type == 'access' and selected == 'new':
+        raise ValueError('Choose an existing site for access.')
     if selected == 'new':
         loc = data.get('location') or {}
         lat, lon = float(loc.get('lat')), float(loc.get('lon'))
@@ -74,20 +79,39 @@ def validate_report(data, inventory):
         location = next((dict(s) for s in inventory if s['id'] == selected), None)
         if not location:
             raise ValueError('Choose a known site or add a new spot.')
+    original_location = dict(location)
+    if selected != 'new':
+        kind = location['kind']
+    related_ids = data.get('relatedSiteIds', [])
+    if not isinstance(related_ids, list) or len(related_ids) > len(inventory) or any(not isinstance(i, str) for i in related_ids):
+        raise ValueError('Invalid related sites.')
+    if report_type != 'access' and related_ids:
+        raise ValueError('Only access can serve additional sites.')
+    related = []
+    for sid in dict.fromkeys([selected] + related_ids):
+        site = next((s for s in inventory if s['id'] == sid), None)
+        if not site and sid != 'new':
+            raise ValueError('Unknown related site.')
+        if site:
+            related.append({'id': site['id'], 'name': site['name'], 'kind': site['kind']})
+    if report_type == 'access':
+        location.update(lat=None, lon=None, source='Access location not provided')
     override = data.get('coordinateOverride')
     if override is not None:
-        if not isinstance(override, dict) or override.get('source') not in ('manual', 'gps', 'map'):
+        if not isinstance(override, dict) or override.get('source') not in ('manual', 'gps', 'gps-adjusted', 'map'):
             raise ValueError('Invalid coordinate source.')
         lat, lon = override.get('lat'), override.get('lon')
         if type(lat) not in (int, float) or type(lon) not in (int, float) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise ValueError('Choose valid coordinates.')
-        source = {'manual': 'Volunteer-entered coordinates', 'gps': 'Device GPS', 'map': 'Volunteer-selected pin'}[override['source']]
+        source = {'manual': 'Volunteer-entered coordinates', 'gps': 'Device GPS', 'gps-adjusted': 'Map-adjusted GPS', 'map': 'Volunteer-selected pin'}[override['source']]
         accuracy = override.get('accuracy')
         if accuracy is not None:
-            if type(accuracy) not in (int, float) or not 0 <= accuracy < float('inf') or override['source'] != 'gps':
+            if type(accuracy) not in (int, float) or not 0 <= accuracy < float('inf') or override['source'] not in ('gps', 'gps-adjusted'):
                 raise ValueError('Invalid GPS accuracy.')
             source += f' (accuracy ±{accuracy:.0f} m)'
         location.update(lat=lat, lon=lon, source=source + '; report only, needs verification')
+        if report_type == 'access':
+            location['source'] = 'Access point · ' + location['source']
     photos = data.get('photos')
     if not isinstance(photos, list) or not 1 <= len(photos) <= 12:
         raise ValueError('Add between 1 and 12 photos.')
@@ -102,13 +126,16 @@ def validate_report(data, inventory):
             raise ValueError('Choose supported images no larger than 25 MB each.')
         if photo.get('purpose') not in PURPOSES or not re.fullmatch(r'[0-9a-f]{64}', photo.get('sha256', '')):
             raise ValueError('Invalid photo purpose or checksum.')
+        purpose = 'access' if report_type == 'access' else photo['purpose']
         out.append({'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
-                    'purpose': photo['purpose'], 'caption': text(photo.get('caption', ''), 300),
+                    'purpose': purpose, 'caption': text(photo.get('caption', ''), 300),
                     'sha256': photo['sha256'],
-                    'filename': f"{slug(location['name'])}_{photographed}_{photo['purpose']}_{rid[:8]}_{i+1:02d}.{ext}"})
+                    'filename': f"{slug(location['name'])}_{photographed}_{purpose}_{rid[:8]}_{i+1:02d}.{ext}"})
     if len({p['id'] for p in out}) != len(out):
         raise ValueError('Duplicate photo identifiers.')
-    return {'id': rid, 'location': location, 'kind': kind, 'photographedOn': str(photographed),
+    return {'id': rid, 'location': location, 'kind': kind, 'reportType': report_type,
+            'accessName': text(data.get('accessName', ''), 120), 'relatedSites': related,
+            'originalLocation': original_location, 'locationReview': 'pending' if override else 'not-requested', 'photographedOn': str(photographed),
             'photographer': text(data.get('photographer'), 100, True), 'notes': text(data.get('notes', ''), 4000), 'photos': out}
 
 
@@ -178,8 +205,12 @@ class GoogleStore:
         tabs = self.sheet_layout()  # Fail before creating folders or uploading if setup is incomplete.
         root = os.environ.get('RECORD_DRIVE_ROOT_ID', '1_6XC-BmAqGm58kdHzRbdvldvo4MHWq85')
         category = {'sample': 'Sample Sites', 'outfall': 'Outfalls', 'unsure': 'Unverified Spots'}[report['kind']]
-        parent = self.folder(root, category)
-        folder = self.folder(parent, f"{report['location']['name']} [{report['location']['id']}]")
+        if report.get('reportType') == 'access':
+            parent = self.folder(root, 'Parking & Access')
+            folder = self.folder(parent, f"{report.get('accessName') or report['location']['name']} [access-{report['id']}]")
+        else:
+            parent = self.folder(root, category)
+            folder = self.folder(parent, f"{report['location']['name']} [{report['location']['id']}]")
         ids = self.json('GET', DRIVE + '/files/generateIds', params={'count': len(report['photos']), 'space': 'drive', 'type': 'files'})['ids']
         return {'report': report, 'fingerprint': fingerprint(report), 'folder': folder, 'fileIds': ids, 'tabs': tabs, 'sheet': self.sheet, 'recordedAt': now_pacific().isoformat()}
 
@@ -247,7 +278,16 @@ class GoogleStore:
             if not self.verify_photo(plan, i, self.file(fid)):
                 raise StorageError('Not all original photos are verified in Drive yet. Retry submission.')
         r = plan['report']; loc = r['location']
-        row = [r['id'], r['photographedOn'], r['photographer'], loc['id'], loc['name'], r['kind'], loc['lat'], loc['lon'], loc['source'], r['notes'], len(r['photos']), result['folderUrl'], plan['recordedAt']]
+        notes = r['notes']
+        record_type = r['kind']
+        if r.get('reportType') == 'access':
+            record_type = 'Parking & access'
+            serves = '; '.join(f"{s['name']} [{s['id']}]" for s in r['relatedSites'])
+            notes = f"Access: {r.get('accessName') or 'Parking & access'}\nServes: {serves}\n\n{notes}"
+        elif r.get('locationReview') == 'pending':
+            old = r['originalLocation']
+            notes = f"Suggested site correction — pending coordinator review.\nOriginal reference: {old['lat']}, {old['lon']}\n\n{notes}"
+        row = [r['id'], r['photographedOn'], r['photographer'], loc['id'], loc['name'], record_type, loc['lat'] if loc['lat'] is not None else '', loc['lon'] if loc['lon'] is not None else '', loc['source'], notes, len(r['photos']), result['folderUrl'], plan['recordedAt']]
         photos = [[r['id'], p['id'], loc['id'], r['photographedOn'], r['photographer'], p['purpose'], p['caption'], p['name'], p['filename'], 'https://drive.google.com/file/d/' + fid + '/view', p['sha256']] for p, fid in zip(r['photos'], plan['fileIds'])]
         def cells(rows):
             # Explicit stringValue prevents spreadsheet formula injection in volunteer text.

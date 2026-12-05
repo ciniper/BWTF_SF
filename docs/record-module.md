@@ -2,14 +2,21 @@
 
 Branch: `design/record`. Entry point: `/learn/record`, next to Collect in Learn.
 
-The form supports site selection on a map or dropdown, volunteer-selected new
-pins, sampling/outfall classification, photographer and photo date,
-notes, and up to 12 original photos with individual purpose labels and captions.
-Record uses Esri World Imagery. Existing sites retain registry coordinates unless
-the volunteer opts into report-only coordinates entered manually, chosen on the
-map, or obtained from device GPS. GPS is requested only on button click, with
-permission/error handling and an accuracy estimate. New spots require a location.
-Coordinate source and GPS accuracy are recorded in the existing source column.
+Select a sampling site or outfall, then choose **The site itself** or
+**Parking & access**. Access includes paths, entrances, parking and landmarks;
+there is no third category. Access records can link to additional registry sites.
+Each access record has an optional name and its own optional coordinates: it
+never inherits the site's position. Existing sampling sites and outfalls remain
+separate registry entries.
+
+Record uses Esri World Imagery with a fixed crosshair location picker. Volunteers
+can move the map, start from device GPS, or enter coordinates manually. GPS only
+runs on button click; its result must be confirmed. Adjusted GPS positions retain
+the device accuracy estimate and are identified as map-adjusted. Existing-site
+corrections retain the original coordinates and are saved as pending coordinator
+review, without changing the registry. A coordinator approval UI is not included.
+New spots require a location and sampling/outfall classification. Photographer,
+photo date, notes and up to 12 original photos accompany each record.
 The Unsure option is removed for new reports; existing signed uploads can still
 finish against their original plans.
 There are no conditions fields. Existing Collect pins take precedence over city
@@ -99,6 +106,12 @@ Folders are `Sample Sites / Site [ID]`, `Outfalls / Site [ID]`, or
 `Unverified Spots / Site [ID]`. Permissions are inherited; the app does not change
 sharing or publish files. Captions and photographer names accompany the images.
 New spots use UUIDs and remain suggestions pending coordinator verification.
+Access photos go once into `Parking & Access / Name [access-REPORT-ID]`, shared
+by every site listed in that record. The existing Reports Sheet schema is kept:
+Type identifies Parking & access, Notes lists related site IDs and names, and
+Latitude/Longitude hold the optional access position (blank when omitted).
+Site-correction Notes retain the original position and pending-review status.
+Relationships are recorded in Notes for now, rather than a separate join table.
 
 After the signed plan is saved, editing is locked; retry the same record after a
 network failure. Completed files are reused. An interrupted individual file restarts
@@ -115,10 +128,10 @@ Targeted tests cover canonical coordinates, invalid input, auth/CSRF/origin chec
 upload size boundaries, checksum verification, incomplete uploads, atomic Sheets
 writes, retry idempotency, and literal text cells (no formula interpretation).
 Run `python -m pytest tests/test_record.py tests/test_collect.py -q` and
-`node --check app/static/record.js`.
+`node --check app/static/record.js` and `node --test tests/test_record_map.mjs`.
 
 Before a release, test with a dedicated Google test folder/Sheet: existing site,
-new unsure pin, camera capture on a phone, multi-photo upload, interrupted upload,
+new sampling/outfall pin, shared access with and without coordinates, site correction, camera capture on a phone, multi-photo upload, interrupted upload,
 repeat finalization, and lack of storage/network access. Verify actual image bytes,
 Sheet rows, and sharing inheritance. Camera capture depends on device support;
 HEIC originals are preserved even when the browser cannot preview them.

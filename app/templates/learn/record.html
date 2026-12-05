@@ -35,28 +35,42 @@
 <div id="new-site-fields" hidden>
 <label for="site-name">New spot name</label><input id="site-name" maxlength="120" placeholder="e.g. China Beach — near east pipe">
 </div>
-<label id="coordinate-option"><input type="checkbox" id="custom-coordinates"> Add coordinates for this record <span class="optional">optional</span></label>
+<fieldset class="record-purpose"><legend>2 · What are you documenting?</legend><div class="purpose-options">
+<label><input type="radio" name="record-type" value="site" checked><span><strong>The site itself</strong><small>The sampling point or outfall</small></span></label>
+<label><input type="radio" name="record-type" value="access"><span><strong>Parking &amp; access</strong><small>Parking, paths, entrances, and landmarks</small></span></label>
+</div></fieldset>
+<div id="access-details" hidden>
+<label for="access-name">Parking or access name <span class="optional">optional</span></label><input id="access-name" maxlength="120" placeholder="e.g. North parking lot and beach stairs">
+<details id="shared-access"><summary>This access also serves other sites</summary>
+<label for="related-filter">Find another site</label><input id="related-filter" type="search" placeholder="Search sites and outfalls">
+<div id="related-sites" class="related-sites">{% for site in sites %}<label data-site="{{ site.id }}"><input type="checkbox" value="{{ site.id }}"> {{ site.name }}</label>{% endfor %}</div>
+</details>
+</div>
+<div class="location-intro"><h3 id="pin-title">Site location</h3><p id="pin-help">The existing pin is a reference. Suggest a more precise location if needed.</p></div>
+<input type="checkbox" id="custom-coordinates" hidden>
+<button id="edit-location" type="button" class="record-secondary">Suggest a more precise location</button>
 <div id="coordinate-fields" hidden>
-<p class="field-help">Enter decimal coordinates, tap the map, or use your current location. Check the pin before submitting.</p>
+<p class="field-help">Move the map beneath the crosshair. Zoom in to the exact spot, then choose “Use this point.”</p>
 <button id="use-gps" type="button" class="record-secondary">Use my GPS location</button>
 <p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
-<div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div>
+<details><summary>Enter coordinates manually</summary><div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div><button type="button" id="use-manual" class="record-secondary">Use entered coordinates</button></details>
 </div>
-<div id="record-map" aria-label="Map of sampling spots and outfalls"></div>
+<div class="map-picker" id="map-picker"><div id="record-map" aria-label="Map of sampling spots and outfalls"></div><div id="map-crosshair" hidden aria-hidden="true"><span></span></div></div>
+<div id="picker-actions" class="picker-actions" hidden><p id="crosshair-position" aria-live="polite"></p><button id="confirm-point" type="button" class="record-primary">Use this point</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button></div>
 <p id="map-status" class="field-help" role="status"></p>
 <div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="show-all" type="button">Show all sites</button><button id="reload-map" type="button">Reload map</button></div>
 <div id="selected-site" class="selected-site" aria-live="polite"><strong>No spot selected yet</strong><p>The selected site’s location will be attached to your report.</p></div>
-<p class="field-help">These coordinates describe the spot, not where the camera was standing.</p>
+<p id="location-policy" class="field-help">Suggested site positions are saved for coordinator review. The existing site pin is not replaced.</p>
 </section>
 <div class="record-details">
 <section class="record-card" aria-labelledby="details-title">
-<div class="record-heading"><span class="step-number">2</span><div><h2 id="details-title">About this record</h2><p>A little context makes the photos useful.</p></div></div>
-<fieldset><legend>What kind of spot is this?</legend><div class="kind-options">
+<div class="record-heading"><span class="step-number">3</span><div><h2 id="details-title">Photos &amp; details</h2><p>A little context makes the photos useful.</p></div></div>
+<fieldset id="site-kind" hidden><legend>What kind of new spot is this?</legend><div class="kind-options">
 <label><input type="radio" name="kind" value="sample" required> Sampling spot</label>
 <label><input type="radio" name="kind" value="outfall"> Outfall / drain</label>
 
 </div></fieldset>
-<p class="field-help">An outfall or drain isn’t necessarily a combined-sewer discharge point. Only classify a spot when you know its type.</p>
+
 <div class="record-pair"><div><label for="photographer">Photographer</label><input id="photographer" autocomplete="name" maxlength="100" required placeholder="Your name"></div><div><label for="photo-date">Date photographed</label><input id="photo-date" type="date" value="{{ today }}" max="{{ today }}" required></div></div>
 <label for="notes">Observations &amp; notes <span class="optional">optional</span></label>
 <textarea id="notes" rows="4" maxlength="4000" placeholder="What should another volunteer know? Where to park, which path to take, or a detail to verify…"></textarea>
@@ -66,10 +80,10 @@
 <div class="photo-actions"><button type="button" id="choose-photos" class="record-primary">Choose photos</button><button type="button" id="take-photo" class="record-secondary">Take a photo</button></div>
 <input id="photo-files" class="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabindex="-1" aria-label="Choose photo files">
 <input id="camera-file" class="file-input" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo with your camera">
-<p class="field-help">Up to 12 photos, 25 MB each. Originals are kept. Use one record per site and photo date.</p>
+<p class="field-help">Up to 12 photos, 25 MB each. Originals are kept. Use one record for the site itself or for one parking/access point.</p>
 <p id="photo-error" class="record-error" role="alert"></p>
 <div id="photo-list"></div>
-<div id="photo-empty" class="photo-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H3v13h18V7h-4z"/><circle cx="12" cy="13" r="4"/></svg><p>A clear overview and a photo of the access route are a great start.</p></div>
+<div id="photo-empty" class="photo-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H3v13h18V7h-4z"/><circle cx="12" cy="13" r="4"/></svg><p>Add photos of what you’re documenting. Captions can explain each view.</p></div>
 </section>
 <div class="record-submit"><p>Review the location, labels, and notes before saving.</p><button type="submit" class="record-primary">Review record <span aria-hidden="true">→</span></button></div>
 </div></div>
