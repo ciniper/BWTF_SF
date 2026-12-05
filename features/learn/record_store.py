@@ -22,7 +22,7 @@ SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 CHUNK = 2 * 1024 * 1024
 MAX_PHOTO = 25 * 1024 * 1024
 PURPOSES = {'overview', 'sampling', 'access', 'signage'}
-KINDS = {'sample', 'outfall', 'unsure'}
+KINDS = {'sample', 'outfall'}
 MIMES = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'heic': 'image/heic', 'heif': 'image/heif'}
 REPORT_HEADERS = ['Report ID', 'Photo date', 'Photographer', 'Site ID', 'Site', 'Type', 'Latitude', 'Longitude', 'Coordinate source', 'Notes', 'Photo count', 'Drive folder', 'Recorded at']
 PHOTO_HEADERS = ['Report ID', 'Photo ID', 'Site ID', 'Photo date', 'Photographer', 'Purpose', 'Caption', 'Original filename', 'Stored filename', 'Drive file', 'SHA-256']
@@ -74,6 +74,20 @@ def validate_report(data, inventory):
         location = next((dict(s) for s in inventory if s['id'] == selected), None)
         if not location:
             raise ValueError('Choose a known site or add a new spot.')
+    override = data.get('coordinateOverride')
+    if override is not None:
+        if not isinstance(override, dict) or override.get('source') not in ('manual', 'gps', 'map'):
+            raise ValueError('Invalid coordinate source.')
+        lat, lon = override.get('lat'), override.get('lon')
+        if type(lat) not in (int, float) or type(lon) not in (int, float) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError('Choose valid coordinates.')
+        source = {'manual': 'Volunteer-entered coordinates', 'gps': 'Device GPS', 'map': 'Volunteer-selected pin'}[override['source']]
+        accuracy = override.get('accuracy')
+        if accuracy is not None:
+            if type(accuracy) not in (int, float) or not 0 <= accuracy < float('inf') or override['source'] != 'gps':
+                raise ValueError('Invalid GPS accuracy.')
+            source += f' (accuracy ±{accuracy:.0f} m)'
+        location.update(lat=lat, lon=lon, source=source + '; report only, needs verification')
     photos = data.get('photos')
     if not isinstance(photos, list) or not 1 <= len(photos) <= 12:
         raise ValueError('Add between 1 and 12 photos.')

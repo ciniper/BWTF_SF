@@ -3,8 +3,15 @@
 Branch: `design/record`. Entry point: `/learn/record`, next to Collect in Learn.
 
 The form supports site selection on a map or dropdown, volunteer-selected new
-pins, sampling/outfall/unsure classification, photographer and photo date,
+pins, sampling/outfall classification, photographer and photo date,
 notes, and up to 12 original photos with individual purpose labels and captions.
+Record uses Esri World Imagery. Existing sites retain registry coordinates unless
+the volunteer opts into report-only coordinates entered manually, chosen on the
+map, or obtained from device GPS. GPS is requested only on button click, with
+permission/error handling and an accuracy estimate. New spots require a location.
+Coordinate source and GPS accuracy are recorded in the existing source column.
+The Unsure option is removed for new reports; existing signed uploads can still
+finish against their original plans.
 There are no conditions fields. Existing Collect pins take precedence over city
 monitoring coordinates for the four volunteer sites. Unknown pipe type remains
 unverified; a volunteer classification does not change the canonical registry.

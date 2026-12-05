@@ -156,3 +156,39 @@ def test_sheet_timeout_reconciles_committed_batch(payload):
     store.json = Mock(side_effect=S.StorageError('timeout'))
     assert store.finish(make_plan(payload))['reportId'] == payload['id']
     assert store.json.call_count == 1
+
+
+def test_report_coordinates_override_without_changing_site_registry(payload):
+    inventory = record_sites()
+    payload['coordinateOverride'] = {'lat': 37.789, 'lon': -122.49, 'source': 'gps', 'accuracy': 12.5}
+    report = S.validate_report(payload, inventory)
+    assert report['location']['lat'] == 37.789
+    assert 'Device GPS (accuracy ±12 m)' in report['location']['source']
+    assert report['location']['name'] == 'China Beach'
+    assert next(s for s in inventory if s['id'] == 'sample-4607')['lat'] == 37.788167
+
+
+@pytest.mark.parametrize('override', [
+    {'lat': float('nan'), 'lon': -122, 'source': 'manual'},
+    {'lat': 91, 'lon': -122, 'source': 'gps'},
+    {'lat': True, 'lon': -122, 'source': 'map'},
+    {'lat': 37, 'lon': -122, 'source': 'registry'},
+    {'lat': 37, 'lon': -122, 'source': 'gps', 'accuracy': -1},
+])
+def test_invalid_coordinate_override(payload, override):
+    payload['coordinateOverride'] = override
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+
+
+def test_unsure_is_not_a_new_submission_type(payload):
+    payload['kind'] = 'unsure'
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
+
+
+def test_record_satellite_and_optional_coordinates(client):
+    html = client.get('/learn/record').data
+    assert b'World_Imagery' in html
+    assert b'id="custom-coordinates"' in html and b'id="use-gps"' in html
+    assert b'value="unsure"' not in html

@@ -7,7 +7,8 @@
   const purposes = {overview: 'Site overview', sampling: 'Sampling location', access: 'Access / parking', signage: 'Signage'};
   const kinds = {sample: 'Sampling spot', outfall: 'Outfall / drain', unsure: 'Unsure'};
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
-  let map, newMarker, database, dirty = false, restoring = false;
+  let map, newMarker, database, dirty = false, restoring = false, gpsRequest = 0;
+  state.coordinateOverride = null;
   let connection = {enabled: false, unlocked: false}, csrfToken = "";
   state.plan = null; state.submitted = null;
   const markers = new Map();
@@ -36,24 +37,39 @@
     if ((state.plan || state.submitted) && !restoring) return;
     $('site-select').value = id;
     const isNew = id === 'new';
+    gpsRequest++; $('use-gps').disabled = false; $('gps-status').textContent = '';
+    state.coordinateOverride = null;
     $('new-site-fields').hidden = !isNew;
-    for (const field of ['site-name', 'latitude', 'longitude']) { $(field).required = isNew; $(field).disabled = !isNew; }
+    $('site-name').required = isNew; $('site-name').disabled = !isNew;
+    $('custom-coordinates').checked = isNew;
+    $('coordinate-option').hidden = isNew;
+    coordinateControls();
     if (newMarker && map) { map.removeLayer(newMarker); newMarker = null; }
     state.location = sites.has(id) ? {...sites.get(id)} : null;
     if (state.location) {
       document.querySelector(`input[name=kind][value=${state.location.kind}]`).checked = true;
       if (map && moveMap) map.setView([state.location.lat, state.location.lon], 16);
     } else {
-      document.querySelector('input[name=kind][value=unsure]').checked = true;
+      document.querySelectorAll('input[name=kind]').forEach(input => { input.checked = false; });
       if (isNew) { $('latitude').value = ''; $('longitude').value = ''; }
     }
     highlight(); showLocation(); markDirty();
   }
-  function placePin(lat, lon) {
+  function coordinateControls() {
+    const enabled = $('custom-coordinates').checked;
+    $('coordinate-fields').hidden = !enabled;
+    for (const id of ['latitude', 'longitude']) { $(id).disabled = !enabled; $(id).required = enabled; }
+  }
+  function placePin(lat, lon, source = 'map', accuracy = null) {
     if ((state.plan || state.submitted) && !restoring) return;
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+    gpsRequest++; $('use-gps').disabled = false;
     $('latitude').value = lat.toFixed(6); $('longitude').value = lon.toFixed(6);
-    state.location = {id: 'new-' + state.newId, name: $('site-name').value.trim(), kind: document.querySelector('input[name=kind]:checked')?.value || 'unsure', lat, lon, source: 'Volunteer-selected pin; needs verification'};
+    const known = sites.get($('site-select').value);
+    state.coordinateOverride = {lat, lon, source, ...(accuracy === null ? {} : {accuracy})};
+    const label = {manual: 'Volunteer-entered coordinates', gps: 'Device GPS', map: 'Volunteer-selected pin'}[source];
+    state.location = {...(known || {id: 'new-' + state.newId, name: $('site-name').value.trim()}), lat, lon,
+      source: `${label}${accuracy === null ? '' : ` (accuracy ±${Math.round(accuracy)} m)`}; report only, needs verification`};
     if (map) {
       if (newMarker) newMarker.setLatLng([lat, lon]);
       else { newMarker = L.marker([lat, lon], {draggable: true, icon: icon('new', true), title: 'New spot: drag to adjust'}).addTo(map); newMarker.on('dragend', () => { const p = newMarker.getLatLng(); placePin(p.lat, p.lng); }); }
@@ -72,13 +88,40 @@
       const marker = L.marker([site.lat, site.lon], {icon: icon(site.kind), title: site.name, alt: site.name}).addTo(map);
       marker.bindTooltip(el('span', site.name)); marker.on('click', () => selectSite(site.id)); markers.set(site.id, marker);
     }
-    map.on('click', event => { if ($('site-select').value === 'new') placePin(event.latlng.lat, event.latlng.lng); });
+    map.on('click', event => { if ($('custom-coordinates').checked) placePin(event.latlng.lat, event.latlng.lng); });
     $('show-all').addEventListener('click', () => map.fitBounds(config.sites.map(s => [s.lat, s.lon]), {padding: [25, 25]}));
   }
   $('site-select').addEventListener('change', e => selectSite(e.target.value));
   $('site-name').addEventListener('input', () => { if (state.location && $('site-select').value === 'new') { state.location.name = $('site-name').value.trim(); showLocation(); } });
   for (const id of ['latitude', 'longitude']) $(id).addEventListener('change', () => {
-    if ($('latitude').value !== '' && $('longitude').value !== '') placePin(Number($('latitude').value), Number($('longitude').value));
+    if ($('latitude').value !== '' && $('longitude').value !== '') placePin(Number($('latitude').value), Number($('longitude').value), 'manual');
+  });
+  $('custom-coordinates').addEventListener('change', () => {
+    gpsRequest++; $('use-gps').disabled = false; $('gps-status').textContent = '';
+    coordinateControls();
+    if (!$('custom-coordinates').checked) {
+      state.coordinateOverride = null; state.location = sites.has($('site-select').value) ? {...sites.get($('site-select').value)} : null;
+      if (newMarker && map) { map.removeLayer(newMarker); newMarker = null; }
+      showLocation();
+    } else { $('latitude').value = ''; $('longitude').value = ''; }
+    markDirty();
+  });
+  $('use-gps').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('gps-status').textContent = 'GPS is unavailable. Enter coordinates or choose a map pin.'; return; }
+    const request = ++gpsRequest;
+    $('use-gps').disabled = true; $('gps-status').textContent = 'Finding your location…';
+    navigator.geolocation.getCurrentPosition(position => {
+      if (request !== gpsRequest || state.plan || state.submitted) return;
+      $('use-gps').disabled = false;
+      const {latitude, longitude, accuracy} = position.coords;
+      placePin(latitude, longitude, 'gps', accuracy);
+      if (map) map.setView([latitude, longitude], 18);
+      $('gps-status').textContent = `GPS accuracy: about ${Math.round(accuracy)} metres. Check that this is the spot you want to record.`;
+    }, error => {
+      if (request !== gpsRequest) return;
+      $('use-gps').disabled = false;
+      $('gps-status').textContent = error.code === 1 ? 'Location permission was declined. You can enter coordinates or choose a map pin.' : 'Could not get your location. Try again, enter coordinates, or choose a map pin.';
+    }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
   });
   $('record-form').addEventListener('input', markDirty);
 
@@ -126,8 +169,8 @@
   function report() {
     const location = {...state.location};
     if ($('site-select').value === 'new') location.name = $('site-name').value.trim();
-    return {version: 1, plan: state.plan, submitted: state.submitted, id: state.id, newId: state.newId, selectedSite: $('site-select').value, location,
-      kind: document.querySelector('input[name=kind]:checked').value,
+    return {version: 1, plan: state.plan, submitted: state.submitted, id: state.id, newId: state.newId, selectedSite: $('site-select').value, location, coordinateOverride: state.coordinateOverride,
+      kind: document.querySelector('input[name=kind]:checked')?.value || 'unsure',
       photographer: $('photographer').value.trim(), photographedOn: $('photo-date').value,
       notes: $('notes').value.trim(), savedAt: new Date().toISOString(),
       photos: state.photos.map((photo, i) => ({id: photo.id, file: photo.file, purpose: photo.purpose, caption: photo.caption.trim(),
@@ -180,7 +223,13 @@
         state.id = draft.id; state.newId = draft.newId; state.plan = draft.plan || null; state.submitted = draft.submitted || null;
         selectSite(draft.selectedSite, false);
         if (draft.selectedSite === 'new') { $('site-name').value = draft.location.name; placePin(draft.location.lat, draft.location.lon); }
-        document.querySelector(`input[name=kind][value=${kinds[draft.kind] ? draft.kind : 'unsure'}]`).checked = true;
+        const kindInput = document.querySelector(`input[name=kind][value=${draft.kind === 'sample' ? 'sample' : 'outfall'}]`);
+        document.querySelectorAll('input[name=kind]').forEach(input => { input.checked = false; });
+        if (draft.kind === 'sample' || draft.kind === 'outfall') kindInput.checked = true;
+        if (draft.coordinateOverride) {
+          $('custom-coordinates').checked = true; coordinateControls();
+          const c = draft.coordinateOverride; placePin(c.lat, c.lon, c.source, c.accuracy ?? null);
+        }
         $('photographer').value = draft.photographer; $('photo-date').value = draft.photographedOn; $('notes').value = draft.notes;
         state.photos = draft.photos.map(p => ({...p, url: URL.createObjectURL(p.file)})); renderPhotos();
         if (map && state.location) map.setView([state.location.lat, state.location.lon], 16);
@@ -189,7 +238,8 @@
     } catch (error) { $('draft-status').textContent = 'Browser draft storage is unavailable. You can try the form, but keep your original photos and notes.'; }
     finally {
       restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
-      for (const field of ['site-name', 'latitude', 'longitude']) { $(field).disabled = $('site-select').value !== 'new'; $(field).required = $('site-select').value === 'new'; }
+      $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
+      coordinateControls();
       $('show-all').disabled = !map;
       lockPending();
       if (state.submitted) showSubmitted();

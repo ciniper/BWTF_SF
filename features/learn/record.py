@@ -8,6 +8,7 @@ from features.learn.collect import SITES, pin_to_decimal
 from shared.stations import STATIONS
 from shared.outfalls import OUTFALLS
 from shared.clock import now_pacific
+from shared.basemap import basemap
 
 
 def record_sites():
@@ -35,7 +36,7 @@ def record_sites():
 
 def handle_page(query, body):
     html = render_template('learn/record.html', sites=record_sites(),
-                           today=now_pacific().date().isoformat())
+                           today=now_pacific().date().isoformat(), record_basemap=basemap('esri_imagery'))
     return 200, 'text/html; charset=utf-8', html.encode()
 
 
