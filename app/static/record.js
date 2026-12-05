@@ -72,7 +72,7 @@
       source: `${label}${accuracy === null ? '' : ` (accuracy ±${Math.round(accuracy)} m)`}; report only, needs verification`};
     if (map) {
       if (newMarker) newMarker.setLatLng([lat, lon]);
-      else { newMarker = L.marker([lat, lon], {draggable: true, icon: icon('new', true), title: 'New spot: drag to adjust'}).addTo(map); newMarker.on('dragend', () => { const p = newMarker.getLatLng(); placePin(p.lat, p.lng); }); }
+      else { newMarker = L.marker([lat, lon], {draggable: true, icon: icon('new', true), title: 'Report location: drag to adjust'}).addTo(map); newMarker.on('dragend', () => { const p = newMarker.getLatLng(); placePin(p.lat, p.lng); }); }
     }
     showLocation(); markDirty();
   }
@@ -179,6 +179,10 @@
   $('record-form').addEventListener('submit', event => {
     event.preventDefault();
     if (state.submitted) return;
+    if ($('custom-coordinates').checked && $('latitude').value !== '' && $('longitude').value !== '') {
+      const lat = Number($('latitude').value), lon = Number($('longitude').value);
+      if (!state.coordinateOverride || Math.abs(lat - state.coordinateOverride.lat) > 0.00000051 || Math.abs(lon - state.coordinateOverride.lon) > 0.00000051) placePin(lat, lon, 'manual');
+    }
     if (!state.location) { $('map-status').textContent = 'Choose a site or place a pin before reviewing.'; $('site-select').focus(); return; }
     if (!$('photographer').value.trim() || ($('site-select').value === 'new' && !$('site-name').value.trim())) {
       const field = !$('photographer').value.trim() ? $('photographer') : $('site-name'); field.setCustomValidity('Please enter a name.'); field.reportValidity(); field.addEventListener('input', () => field.setCustomValidity(''), {once: true}); return;
