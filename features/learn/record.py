@@ -39,4 +39,9 @@ def handle_page(query, body):
     return 200, 'text/html; charset=utf-8', html.encode()
 
 
-GET_ROUTES = {'/learn/record': handle_page}
+def handle_privacy(query, body):
+    html = render_template('learn/record_privacy.html')
+    return 200, 'text/html; charset=utf-8', html.encode()
+
+
+GET_ROUTES = {'/learn/record': handle_page, '/learn/record/privacy': handle_privacy}
