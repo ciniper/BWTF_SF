@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{{ asset('record.css') }}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script defer src="{{ asset('record-map.js') }}"></script>
 <script defer src="{{ asset('record.js') }}"></script>
 </head><body>
 {% include '_icons.html' %}{% from '_frame.html' import topbar, page_head, footer, tabbar with context %}
@@ -43,7 +44,7 @@
 </div>
 <div id="record-map" aria-label="Map of sampling spots and outfalls"></div>
 <p id="map-status" class="field-help" role="status"></p>
-<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="show-all" type="button">Show all sites</button></div>
+<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="show-all" type="button">Show all sites</button><button id="reload-map" type="button">Reload map</button></div>
 <div id="selected-site" class="selected-site" aria-live="polite"><strong>No spot selected yet</strong><p>The selected site’s location will be attached to your report.</p></div>
 <p class="field-help">These coordinates describe the spot, not where the camera was standing.</p>
 </section>

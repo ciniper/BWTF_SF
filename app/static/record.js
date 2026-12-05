@@ -48,7 +48,7 @@
     state.location = sites.has(id) ? {...sites.get(id)} : null;
     if (state.location) {
       document.querySelector(`input[name=kind][value=${state.location.kind}]`).checked = true;
-      if (map && moveMap) map.setView([state.location.lat, state.location.lon], 16);
+      if (map && moveMap) map.stop().setView([state.location.lat, state.location.lon], 16, {animate: false});
     } else {
       document.querySelectorAll('input[name=kind]').forEach(input => { input.checked = false; });
       if (isNew) { $('latitude').value = ''; $('longitude').value = ''; }
@@ -79,17 +79,17 @@
   function setupMap() {
     if (!window.L) {
       $('map-status').textContent = 'Map unavailable. Use the site dropdown, or enter coordinates for a new spot.';
-      $('show-all').disabled = true; return;
+      $('show-all').disabled = true; $('reload-map').disabled = true; return;
     }
-    map = L.map('record-map', {scrollWheelZoom: false}).setView([37.765, -122.445], 12);
-    const tiles = L.tileLayer(config.basemap.url, config.basemap.options).addTo(map);
-    tiles.on('tileerror', () => { $('map-status').textContent = 'Some map tiles could not load. The site dropdown still works.'; });
+    map = L.map('record-map', {scrollWheelZoom: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false}).setView([37.765, -122.445], 12);
+    const tiles = L.tileLayer(config.basemap.url, {...config.basemap.options, updateWhenIdle: false, keepBuffer: 3}).addTo(map);
+    window.attachRecordMapRecovery(map, tiles, $('record-map'), $('map-status'), $('reload-map'));
     for (const site of config.sites) {
       const marker = L.marker([site.lat, site.lon], {icon: icon(site.kind), title: site.name, alt: site.name}).addTo(map);
       marker.bindTooltip(el('span', site.name)); marker.on('click', () => selectSite(site.id)); markers.set(site.id, marker);
     }
     map.on('click', event => { if ($('custom-coordinates').checked) placePin(event.latlng.lat, event.latlng.lng); });
-    $('show-all').addEventListener('click', () => map.fitBounds(config.sites.map(s => [s.lat, s.lon]), {padding: [25, 25]}));
+    $('show-all').addEventListener('click', () => map.stop().fitBounds(config.sites.map(s => [s.lat, s.lon]), {padding: [25, 25], animate: false}));
   }
   $('site-select').addEventListener('change', e => selectSite(e.target.value));
   $('site-name').addEventListener('input', () => { if (state.location && $('site-select').value === 'new') { state.location.name = $('site-name').value.trim(); showLocation(); } });
@@ -115,7 +115,7 @@
       $('use-gps').disabled = false;
       const {latitude, longitude, accuracy} = position.coords;
       placePin(latitude, longitude, 'gps', accuracy);
-      if (map) map.setView([latitude, longitude], 18);
+      if (map) map.stop().setView([latitude, longitude], 18, {animate: false});
       $('gps-status').textContent = `GPS accuracy: about ${Math.round(accuracy)} metres. Check that this is the spot you want to record.`;
     }, error => {
       if (request !== gpsRequest) return;
@@ -236,7 +236,7 @@
         }
         $('photographer').value = draft.photographer; $('photo-date').value = draft.photographedOn; $('notes').value = draft.notes;
         state.photos = draft.photos.map(p => ({...p, url: URL.createObjectURL(p.file)})); renderPhotos();
-        if (map && state.location) map.setView([state.location.lat, state.location.lon], 16);
+        if (map && state.location) map.stop().setView([state.location.lat, state.location.lon], 16, {animate: false});
         $('draft-status').textContent = `Restored your saved draft with ${state.photos.length} photos. This draft exists only on this device.`;
       }
     } catch (error) { $('draft-status').textContent = 'Browser draft storage is unavailable. You can try the form, but keep your original photos and notes.'; }
@@ -244,7 +244,7 @@
       restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
       $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
       coordinateControls();
-      $('show-all').disabled = !map;
+      $('show-all').disabled = !map; $('reload-map').disabled = !map;
       lockPending();
       if (state.submitted) showSubmitted();
       else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';
