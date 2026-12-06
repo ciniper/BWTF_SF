@@ -180,3 +180,22 @@ Google API references used by the implementation:
 - https://developers.google.com/workspace/drive/api/reference/rest/v3/files
 - https://developers.google.com/workspace/sheets/api/guides/batch
 - https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.developerMetadata
+
+## Collection coverage and compact maps
+
+Record starts one zoom level closer on the west/north coast. Show all sites is
+inside the map at bottom left; fitting visible sites reserves 85 pixels below
+markers for controls. Credits use an expandable 12px disclosure with Esri visible.
+Photo coordinates, metadata source, GPS guidance and picker are grouped in one
+Location section. GPS/manual controls follow the map. Automatic tile recovery
+remains enabled without a photo-map reload button.
+
+Independent Hide partial / Hide complete toggles filter map markers and the site
+list. Partial means site or access photos; complete means both. Empty sites and
+the current selection remain visible. Selecting a site shows both photo counts.
+`GET /api/record/coverage` returns only per-site counts and status, cached for
+60 seconds; completed writes clear the process cache. Coverage joins finalized
+Reports to Photos, deduplicates photo IDs, and credits shared access to each
+registry ID in the generated Serves line. Drafts and orphan Photos rows do not
+count. If Sheets is unavailable or the bounded 10,000-row scan reaches its limit,
+filtering is disabled rather than reporting an incomplete inventory as empty.

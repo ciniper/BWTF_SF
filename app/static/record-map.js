@@ -20,7 +20,7 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
   const onLoading = () => { failed = false; };
   const onError = () => {
     failed = true;
-    status.textContent = 'Some satellite tiles could not load. Reload the map to retry; the site dropdown still works.';
+    status.textContent = reload ? 'Some satellite tiles could not load. Reload the map to retry; the site dropdown still works.' : 'Some satellite tiles could not load. You can still enter coordinates manually.';
     // One automatic retry per failed loading cycle, never an endless request loop.
     if (retries < 1 && retry === null) {
       retries++;
@@ -43,7 +43,7 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
   window.addEventListener('pageshow', onPageShow);
   window.addEventListener('online', recover);
   document.addEventListener('visibilitychange', onVisible);
-  reload.addEventListener('click', recover);
+  reload?.addEventListener('click', recover);
   tiles.on('loading', onLoading).on('tileerror', onError).on('load', onLoad);
   map.on('unload', () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -53,7 +53,7 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
     window.removeEventListener('pageshow', onPageShow);
     window.removeEventListener('online', recover);
     document.removeEventListener('visibilitychange', onVisible);
-    reload.removeEventListener('click', recover);
+    reload?.removeEventListener('click', recover);
     tiles.off('loading', onLoading).off('tileerror', onError).off('load', onLoad);
   });
   schedule();

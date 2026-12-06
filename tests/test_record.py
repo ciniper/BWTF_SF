@@ -317,3 +317,33 @@ def test_exif_photo_coordinates_and_date_source_survive_validation(payload):
     payload['photos'][0]['coordinateOverride']['accuracy'] = 10
     with pytest.raises(ValueError):
         S.validate_report(payload, record_sites())
+
+
+def test_collection_coverage_shared_access_partial_complete_and_orphans():
+    inventory = [{'id': 'a'}, {'id': 'b'}, {'id': 'c'}]
+    reports = [
+        ['r1', '', '', 'a', '', 'sample', '', '', '', ''],
+        ['r2', '', '', 'a', '', 'Parking & access', '', '', '', 'Access: stairs\nServes: A [a]; B [b]'],
+    ]
+    photos = [['r1', 'p1', 'a', '', '', 'overview'], ['r2', 'p2', 'a', '', '', 'access'],
+              ['r2', 'p2', 'a', '', '', 'access'], ['unfinished', 'p3', 'c', '', '', 'overview']]
+    result = S.collection_coverage(reports, photos, inventory)
+    assert result['a'] == {'sitePhotos': 1, 'accessPhotos': 1, 'status': 'complete'}
+    assert result['b'] == {'sitePhotos': 0, 'accessPhotos': 1, 'status': 'partial'}
+    assert result['c'] == {'sitePhotos': 0, 'accessPhotos': 0, 'status': 'empty'}
+
+
+def test_coverage_endpoint_returns_counts_only_and_caches(client):
+    counts = {'sample-4607': {'sitePhotos': 2, 'accessPhotos': 0, 'status': 'partial'}}
+    with patch('features.learn.record_routes.GoogleStore') as store:
+        store.return_value.coverage.return_value = counts
+        response = client.get('/api/record/coverage')
+        assert response.status_code == 200 and response.json == {'sites': counts}
+        assert client.get('/api/record/coverage').json == response.json
+        assert store.return_value.coverage.call_count == 1
+
+
+def test_coverage_failure_does_not_claim_sites_are_empty(client):
+    with patch('features.learn.record_routes.GoogleStore', side_effect=S.StorageError('Unavailable')):
+        response = client.get('/api/record/coverage')
+        assert response.status_code == 503 and 'sites' not in response.json

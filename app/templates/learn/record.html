@@ -34,9 +34,10 @@
 <optgroup label="Outfalls">{% for site in sites if site.kind == 'outfall' %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</optgroup>
 <option value="new">＋ Add a new spot</option>
 </select>
-<div id="record-map" aria-label="Select a sampling site or outfall on the map"></div>
+<div class="site-map-wrap"><div id="record-map" aria-label="Select a sampling site or outfall on the map"></div><button id="show-all" class="map-show-all" type="button">Show all sites</button></div>
+<div class="collection-filters"><button id="hide-partial" type="button" aria-pressed="false" disabled>Hide partial</button><button id="hide-complete" type="button" aria-pressed="false" disabled>Hide complete</button></div><p id="coverage-status" class="field-help" role="status">Checking collected photos…</p>
 <p id="map-status" class="field-help" role="status"></p>
-<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="show-all" type="button">Show all sites</button><button id="reload-map" type="button">Reload map</button></div>
+<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="reload-map" type="button">Reload map</button></div>
 <div id="selected-site" class="selected-site" aria-live="polite">Choose a site above or on the map.</div>
 <div id="new-site-fields" hidden>
 <label for="site-name">New spot name</label><input id="site-name" maxlength="120" placeholder="e.g. China Beach — near east pipe">
@@ -66,15 +67,13 @@
 <p class="field-help">Up to 12 photos, 25 MB each. Originals are kept. Use one record for the site itself or for one parking/access point.</p>
 <p id="metadata-status" class="field-help" role="status"></p>
 <p id="photo-error" class="record-error" role="alert"></p>
-<div id="picker-home" hidden><div id="photo-picker" hidden><h3 id="picker-title">Photo location</h3><p class="field-help">Mark the location shown in this photo. GPS uses where you are now, not where an older photo was taken. Site positions are suggestions for review.</p><div id="coordinate-fields">
-<p class="field-help">Move the map beneath the crosshair. Zoom in to the exact spot, then choose “Use this point.”</p>
-<button id="use-gps" type="button" class="record-secondary">Use my GPS location</button>
-<p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
-<details><summary>Enter coordinates manually</summary><div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div><button type="button" id="use-manual" class="record-secondary">Use entered coordinates</button></details>
-</div>
+<div id="picker-home" hidden><div id="photo-picker" hidden>
+<p class="field-help">Move the map beneath the crosshair, then choose “Use this point.”</p>
 <div class="map-picker" id="map-picker"><div id="photo-map" aria-label="Precise location for this photo"></div><div id="map-crosshair" hidden aria-hidden="true"><span></span></div></div>
 <div id="picker-actions" class="picker-actions"><p id="crosshair-position" aria-live="polite"></p><button id="confirm-point" type="button" class="record-primary">Use this point</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button></div>
-<p id="photo-map-status" class="field-help" role="status"></p><button id="reload-photo-map" type="button" class="record-secondary">Reload location map</button></div></div>
+<div id="coordinate-fields"><button id="use-gps" type="button" class="record-secondary">Use my GPS location</button><p class="field-help">GPS uses where you are now, not where an older photo was taken.</p><p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
+<details><summary>Enter coordinates manually</summary><div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div><button type="button" id="use-manual" class="record-secondary">Use entered coordinates</button></details></div>
+<p id="photo-map-status" class="field-help" role="status"></p></div></div>
 <div id="photo-list"></div>
 <div id="photo-empty" class="photo-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H3v13h18V7h-4z"/><circle cx="12" cy="13" r="4"/></svg><p>Add photos of what you’re documenting. Add observations to explain each view.</p></div>
 </section>

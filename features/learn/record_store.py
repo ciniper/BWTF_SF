@@ -165,6 +165,30 @@ def validate_report(data, inventory):
             'photographer': text(data.get('photographer'), 100, True), 'notes': text(data.get('notes', ''), 4000), 'photos': out}
 
 
+def collection_coverage(report_rows, photo_rows, inventory):
+    """Count photos only when their report exists in the finalized Reports table."""
+    result = {s['id']: {'sitePhotos': 0, 'accessPhotos': 0, 'status': 'empty'} for s in inventory}
+    reports = {r[0]: r for r in report_rows if len(r) >= 10}
+    seen = set()
+    for photo in photo_rows:
+        if len(photo) < 6 or (photo[0], photo[1]) in seen:
+            continue
+        report = reports.get(photo[0])
+        if not report or photo[2] != report[3]:
+            continue
+        seen.add((photo[0], photo[1]))
+        access = report[5] == 'Parking & access' or photo[5] == 'access'
+        targets = {report[3]}
+        if report[5] == 'Parking & access':
+            serves = next((line for line in report[9].splitlines() if line.startswith('Serves: ')), '')
+            targets.update(re.findall(r'\[([^\]]+)\]', serves))
+        for sid in targets & result.keys():
+            result[sid]['accessPhotos' if access else 'sitePhotos'] += 1
+    for counts in result.values():
+        counts['status'] = 'complete' if counts['sitePhotos'] and counts['accessPhotos'] else 'partial' if counts['sitePhotos'] or counts['accessPhotos'] else 'empty'
+    return result
+
+
 def image_signature(content, mime):
     """Reject non-image payloads before the first chunk reaches Drive."""
     if mime == 'image/jpeg':
@@ -231,6 +255,17 @@ class GoogleStore:
             if not values or values[0] != headers:
                 raise StorageError('The Google Sheet headers need coordinator review before submitting.')
         return tabs
+
+    def coverage(self, inventory):
+        data = self.json('GET', f'{SHEETS}/{self.sheet}/values:batchGet', params={
+            'ranges': ['Reports!A1:M10001', 'Photos!A1:F10001']})
+        ranges = data.get('valueRanges', [])
+        if len(ranges) != 2:
+            raise StorageError('Collection status unavailable.')
+        reports, photos = [r.get('values', []) for r in ranges]
+        if not reports or reports[0] != REPORT_HEADERS or not photos or photos[0] != PHOTO_HEADERS[:6] or max(len(reports), len(photos)) >= 10001:
+            raise StorageError('Collection status needs coordinator review.')
+        return collection_coverage(reports[1:], photos[1:], inventory)
 
     def plan(self, report):
         tabs = self.sheet_layout()  # Fail before creating folders or uploading if setup is incomplete.

@@ -69,6 +69,20 @@ def register(app):
     def record_config():
         return jsonify(enabled=configured(), unlocked=unlocked(), csrf=csrf())
 
+    @app.get('/api/record/coverage')
+    def record_coverage():
+        if not configured():
+            return jsonify(error='Collection status unavailable.'), 503
+        cached = current_app.extensions.get('record_coverage')
+        if cached and cached['expires'] > time.time():
+            return jsonify(sites=cached['sites'])
+        try:
+            sites = GoogleStore().coverage(record_sites())
+        except (StorageError, requests.RequestException, ValueError, KeyError, TypeError):
+            return jsonify(error='Collection status unavailable.'), 503
+        current_app.extensions['record_coverage'] = {'sites': sites, 'expires': time.time() + 60}
+        return jsonify(sites=sites)
+
     @app.post('/api/record/unlock')
     @guard
     def unlock():
@@ -115,4 +129,6 @@ def register(app):
     @guard
     def finish():
         value = decode(request.get_json()['plan'])
-        return jsonify(ok=True, **GoogleStore().finish(value))
+        result = GoogleStore().finish(value)
+        current_app.extensions.pop('record_coverage', None)
+        return jsonify(ok=True, **result)
