@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="{{ asset('record-map.js') }}"></script>
+<script defer src="{{ asset('vendor/exifr-7.1.3.js') }}"></script>
+<script defer src="{{ asset('record-metadata.js') }}"></script>
 <script defer src="{{ asset('record.js') }}"></script>
 </head><body>
 {% include '_icons.html' %}{% from '_frame.html' import topbar, page_head, footer, tabbar with context %}
@@ -57,11 +59,12 @@
 </section>
 <div class="record-details">
 <section class="record-card" aria-labelledby="photos-title">
-<div class="record-heading"><span class="step-number">2</span><div><h2 id="photos-title">Add your photos <span id="photo-count" class="photo-count">0 / 12</span></h2><p>Each photo has its own photographer, date, observations, and optional precise location.</p></div></div>
+<div class="record-heading"><span class="step-number">2</span><div><h2 id="photos-title">Add your photos <span id="photo-count" class="photo-count">0 / 12</span></h2><p>Each photo has its own photographer, date, observations, and optional precise location. Dates and GPS are filled from photo metadata when available; you can edit or remove them.</p></div></div>
 <div class="photo-actions"><button type="button" id="choose-photos" class="record-primary">Choose photos</button><button type="button" id="take-photo" class="record-secondary">Take a photo</button></div>
 <input id="photo-files" class="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabindex="-1" aria-label="Choose photo files">
 <input id="camera-file" class="file-input" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo with your camera">
 <p class="field-help">Up to 12 photos, 25 MB each. Originals are kept. Use one record for the site itself or for one parking/access point.</p>
+<p id="metadata-status" class="field-help" role="status"></p>
 <p id="photo-error" class="record-error" role="alert"></p>
 <div id="picker-home" hidden><div id="photo-picker" hidden><h3 id="picker-title">Photo location</h3><p class="field-help">Mark the location shown in this photo. GPS uses where you are now, not where an older photo was taken. Site positions are suggestions for review.</p><div id="coordinate-fields">
 <p class="field-help">Move the map beneath the crosshair. Zoom in to the exact spot, then choose “Use this point.”</p>

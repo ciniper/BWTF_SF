@@ -17,10 +17,11 @@
   const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [18, 18], iconAnchor: [9, 9]});
 
   state.recordType = 'site';
+  let readingPhotos = false;
   let picking = false, gpsFix = null, activePhoto = null, photoMap;
   const accessMode = () => state.recordType === 'access';
   const coordinates = loc => Number.isFinite(loc?.lat) && Number.isFinite(loc?.lon) ? `${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}` : 'No precise location added';
-  const locationDescription = loc => loc ? `${coordinates(loc)} · ${loc.source}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
+  const locationDescription = loc => loc ? `${coordinates(loc)} · ${loc.source === 'exif' ? 'GPS from photo metadata' : loc.source}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
   function showLocation() {
     const box = $('selected-site'); box.replaceChildren();
     const known = sites.get($('site-select').value);
@@ -102,8 +103,8 @@
     closePicker(); state.recordType = input.value;
     if (accessMode() && $('site-select').value === 'new') selectSite('');
     purposeControls();
-    // A site correction must never silently become a parking/access point.
-    state.photos.forEach(photo=>{photo.purpose=accessMode()?'access':'overview'; photo.coordinateOverride=null;});
+    // Photo coordinates stay attached to the image when its documentation category changes.
+    state.photos.forEach(photo=>{photo.purpose=accessMode()?'access':'overview';});
     renderPhotos(); markDirty();
   }));
   $('related-filter').addEventListener('input',()=>{
@@ -163,11 +164,14 @@
         if(max)input.maxLength=max;
         if(type==='date')input.max=config.today;
         if(type==='textarea')input.rows=3;
-        input.addEventListener('input',()=>{photo[key]=input.value; input.setCustomValidity(''); markDirty();});
+        input.addEventListener('input',()=>{photo[key]=input.value; if(key==='photographedOn'){photo.dateSource='manual'; dateHelp.textContent='Date edited by volunteer.';} input.setCustomValidity(''); markDirty();});
         fields.append(label,input); return input;
       }
       field('photographer','Photographer','text',100,true);
       field('photographedOn','Date photographed','date',null,true);
+      const dateHelp=el('p',photo.dateSource==='exif'?'Date from photo metadata — edit if needed.':photo.dateSource==='manual'?'Date edited by volunteer.':'No usable capture date found; check the suggested date.','field-help'); fields.append(dateHelp);
+      if(photo.metadataFailed)fields.append(el('p','Could not read this photo’s metadata. You can enter its date and location yourself.','field-help'));
+      if(photo.coordinateOverride?.source==='exif')fields.append(el('p','Photo GPS usually marks the camera’s position. Adjust it if the site or access point is elsewhere.','field-help'));
       field('observations','Observations (optional)','textarea',4000);
       const summary=el('p',locationDescription(photo.coordinateOverride),'field-help');
       const edit=el('button',photo.coordinateOverride?'Adjust precise location':'Add precise location (optional)','record-secondary'); edit.type='button'; edit.id=`location-${photo.id}`;
@@ -184,18 +188,23 @@
     });
     lockPending();
   }
-  function addPhotos(files) {
-    if (state.plan || state.submitted) return;
+  async function addPhotos(files) {
+    if (state.plan || state.submitted || readingPhotos) return;
+    readingPhotos = true; $('choose-photos').disabled = true; $('take-photo').disabled = true;
+    $('metadata-status').textContent = 'Reading photo dates and GPS on this device…';
+    try {
     const errors = [];
     for (const file of files) {
       if (state.photos.length >= 12) { errors.push('A record can contain up to 12 photos.'); break; }
       if (!/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name) || (file.type && !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type))) { errors.push(`${file.name}: choose a JPEG, PNG, WebP, HEIC, or HEIF image.`); continue; }
       if (!file.size || file.size > 25 * 1024 * 1024) { errors.push(`${file.name}: photos must be nonempty and no larger than 25 MB.`); continue; }
       if (state.photos.some(p => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified)) { errors.push(`${file.name} is already added.`); continue; }
+      const metadata = await window.recordMetadata.read(file, config.today);
       const previous = state.photos.at(-1);
-      state.photos.push({photographer: previous?.photographer || '', photographedOn: previous?.photographedOn || config.today, observations: '', coordinateOverride: null, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
+      state.photos.push({photographer: previous?.photographer || '', photographedOn: metadata.photographedOn || previous?.photographedOn || config.today, dateSource: metadata.photographedOn ? 'exif' : 'suggested', metadataFailed: metadata.failed, observations: '', coordinateOverride: metadata.coordinateOverride, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
     }
     $('photo-error').textContent = errors.join(' '); renderPhotos(); markDirty();
+    } finally { readingPhotos = false; $('choose-photos').disabled = false; $('take-photo').disabled = false; $('metadata-status').textContent = ''; lockPending(); }
   }
   $('choose-photos').addEventListener('click', () => $('photo-files').click());
   $('take-photo').addEventListener('click', () => $('camera-file').click());
@@ -214,6 +223,7 @@
   }
   $('record-form').addEventListener('submit',event=>{
     event.preventDefault(); if(state.submitted)return;
+    if(readingPhotos){$('metadata-status').textContent='Please wait for photo metadata to finish loading.';return;}
     if(picking){$('gps-status').textContent='Confirm or cancel this photo’s location before reviewing.';$('cancel-point').focus();return;}
     if($('site-select').value==='new' && !$('site-name').value.trim()){$('site-name').setCustomValidity('Please enter a spot name.');$('site-name').reportValidity();return;}
     if(!state.photos.length){$('photo-error').textContent='Add at least one photo before reviewing.';$('choose-photos').focus();return;}
@@ -345,7 +355,7 @@
       if (!state.plan) {
         $('save-status').textContent = 'Preparing original photos…';
         const data = report();
-        data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, observations:p.observations, coordinateOverride:p.coordinateOverride,
+        data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, dateSource:p.dateSource, observations:p.observations, coordinateOverride:p.coordinateOverride,
           sha256: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await p.file.arrayBuffer()))).map(b => b.toString(16).padStart(2, '0')).join('')})));
         state.plan = (await api('plan', data)).plan;
         lockPending(); await writeDraft(report()); dirty = false;

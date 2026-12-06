@@ -12,8 +12,14 @@ photo's photographer/date, never its location or observations.
 Each photo opens a separate satellite map with a fixed crosshair. Volunteers can
 move the map, start from device GPS, or enter coordinates manually. GPS only runs
 on button click and must be confirmed; it is the current device location, not
-an older photo's capture location. No automatic EXIF location/date extraction is
-performed. Coordinates are saved per photo, with source and GPS accuracy where
+an older photo's capture location. A pinned, locally served exifr 7.1.3 reader extracts EXIF capture date and GPS
+on the device when each image is added, without uploading it. DateTimeOriginal
+is preferred over CreateDate; calendar dates are preserved without UTC shifting.
+Invalid/future dates and invalid coordinates are ignored. Missing or unreadable
+metadata keeps the editable suggested date and leaves location empty. The original
+image bytes are unchanged. Imported GPS is labeled as the camera position, with
+source `exif`; volunteers can adjust or remove it. Unsupported metadata formats
+fall back to manual entry. Coordinates are saved per photo, with source and GPS accuracy where
 available. Existing site positions remain unchanged; photo positions are
 suggestions for review. Access photos never inherit site coordinates. New spots
 require a position on at least one photo and sampling/outfall classification.

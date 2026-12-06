@@ -57,7 +57,7 @@ def slug(value):
 def photo_location(value):
     if value is None:
         return None
-    if not isinstance(value, dict) or value.get('source') not in ('manual', 'gps', 'gps-adjusted', 'map'):
+    if not isinstance(value, dict) or value.get('source') not in ('manual', 'gps', 'gps-adjusted', 'map', 'exif'):
         raise ValueError('Invalid photo coordinate source.')
     lat, lon, accuracy = value.get('lat'), value.get('lon'), value.get('accuracy')
     if type(lat) not in (int, float) or type(lon) not in (int, float) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -148,7 +148,10 @@ def validate_report(data, inventory):
             raise ValueError('Photo date cannot be in the future.')
         photographer = text(photo.get('photographer', '' if per_photo else data.get('photographer')), 100, True)
         precise = photo_location(photo.get('coordinateOverride'))
-        out.append({'photographer': photographer, 'photographedOn': str(photo_date),
+        date_source = photo.get('dateSource', 'manual')
+        if date_source not in ('exif', 'manual', 'suggested'):
+            raise ValueError('Invalid photo date source.')
+        out.append({'photographer': photographer, 'photographedOn': str(photo_date), 'dateSource': date_source,
                     'observations': text(photo.get('observations', ''), 4000), 'coordinateOverride': precise,
                     'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
                     'purpose': purpose, 'caption': text(photo.get('caption', ''), 300),

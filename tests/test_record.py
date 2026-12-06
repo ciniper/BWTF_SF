@@ -304,3 +304,16 @@ def test_unrecognized_sheet_headers_are_not_overwritten():
     with pytest.raises(S.StorageError):
         store.sheet_layout()
     assert all(call.args[0] == 'GET' for call in store.json.call_args_list)
+
+
+def test_exif_photo_coordinates_and_date_source_survive_validation(payload):
+    payload['version'] = 2
+    payload['photos'][0].update(photographer='Volunteer', photographedOn='2026-11-10', dateSource='exif',
+                               coordinateOverride={'lat': 37.78, 'lon': -122.49, 'source': 'exif'})
+    result = S.validate_report(payload, record_sites())
+    assert result['photos'][0]['dateSource'] == 'exif'
+    assert result['photos'][0]['coordinateOverride'] == {'lat':37.78,'lon':-122.49,'source':'exif','accuracy':None}
+    assert result['location']['lat'] == 37.788167
+    payload['photos'][0]['coordinateOverride']['accuracy'] = 10
+    with pytest.raises(ValueError):
+        S.validate_report(payload, record_sites())
