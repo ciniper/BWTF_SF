@@ -23,3 +23,6 @@ features/forecast/data/models/scorecard.rescored.json.gz
 # CIWQS SMR PDF archive: the PDFs stay out of git (hundreds of MB); the manifests next to them are tracked
 features/forecast/data/csd/pdf_archive/pdfs/
 features/forecast/data/csd/pdf_archive/*.log
+
+# Drive copy of the CIWQS SMR archive (512 MB); the manifest lives in data/csd/pdf_archive/
+features/forecast/data/01_ciwqs_smr_pdfs

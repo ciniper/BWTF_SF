@@ -71,8 +71,18 @@ INPUT_RULES_LIVE = [GAUGE_OUTAGE_RULE["name"]]   # what serving and post-trainin
 # other gauge only before that. Opt-in: a set names it (its manifest's input_rules), nothing served reads it, and the
 # live page cannot apply it until MRMS reaches it (INPUT_RULES_SERVABLE; TODO "MRMS on the live board").
 GAUGE_OUTAGE_V2 = {"name": "gauge_outage_v2", "runs": GAUGE_OUTAGE_RULE["name"], "fill": "mrms"}
-INPUT_RULES_KNOWN = (GAUGE_OUTAGE_RULE["name"], GAUGE_OUTAGE_V2["name"])
-INPUT_RULES_SERVABLE = (GAUGE_OUTAGE_RULE["name"],)   # the rules live_dashboard applies today
+# gauge_outage_v3 (2026-12-04, SFPUC_GAUGES_PLAN.md §4): the same runs, but a dead SF Oceanside day reads SFPUC's own daily
+# total for that gauge from its monthly SMR first (collectors/csd_ciwqs/smr_rain.py → data/raw/sfpuc_osp_daily.csv: the
+# NOAA station IS the plant's gauge, reported through another channel, so this is the instrument's own reading), MRMS
+# at the cell second, the other gauge last. Opt-in like v2. The live page applies v1 to a run in progress (no report
+# yet), which is what v3 falls through to on those days.
+GAUGE_OUTAGE_V3 = {"name": "gauge_outage_v3", "runs": GAUGE_OUTAGE_RULE["name"], "fill": "smr_osp,mrms"}
+INPUT_RULES_KNOWN = (GAUGE_OUTAGE_RULE["name"], GAUGE_OUTAGE_V2["name"], GAUGE_OUTAGE_V3["name"])
+# The rules a set may be promoted with (promote.check_servable). v1 is what live_dashboard applies. v3 is servable because
+# it differs from v1 only on days the committed SMR file covers, which are always past months (the report arrives about a
+# month after month end): on a run in progress the file has no day and v3 falls through to v1, so the live page applying
+# v1 to a v3-trained set is the rule's own behaviour on those days. v2 is not: MRMS is not on the live page.
+INPUT_RULES_SERVABLE = (GAUGE_OUTAGE_RULE["name"], GAUGE_OUTAGE_V3["name"])
 
 
 def masks_outages(rules) -> bool:
