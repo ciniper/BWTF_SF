@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The Oceanside fill, in numbers (OSP_FILL.md): SFPUC's SMR total for the Oceanside gauge (data/raw/sfpuc_osp_daily.csv)
 against NOAA's SF Oceanside (the same instrument), the NOAA dead runs and what each fill puts there, the Downtown
-stand-in's error by storm size, and the Westside and Southeast discharge days the served set trained with half their
-rain. Reads committed files only; prints Markdown tables.
+stand-in's error by storm size, and the Westside discharge days the served set trained with half their rain (the
+Southeast model reads Downtown alone, so its one day inside a run is listed for the record only). Reads committed files only; prints Markdown tables.
 
     venv/bin/python features/forecast/src/models/osp_fill_report.py
 """
@@ -95,8 +95,9 @@ def main() -> int:
 
     # 3. the labels inside the runs
     print("## 3. Discharge days the served set trained with half their rain\n")
-    print("The served set trains on the raw record (no input rule), so on these days the Westside and Southeast models' rain, the "
-          "two-gauge mean, was half of Downtown. Columns: the mean as trained, the mean with the gauge's own reading back.\n")
+    print("The served set trains on the raw record (no input rule), so on these days the Westside model's rain, the two-gauge "
+          "mean, was half of Downtown. Columns: the mean as trained, the mean with the gauge's own reading back. The Southeast "
+          "model reads Downtown alone, so its rows below were trained with their full rain; they are listed for the record.\n")
     for name, days in (("Westside", ws_days), ("Southeast", se_days)):
         inside = days[dead.reindex(days.index).fillna(False).astype(bool)].join(x[["SF Downtown", T.SMR_GAUGE, "smr", "mrms"]])
         inside["mean as trained"] = (inside["SF Downtown"] + inside[T.SMR_GAUGE]) / 2
