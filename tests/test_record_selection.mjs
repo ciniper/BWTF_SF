@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+function setup(){
+  const element=()=>({value:'',checked:false,disabled:false,hidden:false,children:[],attrs:{},events:{},
+    addEventListener(name,fn){this.events[name]=fn;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];},
+    append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
+  const elements=new Map(), get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
+  const sites=[{id:'a',name:'Sample',kind:'sample',lat:37,lon:-122},{id:'b',name:'Outfall',kind:'outfall',lat:37.1,lon:-122.1},{id:'c',name:'Other',kind:'sample',lat:37.2,lon:-122.2}];
+  get('record-config').textContent=JSON.stringify({sites});
+  get('show-samples').attrs['aria-pressed']='true';get('show-outfalls').attrs['aria-pressed']='true';get('hide-complete').attrs['aria-pressed']='false';
+  const related=sites.map(s=>Object.assign(element(),{value:s.id}));
+  const options=['','a','b','c','new'].map(value=>Object.assign(element(),{value}));
+  const document={getElementById:get,createElement:element,querySelector:()=>element(),querySelectorAll(selector){
+    if(selector==='#related-sites input')return related;
+    if(selector==='#related-sites input:checked')return related.filter(i=>i.checked);
+    if(selector==='#site-select option')return options;
+    return [];
+  }};
+  const window={addEventListener(){}};
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,setCoverage(v){coverage=v;}};`);
+  vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
+  return {...window.selectionTest,get,related};
+}
+
+test('access selection adds multiple spots, promotes another primary, and removes the last spot',()=>{
+  const s=setup();s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
+  assert.deepEqual(Array.from(s.selectedIds()),['a','b']);
+  s.toggleAccessSite('b',true);assert.equal(s.selectedIds().length,2);
+  s.toggleAccessSite('a');assert.equal(s.state.location.id,'b');assert.deepEqual(Array.from(s.selectedIds()),['b']);
+  s.toggleAccessSite('b');assert.equal(s.state.location,null);assert.equal(s.get('site-select').value,'');
+});
+
+test('completion follows the chosen photo category and selected sites stay visible',()=>{
+  const s=setup();s.setCoverage({a:{sitePhotos:1,accessPhotos:0},b:{sitePhotos:0,accessPhotos:1}});s.get('hide-complete').attrs['aria-pressed']='true';
+  assert.equal(s.siteHidden('a'),true);assert.equal(s.siteHidden('b'),false);
+  s.state.recordType='access';assert.equal(s.siteHidden('a'),false);assert.equal(s.siteHidden('b'),true);
+  s.toggleAccessSite('b');assert.equal(s.siteHidden('b'),false);
+  s.get('show-samples').attrs['aria-pressed']='false';assert.equal(s.siteHidden('a'),true);
+});
+
+test('site mode selects only one spot and a locked submission cannot change selections',()=>{
+  const s=setup();s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
+  s.state.recordType='site';assert.deepEqual(Array.from(s.selectedIds()),['a']);s.selectSite('c');assert.deepEqual(Array.from(s.selectedIds()),['c']);
+  s.state.plan={};s.selectSite('a');s.toggleAccessSite('b');assert.equal(s.state.location.id,'c');
+});

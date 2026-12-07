@@ -27,18 +27,23 @@
 <form id="record-form">
 <div class="record-layout">
 <section class="record-card location-card" aria-labelledby="location-title">
-<div class="record-heading"><span class="step-number">1</span><div><h2 id="location-title">Choose the spot</h2><p>Use the dropdown or select a marker on the map.</p></div></div>
-<label for="site-select">Site</label>
+<div class="record-heading"><span class="step-number">1</span><div><h2 id="location-title">What are you documenting?</h2><p>Choose the photo type, then the spot or spots it serves.</p></div></div>
+<fieldset class="record-purpose"><legend>Photo type</legend><div class="purpose-options">
+<label><input type="radio" name="record-type" value="site" checked><span><strong>The site itself</strong><small>The sampling point or outfall</small></span></label>
+<label><input type="radio" name="record-type" value="access"><span><strong>Parking &amp; access</strong><small>Parking, paths, entrances, and landmarks</small></span></label>
+</div></fieldset>
+<p id="selection-help" class="field-help">Choose one sampling site or outfall.</p>
+<label for="site-select" id="site-select-label">Site</label>
 <select id="site-select" required>
 <option value="">Choose a site…</option>
 <optgroup label="Sampling spots">{% for site in sites if site.kind == 'sample' %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</optgroup>
 <optgroup label="Outfalls">{% for site in sites if site.kind == 'outfall' %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</optgroup>
 <option value="new">＋ Add a new spot</option>
 </select>
-<div class="site-map-wrap"><div id="record-map" aria-label="Select a sampling site or outfall on the map"></div><button id="show-all" class="map-show-all" type="button">Show all sites</button></div>
-<div class="collection-filters"><button id="hide-partial" type="button" aria-pressed="false" disabled>Hide partial</button><button id="hide-complete" type="button" aria-pressed="false" disabled>Hide complete</button></div><p id="coverage-status" class="field-help" role="status">Checking collected photos…</p>
+<div class="site-map-wrap"><div id="record-map" aria-label="Select a sampling site or outfall on the map"></div><button id="show-all" class="map-show-all" type="button">Reset map</button><div class="map-type-controls" aria-label="Visible site types"><button id="show-samples" type="button" aria-pressed="true"><i class="sample-dot"></i>Sampling spots</button><button id="show-outfalls" type="button" aria-pressed="true"><i class="outfall-dot"></i>Outfalls</button></div></div>
+<div class="collection-filters"><button id="hide-complete" type="button" aria-pressed="false" disabled>Hide complete</button></div><p id="coverage-status" class="field-help" role="status">Checking collected photos…</p>
 <p id="map-status" class="field-help" role="status"></p>
-<div class="map-legend"><span><i class="sample-dot"></i>Sampling spot</span><span><i class="outfall-dot"></i>Outfall</span><button id="reload-map" type="button">Reload map</button></div>
+<button id="reload-map" type="button" class="record-secondary" hidden>Retry map imagery</button>
 <div id="selected-site" class="selected-site" aria-live="polite">Choose a site above or on the map.</div>
 <div id="new-site-fields" hidden>
 <label for="site-name">New spot name</label><input id="site-name" maxlength="120" placeholder="e.g. China Beach — near east pipe">
@@ -47,16 +52,10 @@
 <label><input type="radio" name="kind" value="sample" required> Sampling spot</label>
 <label><input type="radio" name="kind" value="outfall"> Outfall / drain</label>
 
-</div></fieldset><fieldset class="record-purpose"><legend>What are you documenting?</legend><div class="purpose-options">
-<label><input type="radio" name="record-type" value="site" checked><span><strong>The site itself</strong><small>The sampling point or outfall</small></span></label>
-<label><input type="radio" name="record-type" value="access"><span><strong>Parking &amp; access</strong><small>Parking, paths, entrances, and landmarks</small></span></label>
 </div></fieldset>
 <div id="access-details" hidden>
 <label for="access-name">Parking or access name <span class="optional">optional</span></label><input id="access-name" maxlength="120" placeholder="e.g. North parking lot and beach stairs">
-<details id="shared-access"><summary>This access also serves other sites</summary>
-<label for="related-filter">Find another site</label><input id="related-filter" type="search" placeholder="Search sites and outfalls">
-<div id="related-sites" class="related-sites">{% for site in sites %}<label data-site="{{ site.id }}"><input type="checkbox" value="{{ site.id }}"> {{ site.name }}</label>{% endfor %}</div>
-</details>
+<div id="related-sites" hidden>{% for site in sites %}<input type="checkbox" value="{{ site.id }}" aria-label="{{ site.name }}">{% endfor %}</div>
 </div>
 </section>
 <div class="record-details">
@@ -69,9 +68,9 @@
 <p id="metadata-status" class="field-help" role="status"></p>
 <p id="photo-error" class="record-error" role="alert"></p>
 <div id="picker-home" hidden><div id="photo-picker" hidden>
-<div id="picker-actions" class="picker-actions"><button id="use-gps" type="button" class="record-secondary">Use my GPS location</button><button id="confirm-point" type="button" class="record-primary">Save location</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button></div>
-<p class="field-help">Move the map or edit the coordinates, then save. GPS uses where you are now.</p><p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
-<div id="coordinate-fields" class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div>
+<div id="picker-actions" class="picker-actions"><button id="confirm-point" type="button" class="record-primary">Save location</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button><button id="remove-point" type="button" class="record-danger">Remove</button></div>
+<p class="field-help">Move the map or edit the coordinates, then save your changes.</p><p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
+<div class="gps-coordinate-heading"><strong>Coordinates</strong><button id="use-gps" type="button" class="record-secondary">Use my location</button></div><p class="field-help gps-help">Uses your current GPS position.</p><div id="coordinate-fields" class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div>
 <div class="map-picker" id="map-picker"><div id="photo-map" aria-label="Precise location for this photo"></div><div id="map-crosshair" hidden aria-hidden="true"><span></span></div></div>
 <p id="photo-map-status" class="field-help" role="status"></p></div></div>
 <div id="photo-list"></div>

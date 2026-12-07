@@ -183,19 +183,29 @@ Google API references used by the implementation:
 
 ## Collection coverage and compact maps
 
-Record opens fitted to the full site collection. Show all sites is
-inside the map at bottom left; fitting visible sites uses 18-pixel outer margins and reserves 68 pixels below
+Record opens fitted to the full site collection. Reset map is
+inside the map at bottom left; fitting visible sites uses 18-pixel side margins, 56 pixels above for type toggles, and 68 pixels below
 markers for controls. Fractional zoom (0.1 steps) avoids rounding the fitted view
 down a whole zoom level and leaving excessive empty space. Credits use an expandable 12px disclosure with Esri visible.
 Photo coordinates, metadata source, GPS guidance and picker are grouped in one
-Location section. GPS, Save, and Cancel controls sit above the map. One editable
+Location section. Save, Cancel, and Remove share an action row above the map;
+the GPS button sits next to the coordinate fields. One editable
 coordinate pair replaces the manual-entry disclosure and duplicate coordinate
 readouts. Collection filters preserve the current map center and zoom. Automatic tile recovery
 remains enabled without a photo-map reload button.
 
-Independent Hide partial / Hide complete toggles filter map markers and the site
-list. Partial means site or access photos; complete means both. Empty sites and
-the current selection remain visible. Selecting a site shows both photo counts.
+Photo type is selected first. Site photos select one spot; access photos can
+select multiple map markers or add spots using the dropdown. Selected access
+spots are listed with remove controls. The first spot remains the primary report
+site; additional spots retain the existing `relatedSiteIds` payload and draft
+format. Removing the primary promotes the next selected spot.
+
+Hide complete filters on the chosen category: at least one site/outfall photo in
+site mode, or at least one parking/access photo in access mode. On-map sampling
+spot/outfall toggles filter types. Selected spots always remain visible, and all
+filters preserve the map position. Reset map fits currently visible spots.
+The imagery retry button only appears after tile loading errors. Selecting a
+single site shows both photo counts.
 `GET /api/record/coverage` returns only per-site counts and status, cached for
 60 seconds; completed writes clear the process cache. Coverage joins finalized
 Reports to Photos, deduplicates photo IDs, and credits shared access to each

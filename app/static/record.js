@@ -22,9 +22,15 @@
   const accessMode = () => state.recordType === 'access';
   const coordinates = loc => Number.isFinite(loc?.lat) && Number.isFinite(loc?.lon) ? `${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}` : 'No precise location added';
   const locationDescription = loc => loc ? `${coordinates(loc)} · ${loc.source === 'exif' ? 'GPS from photo metadata' : loc.source}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
+  const selectedIds = () => [sites.has(state.location?.id) ? state.location.id : null, ...(accessMode() ? Array.from(document.querySelectorAll('#related-sites input:checked')).map(input=>input.value) : [])].filter(Boolean);
   function showLocation() {
     const box = $('selected-site'); box.replaceChildren();
     const known = sites.get($('site-select').value);
+    if(accessMode()){
+      const ids=selectedIds(); box.append(el('strong',ids.length ? `Access serves ${ids.length} ${ids.length===1?'spot':'spots'}` : 'Select the spots this access serves'));
+      for(const id of ids){const chip=el('button',sites.get(id).name+' ×','selected-access-site');chip.type='button';chip.setAttribute('aria-label',`Remove ${sites.get(id).name} from access`);chip.addEventListener('click',()=>toggleAccessSite(id));box.append(chip);}
+      return;
+    }
     box.append(el('strong', known?.name || ($('site-select').value === 'new' ? 'New spot' : 'Choose a site')));
     if (known) {
       box.append(el('p', `${coordinates(known)} · existing site reference`));
@@ -33,7 +39,7 @@
     }
     else if ($('site-select').value === 'new') box.append(el('p', 'Add a precise location to at least one photo to locate this new spot.'));
   }
-  function highlight() { markers.forEach((marker, id) => marker.setIcon(icon(sites.get(id).kind, id === $('site-select').value))); }
+  function highlight() { markers.forEach((marker, id) => marker.setIcon(icon(sites.get(id).kind, selectedIds().includes(id)))); }
   function closePicker() {
     gpsRequest++; gpsFix = null; picking = false; activePhoto = null;
     $('use-gps').disabled = false; $('photo-picker').hidden = true;
@@ -42,6 +48,8 @@
   }
   function purposeControls() {
     $('access-details').hidden = !accessMode();
+    $('selection-help').textContent=accessMode()?'Select every spot this parking or access point serves. Tap map markers to add or remove spots.':'Choose one sampling site or outfall.';
+    $('site-select-label').textContent=accessMode()?'Add a spot served by this access':'Site';
     $('site-kind').hidden = $('site-select').value !== 'new';
     document.querySelector('#site-select option[value=new]').disabled = accessMode();
   }
@@ -56,6 +64,13 @@
     purposeControls(); showLocation();
     if (known && map && moveMap) map.stop().setView([known.lat, known.lon], 17, {animate: false});
     highlight(); applyCoverage(); markDirty();
+  }
+  function toggleAccessSite(id, addOnly=false) {
+    if(state.plan || state.submitted || !sites.has(id))return;
+    let ids=selectedIds();
+    ids=ids.includes(id)?(addOnly?ids:ids.filter(value=>value!==id)):[...ids,id];
+    document.querySelectorAll('#related-sites input').forEach(input=>{input.checked=ids.slice(1).includes(input.value);});
+    selectSite(ids[0]||'',false);
   }
   function placePin(lat, lon, source = 'map', accuracy = null) {
     if (state.plan || state.submitted || !activePhoto) return;
@@ -72,7 +87,7 @@
     host.append($('photo-picker')); $('photo-picker').hidden = false;
     $('latitude').disabled = false; $('longitude').disabled = false;
     $('latitude').value = photo.coordinateOverride?.lat ?? ''; $('longitude').value = photo.coordinateOverride?.lon ?? '';
-    $('gps-status').textContent = '';
+    $('gps-status').textContent = ''; $('remove-point').hidden=!photo.coordinateOverride;
     const start = photo.coordinateOverride || sites.get($('site-select').value) || {lat:37.765,lon:-122.445};
     if (window.L) {
       if (!photoMap) {
@@ -101,29 +116,30 @@
   }
   let coverage = null;
   function siteHidden(id) {
-    if(!coverage || id===$('site-select').value)return false;
-    return (coverage[id]?.status==='partial' && $('hide-partial').getAttribute('aria-pressed')==='true') ||
-      (coverage[id]?.status==='complete' && $('hide-complete').getAttribute('aria-pressed')==='true');
+    if(selectedIds().includes(id))return false;
+    const kind=sites.get(id)?.kind;
+    if(kind && $(kind==='sample'?'show-samples':'show-outfalls').getAttribute('aria-pressed')==='false')return true;
+    return !!(coverage && $('hide-complete').getAttribute('aria-pressed')==='true' && coverage[id]?.[accessMode()?'accessPhotos':'sitePhotos']>0);
   }
   function applyCoverage() {
     markers.forEach((marker,id)=>{if(siteHidden(id)){if(map.hasLayer(marker))map.removeLayer(marker);}else if(!map.hasLayer(marker))marker.addTo(map);});
     document.querySelectorAll('#site-select option').forEach(option=>{option.hidden=siteHidden(option.value); option.disabled=siteHidden(option.value)||(option.value==='new' && accessMode());});
-    if(coverage){const hidden=config.sites.filter(s=>siteHidden(s.id)).length; $('coverage-status').textContent=`${hidden} sites hidden · Partial = site or access photos; complete = both. Selected site stays visible.`;}
+    if(coverage){const hidden=config.sites.filter(s=>siteHidden(s.id)).length; $('coverage-status').textContent=`${hidden} sites hidden · Complete = ${accessMode()?'parking/access':'site/outfall'} photos collected. Selected spots stay visible.`;}
   }
   function fitVisibleSites(){
     const visible=config.sites.filter(s=>!siteHidden(s.id));
-    if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,18],paddingBottomRight:[18,68],maxZoom:17,animate:false});
+    if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,56],paddingBottomRight:[18,68],maxZoom:17,animate:false});
   }
   async function loadCoverage(){
     try{
       const response=await fetch('/api/record/coverage',{cache:'no-store'});
       if(!response.ok)throw new Error('unavailable');
       coverage=(await response.json()).sites;
-      for(const id of ['hide-partial','hide-complete'])$(id).disabled=false;
+      for(const id of ['hide-complete'])$(id).disabled=false;
       applyCoverage(); showLocation(); lockPending();
     }catch(_){$('coverage-status').textContent='Collection status unavailable. All sites remain visible.';}
   }
-  for(const id of ['hide-partial','hide-complete'])$(id).addEventListener('click',()=>{
+  for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
   function setupMap() {
@@ -133,27 +149,24 @@
     window.attachRecordMapRecovery(map, tiles, $('record-map'), $('map-status'), $('reload-map'));
     for (const site of config.sites) {
       const marker = L.marker([site.lat,site.lon], {icon:icon(site.kind),title:site.name,alt:site.name}).addTo(map);
-      marker.bindTooltip(el('span',site.name)); marker.on('click', () => selectSite(site.id)); markers.set(site.id,marker);
+      marker.bindTooltip(el('span',site.name)); marker.on('click', () => accessMode()?toggleAccessSite(site.id):selectSite(site.id)); markers.set(site.id,marker);
     }
     compactAttribution(map);
     fitVisibleSites();
     $('show-all').addEventListener('click', fitVisibleSites);
   }
-  $('site-select').addEventListener('change', e=>selectSite(e.target.value));
+  $('site-select').addEventListener('change', e=>{if(accessMode() && e.target.value)toggleAccessSite(e.target.value,true);else selectSite(e.target.value);});
   $('site-name').addEventListener('input', () => {$('site-name').setCustomValidity(''); showLocation();});
   document.querySelectorAll('input[name=record-type]').forEach(input=>input.addEventListener('change',()=>{
     closePicker(); state.recordType = input.value;
     if (accessMode() && $('site-select').value === 'new') selectSite('');
-    purposeControls();
+    purposeControls(); showLocation(); highlight(); applyCoverage();
     // Photo coordinates stay attached to the image when its documentation category changes.
     state.photos.forEach(photo=>{photo.purpose=accessMode()?'access':'overview';});
     renderPhotos(); markDirty();
   }));
-  $('related-filter').addEventListener('input',()=>{
-    const query=$('related-filter').value.toLowerCase();
-    document.querySelectorAll('#related-sites label').forEach(label=>{label.hidden=!label.textContent.toLowerCase().includes(query);});
-  });
   $('cancel-point').addEventListener('click', closePicker);
+  $('remove-point').addEventListener('click',()=>{if(!activePhoto || state.plan || state.submitted)return;activePhoto.coordinateOverride=null;renderPhotos();markDirty();});
   for (const id of ['latitude','longitude']) $(id).addEventListener('input',()=>{ manualPoint = true; });
   $('confirm-point').addEventListener('click',()=>{
     const lat=$('latitude'),lon=$('longitude');
@@ -219,7 +232,7 @@
       edit.addEventListener('click',()=>beginPicker(photo,host));
       locationSection.append(edit);
       if(photo.coordinateOverride){
-        const clear=el('button','Remove location','record-secondary'); clear.type='button';
+        const clear=el('button','Remove location','record-danger location-remove'); clear.type='button';
         clear.addEventListener('click',()=>{photo.coordinateOverride=null; renderPhotos();markDirty();}); locationSection.append(clear);
       }
       const remove=el('button','Remove photo','remove-photo');remove.type='button';remove.setAttribute('aria-label',`Remove ${photo.file.name}`);
@@ -334,7 +347,7 @@
       restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
       $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
       closePicker(); purposeControls();
-      for(const id of ['hide-partial','hide-complete'])$(id).disabled=!coverage;
+      for(const id of ['hide-complete'])$(id).disabled=!coverage;
       document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
       $('show-all').disabled = !map; $('reload-map').disabled = !map;
       lockPending();

@@ -191,7 +191,7 @@ def test_record_satellite_and_optional_coordinates(client):
     html = client.get('/learn/record').data
     assert b'World_Imagery' in html
     assert b'id="photo-map"' in html and b'id="use-gps"' in html
-    assert html.index(b'id="record-map"') < html.index(b'What are you documenting?')
+    assert html.index(b'What are you documenting?') < html.index(b'id="site-select"') < html.index(b'id="record-map"')
     assert html.count(b'class="step-number"') == 2
     assert b'value="unsure"' not in html
 

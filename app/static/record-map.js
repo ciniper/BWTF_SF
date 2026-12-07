@@ -19,7 +19,7 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
   };
   const onLoading = () => { failed = false; };
   const onError = () => {
-    failed = true;
+    failed = true; if(reload)reload.hidden=false;
     status.textContent = reload ? 'Some satellite tiles could not load. Reload the map to retry; the site dropdown still works.' : 'Some satellite tiles could not load. You can still enter coordinates manually.';
     // One automatic retry per failed loading cycle, never an endless request loop.
     if (retries < 1 && retry === null) {
@@ -30,7 +30,7 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
   const onLoad = () => {
     if (!failed) {
       clearTimeout(retry); retry = null; retries = 0;
-      status.textContent = '';
+      status.textContent = ''; if(reload)reload.hidden=true;
     }
   };
   const onResize = () => schedule();
