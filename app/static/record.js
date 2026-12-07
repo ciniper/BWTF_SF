@@ -112,7 +112,7 @@
   }
   function fitVisibleSites(){
     const visible=config.sites.filter(s=>!siteHidden(s.id));
-    if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[35,35],paddingBottomRight:[35,85],maxZoom:17,animate:false});
+    if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,18],paddingBottomRight:[18,68],maxZoom:17,animate:false});
   }
   async function loadCoverage(){
     try{
@@ -128,7 +128,7 @@
   });
   function setupMap() {
     if (!window.L) { $('map-status').textContent = 'Map unavailable. Choose a site from the dropdown.'; return; }
-    map = L.map('record-map', {scrollWheelZoom:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([37.775,-122.485],13);
+    map = L.map('record-map', {zoomSnap:0.1, scrollWheelZoom:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([37.775,-122.485],13);
     const tiles = L.tileLayer(config.basemap.url, {...config.basemap.options, updateWhenIdle:false, keepBuffer:3}).addTo(map);
     window.attachRecordMapRecovery(map, tiles, $('record-map'), $('map-status'), $('reload-map'));
     for (const site of config.sites) {
