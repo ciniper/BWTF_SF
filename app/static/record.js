@@ -14,7 +14,7 @@
   const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; $('draft-status').textContent = 'Unsaved changes. Review your record to save a draft on this device.'; } };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
-  const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: selected ? '<span>✓</span>' : '<span></span>', iconSize: selected ? [26,26] : [18,18], iconAnchor: selected ? [13,13] : [9,9]});
+  const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [14,14], iconAnchor: [7,7]});
 
   state.recordType = 'site';
   let readingPhotos = false;
@@ -39,7 +39,7 @@
     }
     else if ($('site-select').value === 'new') box.append(el('p', 'Add a precise location to at least one photo to locate this new spot.'));
   }
-  function highlight() { markers.forEach((marker, id) => marker.setIcon(icon(sites.get(id).kind, selectedIds().includes(id)))); }
+  function highlight() { markers.forEach((marker, id) => {const selected=selectedIds().includes(id);marker.setIcon(icon(sites.get(id).kind,selected));marker.setZIndexOffset(selected?2000:sites.get(id).kind==='sample'?1000:0);}); }
   function closePicker() {
     gpsRequest++; gpsFix = null; picking = false; activePhoto = null;
     $('use-gps').disabled = false; $('photo-picker').hidden = true;
@@ -147,14 +147,26 @@
   for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
+  function nearbySites(site) {
+    const point=map.latLngToContainerPoint([site.lat,site.lon]);
+    return config.sites.filter(candidate=>!siteHidden(candidate.id) && point.distanceTo(map.latLngToContainerPoint([candidate.lat,candidate.lon]))<=20);
+  }
+  function chooseMapSite(site) {
+    const nearby=nearbySites(site);
+    const choose=id=>{map.closePopup();accessMode()?toggleAccessSite(id):selectSite(id);};
+    if(nearby.length===1){choose(site.id);return;}
+    const list=el('div',undefined,'overlap-choices');list.append(el('strong','Choose a spot here'));
+    nearby.forEach(candidate=>{const button=el('button',`${candidate.name} · ${candidate.kind==='sample'?'Sampling spot':'Outfall'}`);button.type='button';button.addEventListener('click',()=>choose(candidate.id));list.append(button);});
+    L.popup({maxWidth:280}).setLatLng([site.lat,site.lon]).setContent(list).openOn(map);
+  }
   function setupMap() {
     if (!window.L) { $('map-status').textContent = 'Map unavailable. Choose a site from the dropdown.'; return; }
     map = L.map('record-map', {zoomSnap:0.1, scrollWheelZoom:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([37.775,-122.485],13);
     const tiles = L.tileLayer(config.basemap.url, {...config.basemap.options, updateWhenIdle:false, keepBuffer:3}).addTo(map);
     window.attachRecordMapRecovery(map, tiles, $('record-map'), $('map-status'), $('reload-map'));
     for (const site of config.sites) {
-      const marker = L.marker([site.lat,site.lon], {icon:icon(site.kind),title:site.name,alt:site.name}).addTo(map);
-      marker.bindTooltip(el('span',site.name)); marker.on('click', () => accessMode()?toggleAccessSite(site.id):selectSite(site.id)); markers.set(site.id,marker);
+      const marker = L.marker([site.lat,site.lon], {icon:icon(site.kind),title:site.name,alt:site.name,zIndexOffset:site.kind==='sample'?1000:0}).addTo(map);
+      marker.bindTooltip(el('span',site.name)); marker.on('click', () => {if(!state.plan && !state.submitted)chooseMapSite(site);}); markers.set(site.id,marker);
     }
     compactAttribution(map);
     fitVisibleSites();
@@ -200,7 +212,7 @@
   function preview(photo, className = '') {
     const wrapper = el('div', undefined, className);
     const image = el('img'); image.src = photo.url; image.alt = photo.caption || photo.file.name;
-    image.addEventListener('error', () => { wrapper.replaceChildren(el('span', 'Preview unavailable · original kept')); }, {once: true});
+    image.addEventListener('error', () => { wrapper.replaceChildren(el('span', /\.hei[cf]$/i.test(photo.file.name) ? 'HEIC photo added. This browser cannot show its preview; you can still submit the original.' : 'Preview unavailable · original kept')); }, {once: true});
     wrapper.append(image); return wrapper;
   }
   function renderPhotos() {

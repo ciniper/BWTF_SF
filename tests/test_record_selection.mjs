@@ -20,7 +20,7 @@ function setup(){
     return [];
   }};
   const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
   return {...window.selectionTest,get,related};
 }
@@ -59,4 +59,12 @@ test('one-photo entry disables adding more without removing existing draft photo
   const s=setup();s.state.photos=[{id:'legacy1'},{id:'legacy2'}];s.lockPending();
   assert.equal(s.get('choose-photos').disabled,true);assert.equal(s.get('take-photo').disabled,true);assert.equal(s.state.photos.length,2);
   s.state.photos=[];s.lockPending();assert.equal(s.get('choose-photos').disabled,false);
+});
+
+
+test('overlapping spots remain individually selectable without moving coordinates',()=>{
+  const s=setup();s.setMap({latLngToContainerPoint([lat]){return {distanceTo(other){return Math.abs(lat-other.lat)*100;},lat};}});
+  const nearby=s.nearbySites({lat:37,lon:-122});assert.ok(nearby.some(p=>p.id==='a'));assert.ok(nearby.some(p=>p.id==='b'));
+  assert.equal(nearby.find(p=>p.id==='b').lat,37.1);
+  s.get('show-outfalls').attrs['aria-pressed']='false';assert.equal(s.nearbySites({lat:37,lon:-122}).some(p=>p.id==='b'),false);
 });

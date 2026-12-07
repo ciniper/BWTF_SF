@@ -254,8 +254,10 @@ A real Google save and thumbnail check remain deployment smoke checks.
 ### Selection feedback and single-photo entries
 
 Access selections zoom to bounds containing all selected spots, capped at zoom
-16 to show the surrounding area. Selected markers use a larger red checkmark;
-unselected markers keep their category color with a thin border. The selected
+16 to show the surrounding area. Markers use 14px category-colored dots. Selection adds a red outline without
+changing the fill. Sampling markers draw above outfalls; selected markers draw
+above both. Tapping markers within 20 screen pixels opens a named chooser so
+overlapping sites remain individually selectable without changing coordinates. The selected
 spot summary sits directly below the dropdown, above the map. Routine coverage
 counts/instructions are hidden; coverage errors still explain a disabled filter.
 
@@ -263,3 +265,7 @@ New entries accept one photo. Additional capture/picker buttons disable until
 that photo is removed. Previously saved multi-photo drafts remain intact and can
 still be reviewed/submitted; backend support remains compatible with those
 existing drafts. No stored photos are removed by this UI change.
+
+HEIC/HEIF originals remain accepted for submission. When the browser cannot
+display a preview, the fallback explicitly says the original can still be
+submitted. This does not add HEIC conversion or change the original file.
