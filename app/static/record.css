@@ -14,3 +14,5 @@
 #selected-site{margin:12px 0}.selected-access-site{display:inline-block;margin:8px 6px 0 0}.photo-actions button:disabled{opacity:.5;cursor:not-allowed}#photo-count:empty{display:none}
 
 .overlap-choices button{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--brand-deep);text-align:left}.photo-preview span{padding:16px;text-align:center}
+
+.map-zones{margin:14px 0}.map-zones>span{display:block;font-weight:700;margin-bottom:8px}.map-zones>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.map-zones button{background:#fff;color:var(--brand-deep);border:1px solid var(--line);border-radius:8px;padding:10px 8px;font-size:14px;min-height:44px}.map-zones button:hover,.map-zones button:focus-visible{background:var(--sand2);border-color:var(--brand)}@media(max-width:650px){.map-zones>div{grid-template-columns:repeat(2,minmax(0,1fr))}}

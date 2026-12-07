@@ -269,3 +269,13 @@ existing drafts. No stored photos are removed by this UI change.
 HEIC/HEIF originals remain accepted for submission. When the browser cannot
 display a preview, the fallback explicitly says the original can still be
 submitted. This does not add HEIC conversion or change the original file.
+
+
+### Four coastal zoom zones
+
+Above the map, four optional navigation buttons fit Ocean Beach, Northwest
+coast, North waterfront, or Southeast waterfront. These are approximate browsing
+areas: west of longitude -122.46 splits at latitude 37.78; the eastern side
+splits at latitude 37.79. They do not change saved coordinates, selection,
+shared-access relationships, or filters. Reset map returns to the full visible
+collection. Buttons form a two-by-two grid on phones.

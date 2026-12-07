@@ -20,7 +20,7 @@ function setup(){
     return [];
   }};
   const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
   return {...window.selectionTest,get,related};
 }
@@ -67,4 +67,15 @@ test('overlapping spots remain individually selectable without moving coordinate
   const nearby=s.nearbySites({lat:37,lon:-122});assert.ok(nearby.some(p=>p.id==='a'));assert.ok(nearby.some(p=>p.id==='b'));
   assert.equal(nearby.find(p=>p.id==='b').lat,37.1);
   s.get('show-outfalls').attrs['aria-pressed']='false';assert.equal(s.nearbySites({lat:37,lon:-122}).some(p=>p.id==='b'),false);
+});
+
+
+test('four coastal zones assign geographic areas without changing selection or filters',()=>{
+  const s=setup();
+  for(const [lat,lon,zone] of [[37.75,-122.51,'ocean'],[37.79,-122.49,'northwest'],[37.80,-122.43,'north'],[37.75,-122.38,'southeast']])assert.equal(s.siteZone({lat,lon}),zone);
+  const fits=[];s.setMap({closePopup(){},stop(){return this;},fitBounds(points,options){fits.push({points,options});}});
+  s.selectSite('a',false);s.get('hide-complete').attrs['aria-pressed']='true';
+  s.zoomZone('southeast');assert.equal(fits.length,1);assert.equal(fits[0].points.length,3);
+  assert.equal(s.state.location.id,'a');assert.equal(s.get('hide-complete').attrs['aria-pressed'],'true');
+  s.zoomZone('unknown');assert.equal(fits.length,1);
 });

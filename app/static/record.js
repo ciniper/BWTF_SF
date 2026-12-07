@@ -131,6 +131,17 @@
     const selected=selectedIds().map(id=>sites.get(id));
     if(map && selected.length)map.stop().fitBounds(selected.map(s=>[s.lat,s.lon]),{paddingTopLeft:[36,64],paddingBottomRight:[36,72],maxZoom:16,animate:false});
   }
+  // Navigation zones only: never change coordinates, selection, or filters.
+  const siteZone = site => site.lon < -122.46
+    ? (site.lat < 37.78 ? 'ocean' : 'northwest')
+    : (site.lat >= 37.79 ? 'north' : 'southeast');
+  function zoomZone(zone){
+    const members=config.sites.filter(site=>siteZone(site)===zone);
+    if(!map || !members.length)return;
+    map.closePopup();
+    map.stop().fitBounds(members.map(site=>[site.lat,site.lon]),{paddingTopLeft:[24,56],paddingBottomRight:[24,68],maxZoom:16,animate:false});
+  }
+  for(const zone of ['ocean','northwest','north','southeast'])$('zone-'+zone).addEventListener('click',()=>zoomZone(zone));
   function fitVisibleSites(){
     const visible=config.sites.filter(s=>!siteHidden(s.id));
     if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,56],paddingBottomRight:[18,68],maxZoom:17,animate:false});
@@ -367,6 +378,7 @@
       for(const id of ['hide-complete'])$(id).disabled=!coverage;
       document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
       $('show-all').disabled = !map; $('reload-map').disabled = !map;
+      for(const zone of ['ocean','northwest','north','southeast'])$('zone-'+zone).disabled=!map;
       lockPending();
       if (state.submitted) showSubmitted();
       else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';
