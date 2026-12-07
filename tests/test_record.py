@@ -347,3 +347,12 @@ def test_coverage_failure_does_not_claim_sites_are_empty(client):
     with patch('features.learn.record_routes.GoogleStore', side_effect=S.StorageError('Unavailable')):
         response = client.get('/api/record/coverage')
         assert response.status_code == 503 and 'sites' not in response.json
+
+
+def test_record_zone_order_matches_today_grid(client):
+    from app.landing import TILE_GRID
+    from shared.zones import ZONE_GRID_ORDER
+    html = client.get('/learn/record').data
+    assert TILE_GRID == ZONE_GRID_ORDER == ('baker_china', 'north', 'ocean', 'east')
+    positions = [html.index(f'id="zone-{key}"'.encode()) for key in TILE_GRID]
+    assert positions == sorted(positions)

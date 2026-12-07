@@ -58,3 +58,6 @@ assert len(ZONE_OF_STATION) == sum(len(z.station_ids) for z in ZONES.values()), 
 
 def zone_for_station(station: Station) -> Zone:
     return ZONES[ZONE_OF_STATION[station.sfpuc_id]]
+
+# Display order shared by Today and Record: northwest, north, west, east.
+ZONE_GRID_ORDER = ("baker_china", "north", "ocean", "east")
