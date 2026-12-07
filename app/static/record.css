@@ -16,3 +16,5 @@
 .overlap-choices button{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--brand-deep);text-align:left}.photo-preview span{padding:16px;text-align:center}
 
 .map-zones{margin:14px 0}.map-zones>span{display:block;font-weight:700;margin-bottom:8px}.map-zones>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.map-zones button{background:#fff;color:var(--brand-deep);border:1px solid var(--line);border-radius:8px;padding:10px 8px;font-size:14px;min-height:44px}.map-zones button:hover,.map-zones button:focus-visible{background:var(--sand2);border-color:var(--brand)}@media(max-width:650px){.map-zones>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.record-page .map-type-controls button{padding:3px 7px;min-height:26px;font-size:11px;line-height:18px;border-radius:5px}.map-type-controls{gap:4px}.map-type-controls i{width:7px;height:7px}#next-photo{margin-top:20px}#photo-step[hidden]{display:none}#photo-step{scroll-margin-top:20px}

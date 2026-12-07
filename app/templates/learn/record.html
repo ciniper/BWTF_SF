@@ -43,7 +43,7 @@
 <div id="selected-site" class="selected-site" aria-live="polite">Choose a site above or on the map.</div>
 <div class="map-zones" role="group" aria-label="Zoom to a coastal zone"><span>Zoom to an area</span><div>{% for zone in record_zones %}<button id="zone-{{ zone.key }}" type="button">{{ zone.label }}</button>{% endfor %}</div></div>
 <div class="site-map-wrap"><div id="record-map" aria-label="Select a sampling site or outfall on the map"></div><button id="show-all" class="map-show-all" type="button">Reset map</button><div class="map-type-controls" aria-label="Visible site types"><button id="show-samples" type="button" aria-pressed="true"><i class="sample-dot"></i>Sampling spots</button><button id="show-outfalls" type="button" aria-pressed="true"><i class="outfall-dot"></i>Outfalls</button></div></div>
-<div class="collection-filters"><button id="hide-complete" type="button" aria-pressed="false" disabled>Hide complete</button></div><p id="coverage-status" class="field-help" role="status" hidden>Checking collected photos…</p>
+<p id="coverage-status" class="field-help" role="status" hidden>Checking collected photos…</p>
 <p id="map-status" class="field-help" role="status"></p>
 <button id="reload-map" type="button" class="record-secondary" hidden>Retry map imagery</button>
 
@@ -59,10 +59,11 @@
 <label for="access-name">Parking or access name <span class="optional">optional</span></label><input id="access-name" maxlength="120" placeholder="e.g. North parking lot and beach stairs">
 <div id="related-sites" hidden>{% for site in sites %}<input type="checkbox" value="{{ site.id }}" aria-label="{{ site.name }}">{% endfor %}</div>
 </div>
+<button id="next-photo" type="button" class="record-primary">Next: add a photo →</button>
 </section>
-<div class="record-details">
+<div class="record-details" id="photo-step" hidden>
 <section class="record-card" aria-labelledby="photos-title">
-<div class="record-heading"><span class="step-number">2</span><div><h2 id="photos-title">Add a photo <span id="photo-count" class="photo-count"></span></h2><p>Add the photographer and observations. Date and GPS fill in from the photo when available; you can edit them.</p></div></div>
+<div class="record-heading"><span class="step-number">2</span><div><h2 id="photos-title" tabindex="-1">Add a photo <span id="photo-count" class="photo-count"></span></h2><p>Add the photographer and observations. Date and GPS fill in from the photo when available; you can edit them.</p></div></div>
 <div class="photo-actions"><button type="button" id="choose-photos" class="record-primary">Choose a photo</button><button type="button" id="take-photo" class="record-secondary">Take a photo</button></div>
 <input id="photo-files" class="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" tabindex="-1" aria-label="Choose photo files">
 <input id="camera-file" class="file-input" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo with your camera">

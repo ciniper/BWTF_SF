@@ -290,3 +290,12 @@ Offsets are limited to water-facing directions by zone: west for Ocean Beach,
 northwest for Baker/China, north for North Beaches, and east for East Beaches.
 These are display directions, not shoreline geometry or coordinate corrections.
 Clicking an already-selected marker deselects it in either photo mode.
+
+
+### Compact controls and photo-step reveal
+
+The sampling/outfall legend toggles use slim 26px-high controls. Hide complete is
+removed; coverage is still available in selected-site summaries and the manager.
+Step two starts hidden. Next validates the chosen spot/new-spot details, reveals
+the photo step, and focuses its heading. Step one stays available for corrections.
+Saved drafts with photos reveal step two automatically without dropping data.

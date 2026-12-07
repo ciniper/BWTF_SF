@@ -121,7 +121,7 @@
     const kind=sites.get(id)?.kind;
     if(kind && $(kind==='sample'?'show-samples':'show-outfalls').getAttribute('aria-pressed')==='false')return true;
     if(selectedIds().includes(id))return false;
-    return !!(coverage && $('hide-complete').getAttribute('aria-pressed')==='true' && coverage[id]?.[accessMode()?'accessPhotos':'sitePhotos']>0);
+    return false;
   }
   function applyCoverage() {
     markers.forEach((marker,id)=>{if(siteHidden(id)){if(map.hasLayer(marker))map.removeLayer(marker);}else if(!map.hasLayer(marker))marker.addTo(map);});
@@ -151,11 +151,10 @@
       const response=await fetch('/api/record/coverage',{cache:'no-store'});
       if(!response.ok)throw new Error('unavailable');
       coverage=(await response.json()).sites;
-      for(const id of ['hide-complete'])$(id).disabled=false;
       applyCoverage(); showLocation(); lockPending();
     }catch(_){$('coverage-status').hidden=false; $('coverage-status').textContent='Collection status unavailable. All sites remain visible.';}
   }
-  for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
+  for(const id of ['show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
   function offsetSamplingPoint(point, outfalls, occupied, zone='ocean') {
@@ -217,6 +216,17 @@
     layoutSamplingMarkers();
     $('show-all').addEventListener('click', fitVisibleSites);
   }
+  function revealPhotoStep(focus=true){
+    $('photo-step').hidden=false;$('next-photo').hidden=true;
+    if(focus){$('photos-title').focus();$('photo-step').scrollIntoView({block:'start',behavior:'auto'});}
+  }
+  function nextPhotoStep(){
+    for(const control of document.querySelectorAll('.location-card input, .location-card select')){
+      if(!control.disabled && !control.checkValidity()){control.reportValidity();return;}
+    }
+    revealPhotoStep();
+  }
+  $('next-photo').addEventListener('click',nextPhotoStep);
   $('site-select').addEventListener('change', e=>{if(accessMode() && e.target.value)toggleAccessSite(e.target.value,true);else selectSite(e.target.value);});
   $('site-name').addEventListener('input', () => {$('site-name').setCustomValidity(''); showLocation();});
   document.querySelectorAll('input[name=record-type]').forEach(input=>input.addEventListener('change',()=>{
@@ -409,10 +419,10 @@
       restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
       $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
       closePicker(); purposeControls();
-      for(const id of ['hide-complete'])$(id).disabled=!coverage;
       document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
       $('show-all').disabled = !map; $('reload-map').disabled = !map;
       for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
+      if(state.photos.length || state.plan || state.submitted)revealPhotoStep(false);
       lockPending();
       if (state.submitted) showSubmitted();
       else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';

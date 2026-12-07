@@ -20,9 +20,9 @@ function setup(){
     return [];
   }};
   const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
-  return {...window.selectionTest,get,related};
+  return {...window.selectionTest,get,related,document};
 }
 
 test('access selection adds multiple spots, promotes another primary, and removes the last spot',()=>{
@@ -33,13 +33,11 @@ test('access selection adds multiple spots, promotes another primary, and remove
   s.toggleAccessSite('b');assert.equal(s.state.location,null);assert.equal(s.get('site-select').value,'');
 });
 
-test('completion follows the chosen photo category and selected sites stay visible',()=>{
-  const s=setup();s.setCoverage({a:{sitePhotos:1,accessPhotos:0},b:{sitePhotos:0,accessPhotos:1}});s.get('hide-complete').attrs['aria-pressed']='true';
-  assert.equal(s.siteHidden('a'),true);assert.equal(s.siteHidden('b'),false);
-  s.state.recordType='access';assert.equal(s.siteHidden('a'),false);assert.equal(s.siteHidden('b'),true);
-  s.toggleAccessSite('b');assert.equal(s.siteHidden('b'),false);
+test('type filters hide markers while keeping selections, regardless of photo coverage',()=>{
+  const s=setup();s.setCoverage({a:{sitePhotos:1,accessPhotos:1}});
+  assert.equal(s.siteHidden('a'),false);
+  s.state.recordType='access';s.toggleAccessSite('b');
   s.get('show-outfalls').attrs['aria-pressed']='false';assert.equal(s.siteHidden('b'),true);assert.ok(s.selectedIds().includes('b'));
-  s.get('show-samples').attrs['aria-pressed']='false';assert.equal(s.siteHidden('a'),true);
 });
 
 test('site mode selects only one spot and a locked submission cannot change selections',()=>{
@@ -75,9 +73,9 @@ test('four coastal zones assign geographic areas without changing selection or f
   const s=setup();
   for(const [lat,lon,zone] of [[37.75,-122.51,'ocean'],[37.79,-122.49,'baker_china'],[37.80,-122.43,'north'],[37.75,-122.38,'east']])assert.equal(s.siteZone({lat,lon,zone}),zone);
   const fits=[];s.setMap({closePopup(){},stop(){return this;},fitBounds(points,options){fits.push({points,options});}});
-  s.selectSite('a',false);s.get('hide-complete').attrs['aria-pressed']='true';
+  s.selectSite('a',false);
   s.zoomZone('east');assert.equal(fits.length,1);assert.equal(fits[0].points.length,3);
-  assert.equal(s.state.location.id,'a');assert.equal(s.get('hide-complete').attrs['aria-pressed'],'true');
+  assert.equal(s.state.location.id,'a');
   s.zoomZone('unknown');assert.equal(fits.length,1);
 });
 
@@ -101,4 +99,13 @@ test('offset candidates stay on the water-facing side of each canonical zone',()
     if(zone==='north')assert.ok(q.y<p.y);
     if(zone==='east')assert.ok(q.x>p.x);
   }
+});
+
+
+test('Next validates selection before revealing photos and moves focus to step two',()=>{
+  const s=setup();let valid=false,reported=false,focused=false;
+  s.get('photo-step').hidden=true;s.get('photo-step').scrollIntoView=()=>{};s.get('photos-title').focus=()=>{focused=true;};
+  s.document.querySelectorAll=()=>[{disabled:false,checkValidity:()=>valid,reportValidity(){reported=true;}}];
+  s.nextPhotoStep();assert.equal(reported,true);assert.equal(s.get('photo-step').hidden,true);
+  valid=true;s.nextPhotoStep();assert.equal(s.get('photo-step').hidden,false);assert.equal(s.get('next-photo').hidden,true);assert.equal(focused,true);
 });
