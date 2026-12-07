@@ -498,6 +498,8 @@ def create_app():
 
     from features.learn.record_routes import register as register_record
     register_record(app)
+    from features.learn.photo_manager_routes import register as register_photo_manager
+    register_photo_manager(app, _gated_page)
 
     # Today: the home page (also at /) — the board and its layers (/api/today/*)
     # Learn: its own section in NAV (2026-10-18)

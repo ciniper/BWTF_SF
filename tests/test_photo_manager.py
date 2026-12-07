@@ -1,0 +1,107 @@
+import json
+from unittest.mock import Mock, patch
+import pytest
+from app.wsgi import create_app
+from features.learn import photo_manager as M
+from features.learn import record_store as S
+
+REPORT = ['r1', '2026-11-10', 'Volunteer', 'a', 'Beach A', 'sample', '37', '-122', 'registry', '', '1', 'folder', 'time']
+PHOTO = ['r1','p1','a','2026-11-10','Volunteer','overview','','IMG.JPG','stored.jpg','https://drive.google.com/file/d/file1/view','a'*64,'Original observation','37','-122','exif','']
+INVENTORY = [{'id':'a','name':'Beach A'}, {'id':'b','name':'Beach B'}]
+DETAILS = {'title':'Updated label','photographer':'New name','photographedOn':'2026-11-09','observations':'=literal', 'location':{'lat':37.,'lon':-122.,'source':'exif'},'review':'approved','reviewNote':'Checked','archived':False,'duplicate':True}
+
+
+def store_catalog(audit=None):
+    store = Mock(sheet='sheet')
+    meta = {'sheets': [] if audit is None else [{'properties': {'sheetId':99,'title':M.TAB}}]}
+    responses = [{'valueRanges':[{'values':[S.REPORT_HEADERS,REPORT]},{'values':[S.PHOTO_HEADERS,PHOTO]}]},meta]
+    if audit is not None: responses.append({'values':[M.HEADERS]+audit})
+    store.json.side_effect=responses
+    return store
+
+
+def test_catalog_applies_edits_without_touching_original_identity():
+    audit=[['op','r1','p1','1','time','Coordinator',json.dumps(DETAILS)]]
+    photos,tab,_=M.read_catalog(store_catalog(audit),INVENTORY)
+    assert tab==99 and photos[0]['title']=='Updated label'
+    assert photos[0]['fileId']=='file1' and photos[0]['siteId']=='a' and photos[0]['revision']==1
+    assert photos[0]['observations']=='=literal'
+
+
+def test_malformed_audit_cannot_override_drive_links():
+    details=dict(DETAILS,driveUrl='javascript:alert(1)')
+    with pytest.raises(S.StorageError):
+        M.latest_edits([['op','r1','p1','1','time','Coordinator',json.dumps(details)]])
+
+
+def payload():
+    return dict(DETAILS,operationId='10000000-0000-4000-8000-000000000001',reportId='r1',photoId='p1',revision=0,editor='Coordinator')
+
+
+def test_save_atomic_audit_and_revision_claim():
+    store=Mock(sheet='sheet');original=dict(DETAILS,reportId='r1',photoId='p1',revision=0)
+    with patch.object(M,'read_catalog',return_value=([original],99,[])):
+        assert M.save_edit(store,payload(),INVENTORY)=={'ok':True,'revision':1}
+    requests=store.json.call_args.kwargs['json']['requests']
+    assert [next(iter(r)) for r in requests]==['createDeveloperMetadata','appendCells']
+    row=requests[1]['appendCells']['rows'][0]['values']
+    assert json.loads(row[6]['userEnteredValue']['stringValue'])['observations']=='=literal'
+    assert store.json.call_args.args[0]=='POST' # no Drive rename/delete or original-row edits
+
+
+def test_stale_edit_is_rejected_before_write():
+    store=Mock();original=dict(DETAILS,reportId='r1',photoId='p1',revision=2)
+    with patch.object(M,'read_catalog',return_value=([original],99,[])),pytest.raises(ValueError,match='changed'):
+        M.save_edit(store,payload(),INVENTORY)
+    store.json.assert_not_called()
+
+
+def test_same_operation_retry_is_idempotent():
+    store=Mock();data=payload();original=dict(DETAILS,reportId='r1',photoId='p1',revision=1)
+    audit=[[data['operationId'],'r1','p1','1','time','Coordinator',json.dumps(DETAILS)]]
+    with patch.object(M,'read_catalog',return_value=([original],99,audit)):
+        assert M.save_edit(store,data,INVENTORY)['revision']==1
+    store.json.assert_not_called()
+
+
+@pytest.mark.parametrize('change',[{'location':None,'review':'approved'},{'location':{'lat':91,'lon':0}}, {'archived':'yes'}, {'photographedOn':'2999-01-01'}, {'editor':' '}])
+def test_invalid_edits(change):
+    data=payload();data.update(change)
+    with pytest.raises((ValueError,TypeError)):
+        M.validate_edit(data,DETAILS)
+
+
+def test_archived_photos_do_not_count_toward_coverage():
+    store=object.__new__(S.GoogleStore);store.sheet='sheet'
+    store.json=Mock(return_value={'valueRanges':[{'values':[S.REPORT_HEADERS,REPORT]},{'values':[S.PHOTO_HEADERS[:6],PHOTO[:6]]}]})
+    archived=dict(DETAILS,archived=True)
+    audit=[['op','r1','p1','1','time','Coordinator',json.dumps(archived)]]
+    with patch.object(M,'management_rows',return_value=(99,audit)):
+        assert store.coverage(INVENTORY)['a']['status']=='empty'
+    with patch.object(M,'management_rows',return_value=(99,[])):
+        assert store.coverage(INVENTORY)['a']['sitePhotos']==1
+
+
+@pytest.fixture
+def client(monkeypatch):
+    for key in S.REQUIRED:monkeypatch.setenv(key,'test-only')
+    app=create_app();app.config.update(TESTING=True)
+    return app.test_client()
+
+
+def test_manager_requires_admin_not_volunteer(client):
+    with client.session_transaction() as sess:sess['record_until']=9999999999
+    assert client.get('/api/record/manage').status_code==401
+    assert client.post('/api/record/manage',json={}).status_code==401
+    assert b'passphrase' in client.get('/alerts/photos').data
+
+
+def test_admin_csrf_origin_and_save(client):
+    with client.session_transaction() as sess:sess['alerts_unlocked']=True;sess['record_csrf']='csrf'
+    assert client.post('/api/record/manage',json={}).status_code==403
+    assert client.post('/api/record/manage',json={},headers={'X-Record-CSRF':'csrf','Origin':'https://evil.test'}).status_code==403
+    with patch('features.learn.photo_manager_routes.GoogleStore'),patch('features.learn.photo_manager_routes.save_edit',return_value={'ok':True,'revision':1}):
+        response=client.post('/api/record/manage',json=payload(),headers={'X-Record-CSRF':'csrf'})
+        assert response.status_code==200
+        assert response.headers['Cache-Control']=='private, no-store'
+    assert client.get('/alerts/photos').headers['Cache-Control']=='private, no-store'

@@ -265,7 +265,11 @@ class GoogleStore:
         reports, photos = [r.get('values', []) for r in ranges]
         if not reports or reports[0] != REPORT_HEADERS or not photos or photos[0] != PHOTO_HEADERS[:6] or max(len(reports), len(photos)) >= 10001:
             raise StorageError('Collection status needs coordinator review.')
-        return collection_coverage(reports[1:], photos[1:], inventory)
+        from features.learn.photo_manager import management_rows, latest_edits
+        _, audit = management_rows(self)
+        edits = latest_edits(audit)
+        active = [p for p in photos[1:] if len(p) >= 2 and not edits.get((p[0], p[1]), {}).get('details', {}).get('archived', False)]
+        return collection_coverage(reports[1:], active, inventory)
 
     def plan(self, report):
         tabs = self.sheet_layout()  # Fail before creating folders or uploading if setup is incomplete.

@@ -200,3 +200,40 @@ Reports to Photos, deduplicates photo IDs, and credits shared access to each
 registry ID in the generated Serves line. Drafts and orphan Photos rows do not
 count. If Sheets is unavailable or the bounded 10,000-row scan reaches its limit,
 filtering is disabled rather than reporting an incomplete inventory as empty.
+
+## Coordinator photo manager
+
+`/alerts/photos` (Admin → Photo manager) browses finalized Record photos from
+Drive and the collection Sheet. It supports site/category/review/archive filters,
+search, original-file links, photo labels, photographer/date/observations edits,
+coordinate edits and review, duplicate flags, and reversible archive/restore.
+Archived photos no longer count toward Record coverage (other processes may
+retain the previous count for up to the 60-second cache lifetime).
+
+The existing coordinator Admin session is required for both the page and API;
+the volunteer upload code grants no management permission. Writes also require
+same-origin CSRF protection. The coordinator enters a name for the audit trail;
+this shared-passphrase setup does not verify individual identities.
+
+Edits append to a `Photo management` tab created on the first save. Each row
+contains operation ID, report/photo IDs, revision, timestamp, editor, and JSON
+photo details. Original Reports/Photos rows and Drive files are preserved so
+upload checksums and retry metadata stay valid. Labels do not rename Drive
+files. Location approval records a review only; it does not move registry pins.
+Site/category associations remain as submitted. Duplicate flags are manual.
+Concurrent edits claim a revision with unique Sheets developer metadata in the
+same atomic batch as the audit append; stale saves fail instead of overwriting.
+Retries with the same operation ID are idempotent. Do not manually reorder,
+remove, or change audit rows or their developer metadata.
+
+Drive thumbnails use the existing file sharing permissions. If a preview fails,
+the original-file link remains available. Reads fail closed on unexpected
+headers, malformed audit rows, or the bounded 10,000-row scan limit. The manager
+lists only photos indexed by finalized Record reports, not arbitrary files placed
+in Drive without corresponding Sheet rows.
+
+Validation: Python route/store tests cover authorization, CSRF, validation,
+stale edits, idempotent retries, atomic save requests, and archive/restore
+coverage. Local browser testing used a synthetic in-memory Google adapter to
+verify edit, review, archive, and restore flows; it did not write to live Google.
+A real Google save and thumbnail check remain deployment smoke checks.
