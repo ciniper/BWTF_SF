@@ -4,6 +4,7 @@
   const $=id=>document.getElementById(id), node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
   let photos=[],sites=[],csrf='',selected=null,limit=30,saving=false,operation=null;
   const controls=['manager-site','manager-category','manager-review','manager-archive','manager-search'];
+  const servedNames=p=>p.relatedSiteIds.map(id=>sites.find(s=>s.id===id)?.name||(id===p.siteId?p.site:id));
   function coverage(){
     const id=$('manager-site').value;
     const active=photos.filter(p=>!p.archived && (!id || p.relatedSiteIds.includes(id)));
@@ -16,14 +17,15 @@
   }
   function render(){
     const id=$('manager-site').value,category=$('manager-category').value,review=$('manager-review').value,archive=$('manager-archive').value,q=$('manager-search').value.trim().toLowerCase();
-    const filtered=photos.filter(p=>(!id||p.relatedSiteIds.includes(id))&&(!category||p.category===category)&&(!review||(review==='duplicate'?p.duplicate:p.review===review))&&(archive==='all'||p.archived===(archive==='archived'))&&(!q||[p.title,p.site,p.photographer,p.observations].join(' ').toLowerCase().includes(q)));
+    const filtered=photos.filter(p=>(!id||p.relatedSiteIds.includes(id))&&(!category||p.category===category)&&(!review||(review==='duplicate'?p.duplicate:p.review===review))&&(archive==='all'||p.archived===(archive==='archived'))&&(!q||[p.title,...servedNames(p),p.photographer,p.observations].join(' ').toLowerCase().includes(q)));
     $('manager-grid').replaceChildren();coverage();
     $('manager-status').textContent=`${filtered.length} matching photos${filtered.length>limit?` · showing ${limit}`:''}.`;
     if(!filtered.length)$('manager-grid').append(node('p','No photos match these filters.'));
     filtered.slice(0,limit).forEach(p=>{
       const card=node('article',undefined,'managed-photo'),img=node('img');img.loading='lazy';img.alt=p.title;img.referrerPolicy='no-referrer';img.src=`https://drive.google.com/thumbnail?id=${encodeURIComponent(p.fileId)}&sz=w400`;
       img.addEventListener('error',()=>img.replaceWith(node('div','Preview unavailable · open original in Drive','photo-preview-fallback')),{once:true});
-      const body=node('div',undefined,'photo-content');body.append(node('h3',p.title),node('p',p.site),node('p',`${p.category==='access'?'Parking & access':'Site / outfall'}${p.relatedSiteIds.length>1?` · serves ${p.relatedSiteIds.length} sites`:''}`),node('p',`${p.photographedOn} · ${p.photographer}`));
+      const body=node('div',undefined,'photo-content');body.append(node('h3',p.title),node('p',p.category==='access'?`Parking & access · serves ${p.relatedSiteIds.length} ${p.relatedSiteIds.length===1?'spot':'spots'}`:p.site),node('p',`${p.photographedOn} · ${p.photographer}`));
+      if(p.category==='access'){const served=node('ul',undefined,'served-sites');servedNames(p).forEach(name=>served.append(node('li',name)));body.append(served);}
       body.append(node('p',`${p.archived?'Archived · ':''}${p.duplicate?'Duplicate flagged · ':''}${p.review==='none'?'No location':`Location: ${p.review}`}`,'photo-badges'));
       if(p.location)body.append(node('p',`${p.location.lat}, ${p.location.lon}`));
       if(p.observations)body.append(node('p',p.observations));
@@ -45,7 +47,7 @@
   }
   function openEdit(photo){
     selected=photo;operation=null;
-    $('edit-site').textContent=`${photo.site} · ${photo.category==='access'?'Parking & access':'Site / outfall'}${photo.editor?` · Last edited by ${photo.editor}`:''}`;
+    $('edit-site').textContent=`${photo.category==='access'?`Parking & access · Serves: ${servedNames(photo).join(', ')}`:`${photo.site} · Site / outfall`}${photo.editor?` · Last edited by ${photo.editor}`:''}`;
     for(const [id,key] of [['edit-label','title'],['edit-photographer','photographer'],['edit-date','photographedOn'],['edit-observations','observations'],['edit-review','review'],['edit-review-note','reviewNote']])$(id).value=photo[key]||'';
     $('edit-lat').value=photo.location?.lat??'';$('edit-lon').value=photo.location?.lon??'';
     $('edit-duplicate').checked=photo.duplicate;$('edit-archived').checked=photo.archived;

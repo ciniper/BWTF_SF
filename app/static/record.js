@@ -240,7 +240,7 @@
       const dateHelp=el('p',photo.dateSource==='exif'?'Date from photo metadata — edit if needed.':photo.dateSource==='manual'?'Date edited by volunteer.':'No usable capture date found; check the suggested date.','field-help'); fields.append(dateHelp);
       if(photo.metadataFailed)fields.append(el('p','Could not read this photo’s metadata. You can enter its date and location yourself.','field-help'));
 
-      field('observations','Observations (optional)','textarea',4000);
+      field('observations','Notes/Observations (optional)','textarea',4000);
       const locationSection=el('section',undefined,'photo-location'); locationSection.setAttribute('aria-label',`Location for photo ${index+1}`); locationSection.append(el('h4','Location (optional)'));
       const summary=el('p',locationDescription(photo.coordinateOverride),'field-help');
       if(photo.coordinateOverride?.source==='exif')summary.append(' · Adjust if the site or access point is elsewhere.');
