@@ -183,12 +183,14 @@ Google API references used by the implementation:
 
 ## Collection coverage and compact maps
 
-Record starts one zoom level closer on the west/north coast. Show all sites is
+Record opens fitted to the full site collection. Show all sites is
 inside the map at bottom left; fitting visible sites uses 18-pixel outer margins and reserves 68 pixels below
 markers for controls. Fractional zoom (0.1 steps) avoids rounding the fitted view
 down a whole zoom level and leaving excessive empty space. Credits use an expandable 12px disclosure with Esri visible.
 Photo coordinates, metadata source, GPS guidance and picker are grouped in one
-Location section. GPS/manual controls follow the map. Automatic tile recovery
+Location section. GPS, Save, and Cancel controls sit above the map. One editable
+coordinate pair replaces the manual-entry disclosure and duplicate coordinate
+readouts. Collection filters preserve the current map center and zoom. Automatic tile recovery
 remains enabled without a photo-map reload button.
 
 Independent Hide partial / Hide complete toggles filter map markers and the site

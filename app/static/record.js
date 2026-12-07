@@ -18,7 +18,7 @@
 
   state.recordType = 'site';
   let readingPhotos = false;
-  let picking = false, gpsFix = null, activePhoto = null, photoMap;
+  let picking = false, gpsFix = null, activePhoto = null, photoMap, manualPoint = false;
   const accessMode = () => state.recordType === 'access';
   const coordinates = loc => Number.isFinite(loc?.lat) && Number.isFinite(loc?.lon) ? `${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}` : 'No precise location added';
   const locationDescription = loc => loc ? `${coordinates(loc)} · ${loc.source === 'exif' ? 'GPS from photo metadata' : loc.source}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
@@ -67,7 +67,7 @@
   }
   function beginPicker(photo, host) {
     if (state.plan || state.submitted) return;
-    closePicker(); activePhoto = photo; picking = true;
+    closePicker(); activePhoto = photo; picking = true; manualPoint = false;
 
     host.append($('photo-picker')); $('photo-picker').hidden = false;
     $('latitude').disabled = false; $('longitude').disabled = false;
@@ -79,16 +79,16 @@
         photoMap = L.map('photo-map', {scrollWheelZoom:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([start.lat,start.lon],18);
         const tiles = L.tileLayer(config.basemap.url, {...config.basemap.options, updateWhenIdle:false, keepBuffer:3}).addTo(photoMap);
         window.attachRecordMapRecovery(photoMap, tiles, $('photo-map'), $('photo-map-status'), null);
-        photoMap.on('moveend', updateCrosshair); compactAttribution(photoMap);
+        photoMap.on('movestart',()=>{manualPoint=false;}); photoMap.on('moveend', updateCrosshair); compactAttribution(photoMap);
       }
       photoMap.invalidateSize({animate:false}); photoMap.stop().setView([start.lat,start.lon],18,{animate:false});
       requestAnimationFrame(() => photoMap.invalidateSize({animate:false}));
     } else $('photo-map-status').textContent = 'Map unavailable. Enter coordinates manually.';
-    $('map-crosshair').hidden = !photoMap; $('confirm-point').disabled = !photoMap;
-    updateCrosshair(); $('photo-picker').scrollIntoView({block:'center',behavior:'auto'});
+    $('map-crosshair').hidden = !photoMap; $('confirm-point').disabled = false;
+    updateCrosshair(); $('photo-picker').scrollIntoView({block:'nearest',behavior:'auto'});
   }
   function updateCrosshair() {
-    if (photoMap && picking) { const c = photoMap.getCenter(); $('crosshair-position').textContent = `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`; }
+    if (photoMap && picking && !manualPoint) { const c = photoMap.getCenter(); $('latitude').value = c.lat.toFixed(6); $('longitude').value = c.lng.toFixed(6); }
   }
   function compactAttribution(target) {
     target.attributionControl.setPrefix(false);
@@ -124,7 +124,7 @@
     }catch(_){$('coverage-status').textContent='Collection status unavailable. All sites remain visible.';}
   }
   for(const id of ['hide-partial','hide-complete'])$(id).addEventListener('click',()=>{
-    $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();fitVisibleSites();
+    $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
   function setupMap() {
     if (!window.L) { $('map-status').textContent = 'Map unavailable. Choose a site from the dropdown.'; return; }
@@ -136,6 +136,7 @@
       marker.bindTooltip(el('span',site.name)); marker.on('click', () => selectSite(site.id)); markers.set(site.id,marker);
     }
     compactAttribution(map);
+    fitVisibleSites();
     $('show-all').addEventListener('click', fitVisibleSites);
   }
   $('site-select').addEventListener('change', e=>selectSite(e.target.value));
@@ -153,16 +154,12 @@
     document.querySelectorAll('#related-sites label').forEach(label=>{label.hidden=!label.textContent.toLowerCase().includes(query);});
   });
   $('cancel-point').addEventListener('click', closePicker);
+  for (const id of ['latitude','longitude']) $(id).addEventListener('input',()=>{ manualPoint = true; });
   $('confirm-point').addEventListener('click',()=>{
-    if (!photoMap) return;
-    const c=photoMap.getCenter();
-    const source=gpsFix?(photoMap.distance([c.lat,c.lng],[gpsFix.lat,gpsFix.lon])>1?'gps-adjusted':'gps'):'map';
-    placePin(c.lat,c.lng,source,gpsFix?.accuracy??null);
-  });
-  $('use-manual').addEventListener('click',()=>{
     const lat=$('latitude'),lon=$('longitude');
     if (!lat.value || !lon.value || !lat.checkValidity() || !lon.checkValidity()) {$('gps-status').textContent='Enter valid latitude and longitude first.'; return;}
-    placePin(Number(lat.value),Number(lon.value),'manual');
+    const source=manualPoint?'manual':gpsFix?(photoMap && photoMap.distance([Number(lat.value),Number(lon.value)],[gpsFix.lat,gpsFix.lon])>1?'gps-adjusted':'gps'):'map';
+    placePin(Number(lat.value),Number(lon.value),source,manualPoint?null:gpsFix?.accuracy??null);
   });
   $('use-gps').addEventListener('click',()=>{
     if (!navigator.geolocation) {$('gps-status').textContent='GPS is unavailable. Use the map or enter coordinates.'; return;}
@@ -170,10 +167,10 @@
     navigator.geolocation.getCurrentPosition(position=>{
       if (request!==gpsRequest || state.plan || state.submitted || !picking) return;
       $('use-gps').disabled=false;
-      const {latitude,longitude,accuracy}=position.coords; gpsFix={lat:latitude,lon:longitude,accuracy};
+      manualPoint=false; const {latitude,longitude,accuracy}=position.coords; gpsFix={lat:latitude,lon:longitude,accuracy};
       if (photoMap) photoMap.stop().setView([latitude,longitude],19,{animate:false});
       else {$('latitude').value=latitude; $('longitude').value=longitude;}
-      $('gps-status').textContent=photoMap?`GPS accuracy: about ${Math.round(accuracy)} metres. Adjust the crosshair, then confirm.`:'GPS filled the manual fields. Expand “Enter coordinates manually” to confirm.';
+      $('gps-status').textContent=photoMap?`GPS accuracy: about ${Math.round(accuracy)} metres. Adjust the crosshair, then confirm.`:'GPS filled the coordinates. Choose “Save location” to confirm.';
       updateCrosshair();
     },error=>{
       if(request!==gpsRequest)return;
@@ -216,18 +213,18 @@
       field('observations','Observations (optional)','textarea',4000);
       const locationSection=el('section',undefined,'photo-location'); locationSection.setAttribute('aria-label',`Location for photo ${index+1}`); locationSection.append(el('h4','Location (optional)'));
       const summary=el('p',locationDescription(photo.coordinateOverride),'field-help');
-      if(photo.coordinateOverride?.source==='exif')locationSection.append(el('p','Photo GPS marks the camera’s position. Adjust it if the site or access point is elsewhere.','field-help'));
+      if(photo.coordinateOverride?.source==='exif')summary.append(' · Adjust if the site or access point is elsewhere.');
       const edit=el('button',photo.coordinateOverride?'Adjust precise location':'Add precise location (optional)','record-secondary'); edit.type='button'; edit.id=`location-${photo.id}`;
       const host=el('div',undefined,'photo-picker-host');
       edit.addEventListener('click',()=>beginPicker(photo,host));
-      locationSection.append(summary,edit);
+      locationSection.append(edit);
       if(photo.coordinateOverride){
         const clear=el('button','Remove location','record-secondary'); clear.type='button';
         clear.addEventListener('click',()=>{photo.coordinateOverride=null; renderPhotos();markDirty();}); locationSection.append(clear);
       }
       const remove=el('button','Remove photo','remove-photo');remove.type='button';remove.setAttribute('aria-label',`Remove ${photo.file.name}`);
       remove.addEventListener('click',()=>{URL.revokeObjectURL(photo.url);state.photos=state.photos.filter(p=>p.id!==photo.id);renderPhotos();markDirty();$('choose-photos').focus();});
-      locationSection.append(host);fields.append(locationSection,remove);row.append(fields);$('photo-list').append(row);
+      locationSection.append(summary,host);fields.append(locationSection,remove);row.append(fields);$('photo-list').append(row);
     });
     lockPending();
   }

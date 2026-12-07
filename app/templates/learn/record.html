@@ -69,11 +69,10 @@
 <p id="metadata-status" class="field-help" role="status"></p>
 <p id="photo-error" class="record-error" role="alert"></p>
 <div id="picker-home" hidden><div id="photo-picker" hidden>
-<p class="field-help">Move the map beneath the crosshair, then choose “Use this point.”</p>
+<div id="picker-actions" class="picker-actions"><button id="use-gps" type="button" class="record-secondary">Use my GPS location</button><button id="confirm-point" type="button" class="record-primary">Save location</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button></div>
+<p class="field-help">Move the map or edit the coordinates, then save. GPS uses where you are now.</p><p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
+<div id="coordinate-fields" class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div>
 <div class="map-picker" id="map-picker"><div id="photo-map" aria-label="Precise location for this photo"></div><div id="map-crosshair" hidden aria-hidden="true"><span></span></div></div>
-<div id="picker-actions" class="picker-actions"><p id="crosshair-position" aria-live="polite"></p><button id="confirm-point" type="button" class="record-primary">Use this point</button><button id="cancel-point" type="button" class="record-secondary">Cancel</button></div>
-<div id="coordinate-fields"><button id="use-gps" type="button" class="record-secondary">Use my GPS location</button><p class="field-help">GPS uses where you are now, not where an older photo was taken.</p><p id="gps-status" class="field-help" role="status" aria-live="polite"></p>
-<details><summary>Enter coordinates manually</summary><div class="coordinate-inputs"><div><label for="latitude">Latitude</label><input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"></div><div><label for="longitude">Longitude</label><input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"></div></div><button type="button" id="use-manual" class="record-secondary">Use entered coordinates</button></details></div>
 <p id="photo-map-status" class="field-help" role="status"></p></div></div>
 <div id="photo-list"></div>
 <div id="photo-empty" class="photo-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H3v13h18V7h-4z"/><circle cx="12" cy="13" r="4"/></svg><p>Add photos of what you’re documenting. Add observations to explain each view.</p></div>
