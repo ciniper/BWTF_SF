@@ -20,7 +20,7 @@ function setup(){
     return [];
   }};
   const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
   return {...window.selectionTest,get,related};
 }
@@ -45,4 +45,18 @@ test('site mode selects only one spot and a locked submission cannot change sele
   const s=setup();s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
   s.state.recordType='site';assert.deepEqual(Array.from(s.selectedIds()),['a']);s.selectSite('c');assert.deepEqual(Array.from(s.selectedIds()),['c']);
   s.state.plan={};s.selectSite('a');s.toggleAccessSite('b');assert.equal(s.state.location.id,'c');
+});
+
+
+test('access selection fits all selected spots with a capped neighborhood zoom',()=>{
+  const s=setup(),fits=[];const map={stop(){return this;},fitBounds(points,options){fits.push({points,options});}};
+  s.setMap(map);s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
+  assert.equal(fits.length,2);assert.equal(fits[1].points.length,2);assert.equal(fits[1].options.maxZoom,16);
+  s.toggleAccessSite('a');assert.equal(fits.at(-1).points.length,1);
+});
+
+test('one-photo entry disables adding more without removing existing draft photos',()=>{
+  const s=setup();s.state.photos=[{id:'legacy1'},{id:'legacy2'}];s.lockPending();
+  assert.equal(s.get('choose-photos').disabled,true);assert.equal(s.get('take-photo').disabled,true);assert.equal(s.state.photos.length,2);
+  s.state.photos=[];s.lockPending();assert.equal(s.get('choose-photos').disabled,false);
 });

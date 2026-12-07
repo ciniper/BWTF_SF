@@ -249,3 +249,17 @@ stale edits, idempotent retries, atomic save requests, and archive/restore
 coverage. Local browser testing used a synthetic in-memory Google adapter to
 verify edit, review, archive, and restore flows; it did not write to live Google.
 A real Google save and thumbnail check remain deployment smoke checks.
+
+
+### Selection feedback and single-photo entries
+
+Access selections zoom to bounds containing all selected spots, capped at zoom
+16 to show the surrounding area. Selected markers use a larger red checkmark;
+unselected markers keep their category color with a thin border. The selected
+spot summary sits directly below the dropdown, above the map. Routine coverage
+counts/instructions are hidden; coverage errors still explain a disabled filter.
+
+New entries accept one photo. Additional capture/picker buttons disable until
+that photo is removed. Previously saved multi-photo drafts remain intact and can
+still be reviewed/submitted; backend support remains compatible with those
+existing drafts. No stored photos are removed by this UI change.

@@ -14,7 +14,7 @@
   const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; $('draft-status').textContent = 'Unsaved changes. Review your record to save a draft on this device.'; } };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
-  const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [18, 18], iconAnchor: [9, 9]});
+  const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: selected ? '<span>✓</span>' : '<span></span>', iconSize: selected ? [26,26] : [18,18], iconAnchor: selected ? [13,13] : [9,9]});
 
   state.recordType = 'site';
   let readingPhotos = false;
@@ -71,6 +71,7 @@
     ids=ids.includes(id)?(addOnly?ids:ids.filter(value=>value!==id)):[...ids,id];
     document.querySelectorAll('#related-sites input').forEach(input=>{input.checked=ids.slice(1).includes(input.value);});
     selectSite(ids[0]||'',false);
+    fitSelectedSites();
   }
   function placePin(lat, lon, source = 'map', accuracy = null) {
     if (state.plan || state.submitted || !activePhoto) return;
@@ -124,7 +125,11 @@
   function applyCoverage() {
     markers.forEach((marker,id)=>{if(siteHidden(id)){if(map.hasLayer(marker))map.removeLayer(marker);}else if(!map.hasLayer(marker))marker.addTo(map);});
     document.querySelectorAll('#site-select option').forEach(option=>{option.hidden=siteHidden(option.value); option.disabled=siteHidden(option.value)||(option.value==='new' && accessMode());});
-    if(coverage){const hidden=config.sites.filter(s=>siteHidden(s.id)).length; $('coverage-status').textContent=`${hidden} sites hidden · Complete = ${accessMode()?'parking/access':'site/outfall'} photos collected. Selected spots stay visible.`;}
+    if(coverage)$('coverage-status').hidden=true;
+  }
+  function fitSelectedSites(){
+    const selected=selectedIds().map(id=>sites.get(id));
+    if(map && selected.length)map.stop().fitBounds(selected.map(s=>[s.lat,s.lon]),{paddingTopLeft:[36,64],paddingBottomRight:[36,72],maxZoom:16,animate:false});
   }
   function fitVisibleSites(){
     const visible=config.sites.filter(s=>!siteHidden(s.id));
@@ -137,7 +142,7 @@
       coverage=(await response.json()).sites;
       for(const id of ['hide-complete'])$(id).disabled=false;
       applyCoverage(); showLocation(); lockPending();
-    }catch(_){$('coverage-status').textContent='Collection status unavailable. All sites remain visible.';}
+    }catch(_){$('coverage-status').hidden=false; $('coverage-status').textContent='Collection status unavailable. All sites remain visible.';}
   }
   for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
@@ -201,10 +206,10 @@
   function renderPhotos() {
     closePicker(); $('photo-list').replaceChildren();
     $('photo-empty').hidden = state.photos.length > 0;
-    $('photo-count').textContent = `${state.photos.length} / 12`;
+    $('photo-count').textContent = state.photos.length>1?`${state.photos.length} photos from saved draft`:state.photos.length?'Photo added':'';
     state.photos.forEach((photo,index)=>{
       const row=el('article',undefined,'photo-row');
-      row.append(el('h3',`Photo ${index+1}`),preview(photo,'photo-preview'));
+      row.append(el('h3',state.photos.length>1?`Photo ${index+1}`:'Photo'),preview(photo,'photo-preview'));
       const fields=el('div',undefined,'photo-fields');
       fields.append(el('p',photo.file.name,'filename'));
       function field(key,title,type,max,required=false) {
@@ -248,7 +253,7 @@
     try {
     const errors = [];
     for (const file of files) {
-      if (state.photos.length >= 12) { errors.push('A record can contain up to 12 photos.'); break; }
+      if (state.photos.length >= 1) { errors.push('Use one photo per entry. Remove the current photo to choose another.'); break; }
       if (!/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name) || (file.type && !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type))) { errors.push(`${file.name}: choose a JPEG, PNG, WebP, HEIC, or HEIF image.`); continue; }
       if (!file.size || file.size > 25 * 1024 * 1024) { errors.push(`${file.name}: photos must be nonempty and no larger than 25 MB.`); continue; }
       if (state.photos.some(p => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified)) { errors.push(`${file.name} is already added.`); continue; }
@@ -357,6 +362,7 @@
   }
 
   function lockPending() {
+    $('choose-photos').disabled = $('take-photo').disabled = readingPhotos || state.photos.length>0;
     if (!state.plan && !state.submitted) return;
     for (const control of $('record-form').elements) control.disabled = !!state.submitted || control.type !== 'submit';
   }
