@@ -273,17 +273,20 @@ submitted. This does not add HEIC conversion or change the original file.
 
 ### Four coastal zoom zones
 
-Above the map, four optional navigation buttons fit Ocean Beach, Northwest
-coast, North waterfront, or Southeast waterfront. These are approximate browsing
-areas: west of longitude -122.46 splits at latitude 37.78; the eastern side
-splits at latitude 37.79. They do not change saved coordinates, selection,
-shared-access relationships, or filters. Reset map returns to the full visible
-collection. Buttons form a two-by-two grid on phones.
-
+Above the map, four optional navigation buttons use `shared.zones.ZONES`, the
+same labels and sampling-station memberships as Today: Ocean Beach, Baker & China
+Beach, North Beaches, and East Beaches. Outfalls use the nearest canonical
+station's zone, matching Today's nearest-station fallback. Reset map returns to
+the full visible collection. Buttons form a two-by-two grid on phones.
 
 Sampling markers within 22 screen pixels of a visible outfall get a small
-visual offset and a blue/white connector back to their true coordinates. Only
+visual offset and a plain blue connector back to their true coordinates. Only
 sample–outfall overlaps trigger this; sample–sample overlaps retain the chooser.
 Layout is recalculated on zoom, pan, and filter changes. Hiding outfalls removes
 the offsets and connector lines, including for selected outfalls. Type toggles
 hide selected markers too, while retaining their selection in the list. Stored coordinates are never changed.
+
+Offsets are limited to water-facing directions by zone: west for Ocean Beach,
+northwest for Baker/China, north for North Beaches, and east for East Beaches.
+These are display directions, not shoreline geometry or coordinate corrections.
+Clicking an already-selected marker deselects it in either photo mode.

@@ -41,7 +41,7 @@
 <option value="new">＋ Add a new spot</option>
 </select>
 <div id="selected-site" class="selected-site" aria-live="polite">Choose a site above or on the map.</div>
-<div class="map-zones" role="group" aria-label="Zoom to a coastal zone"><span>Zoom to an area</span><div><button id="zone-ocean" type="button">Ocean Beach</button><button id="zone-northwest" type="button">Northwest coast</button><button id="zone-north" type="button">North waterfront</button><button id="zone-southeast" type="button">Southeast waterfront</button></div></div>
+<div class="map-zones" role="group" aria-label="Zoom to a coastal zone"><span>Zoom to an area</span><div>{% for zone in record_zones %}<button id="zone-{{ zone.key }}" type="button">{{ zone.label }}</button>{% endfor %}</div></div>
 <div class="site-map-wrap"><div id="record-map" aria-label="Select a sampling site or outfall on the map"></div><button id="show-all" class="map-show-all" type="button">Reset map</button><div class="map-type-controls" aria-label="Visible site types"><button id="show-samples" type="button" aria-pressed="true"><i class="sample-dot"></i>Sampling spots</button><button id="show-outfalls" type="button" aria-pressed="true"><i class="outfall-dot"></i>Outfalls</button></div></div>
 <div class="collection-filters"><button id="hide-complete" type="button" aria-pressed="false" disabled>Hide complete</button></div><p id="coverage-status" class="field-help" role="status" hidden>Checking collected photos…</p>
 <p id="map-status" class="field-help" role="status"></p>

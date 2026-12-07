@@ -8,7 +8,7 @@ function setup(){
     addEventListener(name,fn){this.events[name]=fn;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];},
     append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
   const elements=new Map(), get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
-  const sites=[{id:'a',name:'Sample',kind:'sample',lat:37,lon:-122},{id:'b',name:'Outfall',kind:'outfall',lat:37.1,lon:-122.1},{id:'c',name:'Other',kind:'sample',lat:37.2,lon:-122.2}];
+  const sites=[{id:'a',name:'Sample',kind:'sample',zone:'east',lat:37,lon:-122},{id:'b',name:'Outfall',kind:'outfall',zone:'east',lat:37.1,lon:-122.1},{id:'c',name:'Other',kind:'sample',zone:'east',lat:37.2,lon:-122.2}];
   get('record-config').textContent=JSON.stringify({sites});
   get('show-samples').attrs['aria-pressed']='true';get('show-outfalls').attrs['aria-pressed']='true';get('hide-complete').attrs['aria-pressed']='false';
   const related=sites.map(s=>Object.assign(element(),{value:s.id}));
@@ -73,10 +73,10 @@ test('overlapping spots remain individually selectable without moving coordinate
 
 test('four coastal zones assign geographic areas without changing selection or filters',()=>{
   const s=setup();
-  for(const [lat,lon,zone] of [[37.75,-122.51,'ocean'],[37.79,-122.49,'northwest'],[37.80,-122.43,'north'],[37.75,-122.38,'southeast']])assert.equal(s.siteZone({lat,lon}),zone);
+  for(const [lat,lon,zone] of [[37.75,-122.51,'ocean'],[37.79,-122.49,'baker_china'],[37.80,-122.43,'north'],[37.75,-122.38,'east']])assert.equal(s.siteZone({lat,lon,zone}),zone);
   const fits=[];s.setMap({closePopup(){},stop(){return this;},fitBounds(points,options){fits.push({points,options});}});
   s.selectSite('a',false);s.get('hide-complete').attrs['aria-pressed']='true';
-  s.zoomZone('southeast');assert.equal(fits.length,1);assert.equal(fits[0].points.length,3);
+  s.zoomZone('east');assert.equal(fits.length,1);assert.equal(fits[0].points.length,3);
   assert.equal(s.state.location.id,'a');assert.equal(s.get('hide-complete').attrs['aria-pressed'],'true');
   s.zoomZone('unknown');assert.equal(fits.length,1);
 });
@@ -89,4 +89,16 @@ test('sampling dots offset only for visible outfalls and return when those outfa
   assert.equal(s.offsetSamplingPoint(point,[],[point,{x:101,y:100}]),point);
   assert.equal(s.offsetSamplingPoint(point,[{x:200,y:200}],[point]),point);
   assert.deepEqual(point,{x:100,y:100});
+});
+
+
+test('offset candidates stay on the water-facing side of each canonical zone',()=>{
+  const s=setup(),p={x:100,y:100};
+  for(const zone of ['ocean','baker_china','north','east']){
+    const q=s.offsetSamplingPoint(p,[p],[p],zone);
+    if(zone==='ocean')assert.ok(q.x<p.x);
+    if(zone==='baker_china')assert.ok(q.x<p.x && q.y<p.y);
+    if(zone==='north')assert.ok(q.y<p.y);
+    if(zone==='east')assert.ok(q.x>p.x);
+  }
 });

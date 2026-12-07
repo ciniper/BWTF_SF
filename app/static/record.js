@@ -134,16 +134,14 @@
     if(map && selected.length)map.stop().fitBounds(selected.map(s=>[s.lat,s.lon]),{paddingTopLeft:[36,64],paddingBottomRight:[36,72],maxZoom:16,animate:false});
   }
   // Navigation zones only: never change coordinates, selection, or filters.
-  const siteZone = site => site.lon < -122.46
-    ? (site.lat < 37.78 ? 'ocean' : 'northwest')
-    : (site.lat >= 37.79 ? 'north' : 'southeast');
+  const siteZone = site => site.zone;
   function zoomZone(zone){
     const members=config.sites.filter(site=>siteZone(site)===zone);
     if(!map || !members.length)return;
     map.closePopup();
     map.stop().fitBounds(members.map(site=>[site.lat,site.lon]),{paddingTopLeft:[24,56],paddingBottomRight:[24,68],maxZoom:16,animate:false});
   }
-  for(const zone of ['ocean','northwest','north','southeast'])$('zone-'+zone).addEventListener('click',()=>zoomZone(zone));
+  for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).addEventListener('click',()=>zoomZone(zone));
   function fitVisibleSites(){
     const visible=config.sites.filter(s=>!siteHidden(s.id));
     if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,56],paddingBottomRight:[18,68],maxZoom:17,animate:false});
@@ -160,11 +158,13 @@
   for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
-  function offsetSamplingPoint(point, outfalls, occupied) {
+  function offsetSamplingPoint(point, outfalls, occupied, zone='ocean') {
     const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
     if(!outfalls.some(other=>distance(point,other)<22))return point;
-    for(const radius of [28,44,60])for(let step=0;step<16;step++){
-      const angle=Math.PI+step*Math.PI/8;
+    const direction={ocean:Math.PI,baker_china:-3*Math.PI/4,north:-Math.PI/2,east:0}[zone];
+    if(direction===undefined)return point;
+    for(const radius of [28,44,60])for(const adjustment of [0,-Math.PI/12,Math.PI/12]){
+      const angle=direction+adjustment;
       const candidate={x:point.x+radius*Math.cos(angle),y:point.y+radius*Math.sin(angle)};
       if(occupied.every(other=>distance(candidate,other)>=22))return candidate;
     }
@@ -181,11 +181,10 @@
       const marker=markers.get(site.id);if(!marker)continue;
       const actual=[site.lat,site.lon];marker.setLatLng(actual);
       if(site.kind!=='sample' || !projected.has(site.id))continue;
-      const original=projected.get(site.id),point=offsetSamplingPoint(original,outfalls,occupied);
+      const original=projected.get(site.id),point=offsetSamplingPoint(original,outfalls,occupied,site.zone);
       if(point===original)continue;
       occupied.push(point);
       const displayed=map.containerPointToLatLng([point.x,point.y]);marker.setLatLng(displayed);
-      L.polyline([actual,displayed],{color:'#fff',weight:5,opacity:1,interactive:false}).addTo(markerLeaders);
       L.polyline([actual,displayed],{color:'#0079ba',weight:2,opacity:1,interactive:false}).addTo(markerLeaders);
     }
   }
@@ -194,8 +193,9 @@
     return config.sites.filter(candidate=>!siteHidden(candidate.id) && point.distanceTo(map.latLngToContainerPoint(markers.get(candidate.id)?.getLatLng()||[candidate.lat,candidate.lon]))<=20);
   }
   function chooseMapSite(site) {
+    const choose=id=>{map.closePopup();accessMode()?toggleAccessSite(id):selectSite(selectedIds().includes(id)?'':id);};
+    if(selectedIds().includes(site.id)){choose(site.id);return;}
     const nearby=nearbySites(site);
-    const choose=id=>{map.closePopup();accessMode()?toggleAccessSite(id):selectSite(id);};
     if(nearby.length===1){choose(site.id);return;}
     const list=el('div',undefined,'overlap-choices');list.append(el('strong','Choose a spot here'));
     nearby.forEach(candidate=>{const button=el('button',`${candidate.name} · ${candidate.kind==='sample'?'Sampling spot':'Outfall'}`);button.type='button';button.addEventListener('click',()=>choose(candidate.id));list.append(button);});
@@ -412,7 +412,7 @@
       for(const id of ['hide-complete'])$(id).disabled=!coverage;
       document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
       $('show-all').disabled = !map; $('reload-map').disabled = !map;
-      for(const zone of ['ocean','northwest','north','southeast'])$('zone-'+zone).disabled=!map;
+      for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
       lockPending();
       if (state.submitted) showSubmitted();
       else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';
