@@ -11,6 +11,7 @@
   let connection = {enabled: false, unlocked: false}, csrfToken = "";
   state.plan = null; state.submitted = null;
   const markers = new Map();
+  let markerLeaders;
   const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; $('draft-status').textContent = 'Unsaved changes. Review your record to save a draft on this device.'; } };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
@@ -117,15 +118,16 @@
   }
   let coverage = null;
   function siteHidden(id) {
-    if(selectedIds().includes(id))return false;
     const kind=sites.get(id)?.kind;
     if(kind && $(kind==='sample'?'show-samples':'show-outfalls').getAttribute('aria-pressed')==='false')return true;
+    if(selectedIds().includes(id))return false;
     return !!(coverage && $('hide-complete').getAttribute('aria-pressed')==='true' && coverage[id]?.[accessMode()?'accessPhotos':'sitePhotos']>0);
   }
   function applyCoverage() {
     markers.forEach((marker,id)=>{if(siteHidden(id)){if(map.hasLayer(marker))map.removeLayer(marker);}else if(!map.hasLayer(marker))marker.addTo(map);});
     document.querySelectorAll('#site-select option').forEach(option=>{option.hidden=siteHidden(option.value); option.disabled=siteHidden(option.value)||(option.value==='new' && accessMode());});
     if(coverage)$('coverage-status').hidden=true;
+    layoutSamplingMarkers();
   }
   function fitSelectedSites(){
     const selected=selectedIds().map(id=>sites.get(id));
@@ -158,9 +160,38 @@
   for(const id of ['hide-complete','show-samples','show-outfalls'])$(id).addEventListener('click',()=>{
     $(id).setAttribute('aria-pressed',String($(id).getAttribute('aria-pressed')!=='true'));applyCoverage();
   });
+  function offsetSamplingPoint(point, outfalls, occupied) {
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    if(!outfalls.some(other=>distance(point,other)<22))return point;
+    for(const radius of [28,44,60])for(let step=0;step<16;step++){
+      const angle=Math.PI+step*Math.PI/8;
+      const candidate={x:point.x+radius*Math.cos(angle),y:point.y+radius*Math.sin(angle)};
+      if(occupied.every(other=>distance(candidate,other)>=22))return candidate;
+    }
+    return point;
+  }
+  function layoutSamplingMarkers(){
+    if(!map || !markerLeaders)return;
+    markerLeaders.clearLayers();
+    const visible=config.sites.filter(site=>!siteHidden(site.id));
+    const projected=new Map(visible.map(site=>[site.id,map.latLngToContainerPoint([site.lat,site.lon])]));
+    const outfalls=visible.filter(site=>site.kind==='outfall').map(site=>projected.get(site.id));
+    const occupied=[...projected.values()];
+    for(const site of config.sites){
+      const marker=markers.get(site.id);if(!marker)continue;
+      const actual=[site.lat,site.lon];marker.setLatLng(actual);
+      if(site.kind!=='sample' || !projected.has(site.id))continue;
+      const original=projected.get(site.id),point=offsetSamplingPoint(original,outfalls,occupied);
+      if(point===original)continue;
+      occupied.push(point);
+      const displayed=map.containerPointToLatLng([point.x,point.y]);marker.setLatLng(displayed);
+      L.polyline([actual,displayed],{color:'#fff',weight:5,opacity:1,interactive:false}).addTo(markerLeaders);
+      L.polyline([actual,displayed],{color:'#0079ba',weight:2,opacity:1,interactive:false}).addTo(markerLeaders);
+    }
+  }
   function nearbySites(site) {
-    const point=map.latLngToContainerPoint([site.lat,site.lon]);
-    return config.sites.filter(candidate=>!siteHidden(candidate.id) && point.distanceTo(map.latLngToContainerPoint([candidate.lat,candidate.lon]))<=20);
+    const point=map.latLngToContainerPoint(markers.get(site.id)?.getLatLng()||[site.lat,site.lon]);
+    return config.sites.filter(candidate=>!siteHidden(candidate.id) && point.distanceTo(map.latLngToContainerPoint(markers.get(candidate.id)?.getLatLng()||[candidate.lat,candidate.lon]))<=20);
   }
   function chooseMapSite(site) {
     const nearby=nearbySites(site);
@@ -179,8 +210,11 @@
       const marker = L.marker([site.lat,site.lon], {icon:icon(site.kind),title:site.name,alt:site.name,zIndexOffset:site.kind==='sample'?1000:0}).addTo(map);
       marker.bindTooltip(el('span',site.name)); marker.on('click', () => {if(!state.plan && !state.submitted)chooseMapSite(site);}); markers.set(site.id,marker);
     }
+    markerLeaders=L.layerGroup().addTo(map);
+    map.on('zoomend moveend',layoutSamplingMarkers);
     compactAttribution(map);
     fitVisibleSites();
+    layoutSamplingMarkers();
     $('show-all').addEventListener('click', fitVisibleSites);
   }
   $('site-select').addEventListener('change', e=>{if(accessMode() && e.target.value)toggleAccessSite(e.target.value,true);else selectSite(e.target.value);});

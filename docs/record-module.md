@@ -279,3 +279,11 @@ areas: west of longitude -122.46 splits at latitude 37.78; the eastern side
 splits at latitude 37.79. They do not change saved coordinates, selection,
 shared-access relationships, or filters. Reset map returns to the full visible
 collection. Buttons form a two-by-two grid on phones.
+
+
+Sampling markers within 22 screen pixels of a visible outfall get a small
+visual offset and a blue/white connector back to their true coordinates. Only
+sample–outfall overlaps trigger this; sample–sample overlaps retain the chooser.
+Layout is recalculated on zoom, pan, and filter changes. Hiding outfalls removes
+the offsets and connector lines, including for selected outfalls. Type toggles
+hide selected markers too, while retaining their selection in the list. Stored coordinates are never changed.

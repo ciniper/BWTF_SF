@@ -20,7 +20,7 @@ function setup(){
     return [];
   }};
   const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
   return {...window.selectionTest,get,related};
 }
@@ -38,6 +38,7 @@ test('completion follows the chosen photo category and selected sites stay visib
   assert.equal(s.siteHidden('a'),true);assert.equal(s.siteHidden('b'),false);
   s.state.recordType='access';assert.equal(s.siteHidden('a'),false);assert.equal(s.siteHidden('b'),true);
   s.toggleAccessSite('b');assert.equal(s.siteHidden('b'),false);
+  s.get('show-outfalls').attrs['aria-pressed']='false';assert.equal(s.siteHidden('b'),true);assert.ok(s.selectedIds().includes('b'));
   s.get('show-samples').attrs['aria-pressed']='false';assert.equal(s.siteHidden('a'),true);
 });
 
@@ -78,4 +79,14 @@ test('four coastal zones assign geographic areas without changing selection or f
   s.zoomZone('southeast');assert.equal(fits.length,1);assert.equal(fits[0].points.length,3);
   assert.equal(s.state.location.id,'a');assert.equal(s.get('hide-complete').attrs['aria-pressed'],'true');
   s.zoomZone('unknown');assert.equal(fits.length,1);
+});
+
+
+test('sampling dots offset only for visible outfalls and return when those outfalls are absent',()=>{
+  const s=setup(),point={x:100,y:100},outfall={x:102,y:100};
+  const shifted=s.offsetSamplingPoint(point,[outfall],[point,outfall]);
+  assert.notEqual(shifted,point);assert.ok(Math.hypot(shifted.x-outfall.x,shifted.y-outfall.y)>=22);
+  assert.equal(s.offsetSamplingPoint(point,[],[point,{x:101,y:100}]),point);
+  assert.equal(s.offsetSamplingPoint(point,[{x:200,y:200}],[point]),point);
+  assert.deepEqual(point,{x:100,y:100});
 });
