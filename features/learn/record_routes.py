@@ -26,7 +26,7 @@ def csrf():
 def decode(token):
     value = signer().loads(token, max_age=6 * 24 * 3600)
     if value['sheet'] != os.environ['RECORD_SHEET_ID']:
-        raise ValueError('Upload destination changed; ask the coordinator to review this draft.')
+        raise ValueError('Upload destination changed; ask the coordinator to review this submission.')
     return value
 
 
@@ -34,7 +34,7 @@ def guard(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
         if not configured():
-            return jsonify(error='Google submissions are not configured yet. Save a draft on this device.'), 503
+            return jsonify(error='Google submissions are not configured yet. Keep your original photo and try again later.'), 503
         if request.content_length is None or request.content_length > CHUNK + 65536:
             return jsonify(error='Request is too large.'), 413
         if request.headers.get('Origin') and request.headers['Origin'] != request.host_url.rstrip('/'):
@@ -45,9 +45,9 @@ def guard(fn):
         try:
             return fn(*args, **kwargs)
         except (ValueError, TypeError, KeyError, IndexError, BadSignature):
-            return jsonify(error='Invalid or expired submission. Keep the draft and ask the coordinator to review.'), 400
+            return jsonify(error='Invalid or expired submission. Keep this page open and ask the coordinator to review.'), 400
         except (StorageError, requests.RequestException) as exc:
-            message = str(exc) if isinstance(exc, StorageError) else 'Google is unavailable. Keep the draft and retry.'
+            message = str(exc) if isinstance(exc, StorageError) else 'Google is unavailable. Keep this page open and retry.'
             return jsonify(error=message), 502
     return wrapped
 

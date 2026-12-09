@@ -217,7 +217,7 @@ class GoogleStore:
             response.raise_for_status()
             self.http.headers['Authorization'] = 'Bearer ' + response.json()['access_token']
         except (requests.RequestException, KeyError, ValueError) as exc:
-            raise StorageError('Google authorization is unavailable. Your draft is still on this device.') from exc
+            raise StorageError('Google authorization is unavailable. Keep this page open and retry.') from exc
         self.sheet = os.environ.get('RECORD_SHEET_ID', '')
 
     def request(self, method, url, **kwargs):
@@ -319,7 +319,7 @@ class GoogleStore:
         existing = self.file(plan['fileIds'][index])
         if existing:
             if not self.verify_photo(plan, index, existing):
-                raise StorageError('An existing photo does not match this record. Keep the draft and ask the coordinator to review.')
+                raise StorageError('An existing photo does not match this record. Keep this page open and ask the coordinator to review.')
             return None
         response = self.request('POST', 'https://www.googleapis.com/upload/drive/v3/files', params={'uploadType': 'resumable', 'supportsAllDrives': 'true'}, headers={'X-Upload-Content-Type': photo['mime'], 'X-Upload-Content-Length': str(photo['size'])}, json={
             'id': plan['fileIds'][index], 'name': photo['filename'], 'mimeType': photo['mime'], 'parents': [plan['folder']],

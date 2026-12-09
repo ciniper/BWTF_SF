@@ -1,6 +1,7 @@
 /* Keep Leaflet's viewport and imagery in sync in mobile/in-app browsers. */
 window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
   let frame = null, retry = null, failed = false, retries = 0, redraw = false;
+  let width=0, height=0;
   const schedule = (reloadTiles = false) => {
     redraw = redraw || reloadTiles;
     if (frame !== null) return;
@@ -9,7 +10,10 @@ window.attachRecordMapRecovery = (map, tiles, container, status, reload) => {
       if (!container.clientWidth || !container.clientHeight) return;
       // ResizeObserver catches layout changes that do not resize the window.
       // Keep the geographic center fixed; do not animate the pane translation.
-      map.invalidateSize({animate: false, pan: true, debounceMoveend: true});
+      if(width!==container.clientWidth || height!==container.clientHeight || redraw){
+        width=container.clientWidth;height=container.clientHeight;
+        map.invalidateSize({animate: false, pan: true, debounceMoveend: true});
+      }
       if (redraw) { redraw = false; tiles.redraw(); }
     });
   };

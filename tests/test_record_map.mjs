@@ -57,3 +57,11 @@ test('returning from background or offline recovers tiles, unload detaches liste
   assert.equal(s.frames.size, 0); assert.equal(s.timers.size, 0); assert.equal(s.disconnected, true);
   assert.equal(s.window.events.size, 0); assert.equal(s.document.events.size, 0);
 });
+
+
+test('keyboard viewport resizing leaves unchanged map containers alone',()=>{
+  const s=setup();s.frame();
+  for(let i=0;i<12;i++){s.window.visualViewport.emit('resize');s.frame();}
+  assert.equal(s.sizes.length,1);assert.equal(s.redraws,0);
+  s.container.clientHeight=360;s.resize();s.frame();assert.equal(s.sizes.length,2);
+});

@@ -1,4 +1,4 @@
-/* Record: local recovery drafts and Google collection submissions. */
+/* Record: Google collection submissions. */
 (() => {
   'use strict';
   const config = JSON.parse(document.getElementById('record-config').textContent);
@@ -7,13 +7,13 @@
   const purposes = {overview: 'Site overview', sampling: 'Sampling location', access: 'Access / parking', signage: 'Signage'};
   const kinds = {sample: 'Sampling spot', outfall: 'Outfall / drain', unsure: 'Unsure'};
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
-  let map, database, dirty = false, restoring = false, gpsRequest = 0;
+  let map, dirty = false, gpsRequest = 0;
   let connection = {enabled: false}, csrfToken = "";
   state.plan = null; state.submitted = null;
   const markers = new Map();
   let markerLeaders;
-  let draftTimer, revision=0, writeQueue=Promise.resolve(), submitting=false;
-  const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; revision++; $('draft-status').textContent = 'Saving draft on this device…'; clearTimeout(draftTimer); draftTimer=setTimeout(autoSave,600); } };
+  let submitting=false;
+  const markDirty = () => { if (!state.submitted) dirty = true; };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
   const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [14,14], iconAnchor: [7,7]});
@@ -56,7 +56,7 @@
     document.querySelector('#site-select option[value=new]').disabled = accessMode();
   }
   function selectSite(id, moveMap = true) {
-    if ((state.plan || state.submitted) && !restoring) return;
+    if (state.plan || state.submitted) return;
     closePicker(); $('site-select').value = id;
     const isNew = id === 'new';
     $('new-site-fields').hidden = !isNew; $('site-name').required = isNew; $('site-name').disabled = !isNew;
@@ -277,7 +277,7 @@
   function renderPhotos() {
     closePicker(); $('photo-list').replaceChildren();
     $('photo-empty').hidden = state.photos.length > 0;
-    $('photo-count').textContent = state.photos.length>1?`${state.photos.length} photos from saved draft`:state.photos.length?'Photo added':'';
+    $('photo-count').textContent = state.photos.length>1?`${state.photos.length} photos`:state.photos.length?'Photo added':'';
     state.photos.forEach((photo,index)=>{
       const row=el('article',undefined,'photo-row');
       row.append(el('h3',state.photos.length>1?`Photo ${index+1}`:'Photo'),preview(photo,'photo-preview'));
@@ -371,82 +371,15 @@
   });
   for (const id of ['close-review', 'back-edit']) $(id).addEventListener('click', () => $('review-dialog').close());
 
-  function openDatabase() {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open('bwtf-record-drafts', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('drafts');
-      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-    });
-  }
-  function readDraft() { return new Promise((resolve, reject) => { const request = database.transaction('drafts').objectStore('drafts').get('current'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
-  function storeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, 'current'); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
-  function writeDraft(data) {
-    const snapshot=structuredClone(data);
-    const next=writeQueue.then(async()=>{if(!database)database=await openDatabase();return storeDraft(snapshot);});
-    writeQueue=next.catch(()=>{}); return next;
-  }
-  async function autoSave(){
-    clearTimeout(draftTimer);
-    if(!dirty||restoring||submitting||state.plan||state.submitted)return;
-    const savedRevision=revision;
-    try { await writeDraft(report());
-      if(revision===savedRevision&&!submitting&&!state.plan&&!state.submitted){dirty=false;$('draft-status').textContent='Draft saved on this device. Nothing uploaded yet.';}
-    } catch(_){$('draft-status').textContent='Draft could not be saved on this device. Keep this page open and your original photo until you submit.';}
-  }
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave();});
-  window.addEventListener('pagehide',autoSave);
-  $('save-draft').addEventListener('click', async () => {
-    $('save-draft').disabled = true; $('save-status').textContent = 'Saving photos and notes on this device…';
-    try {
-      if (!database) database = await openDatabase();
-      await writeDraft(report()); dirty = false;
-      $('review-dialog').close(); $('draft-status').textContent = state.plan ? 'Draft saved on this device. Submission is unfinished; some photos may already be in Drive. Review and retry this same record to finish.' : `Draft saved on this device with ${state.photos.length} photo${state.photos.length === 1 ? '' : 's'}. Nothing has been uploaded. You can keep editing and save again.`;
-      $('draft-status').scrollIntoView({block: 'center', behavior: 'auto'});
-    } catch (error) { $('save-status').textContent = 'Could not save this draft. Browser storage may be unavailable or full. Your photos and notes are still here; keep this page open and try again.'; }
-    finally { $('save-draft').disabled = false; }
-  });
+  // Keep unfinished submissions in memory only. Leaving the page discards them.
   window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-  async function init() {
+  function init() {
     setupMap();
-    // Do not allow edits to race with asynchronous draft restoration.
-    const controls = Array.from($('record-form').elements); controls.forEach(c => { c.disabled = true; });
-    try {
-      database = await openDatabase(); const draft = await readDraft(); restoring = true;
-      if (draft && [1, 2].includes(draft.version)) {
-        state.defaultPhotographer=draft.photographer || '';state.photoStep=!!draft.photoStep;
-        state.id = draft.id; state.newId = draft.newId; state.plan = draft.plan || null; state.submitted = draft.submitted || null;
-        state.recordType = draft.reportType === 'access' ? 'access' : 'site';
-        document.querySelector(`input[name=record-type][value=${state.recordType}]`).checked = true;
-        $('access-name').value = draft.accessName || '';
-        document.querySelectorAll('#related-sites input').forEach(input => { input.checked = (draft.relatedSiteIds || []).includes(input.value); });
-        selectSite(draft.selectedSite, false);
-        if (draft.selectedSite === 'new') $('site-name').value = draft.location.name;
-        const kindInput = document.querySelector(`input[name=kind][value=${draft.kind === 'sample' ? 'sample' : 'outfall'}]`);
-        document.querySelectorAll('input[name=kind]').forEach(input => { input.checked = false; });
-        if (draft.kind === 'sample' || draft.kind === 'outfall') kindInput.checked = true;
-        state.legacyNotes = draft.notes || '';
-        state.photos = draft.photos.map(p => ({...p,
-          photographer: p.photographer ?? draft.photographer ?? '',
-          photographedOn: p.photographedOn ?? draft.photographedOn ?? config.today,
-          observations: p.observations ?? p.caption ?? '',
-          coordinateOverride: draft.version === 2 ? (p.coordinateOverride || null) : (draft.coordinateOverride || (draft.selectedSite === 'new' ? {lat:draft.location.lat,lon:draft.location.lon,source:'map'} : null)),
-          url: URL.createObjectURL(p.file)})); renderPhotos();
-        if (map && Number.isFinite(state.location?.lat)) map.stop().setView([state.location.lat, state.location.lon], 16, {animate: false});
-        $('draft-status').textContent = `Restored your saved draft with ${state.photos.length} photos. This draft exists only on this device.`;
-      }
-    } catch (error) { $('draft-status').textContent = 'Browser draft storage is unavailable. You can try the form, but keep your original photos and notes.'; }
-    finally {
-      restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
-      $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
-      closePicker(); purposeControls();
-      document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
-      $('show-all').disabled = !map; $('reload-map').disabled = !map;
-      for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
-      if(state.photoStep || state.photos.length || state.plan || state.submitted)revealPhotoStep(false);
-      lockPending();
-      if (state.submitted) showSubmitted();
-      else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';
-    }
+    $('site-name').disabled=true; $('site-name').required=false;
+    closePicker(); purposeControls();
+    $('show-all').disabled=!map; $('reload-map').disabled=!map;
+    for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
+    lockPending();
   }
 
   function lockPending() {
@@ -458,8 +391,8 @@
   async function api(path, data, extra = {}) {
     const response = await fetch('/api/record/' + path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Record-CSRF': csrfToken, ...(extra.headers || {})}, body: data instanceof Blob ? data : JSON.stringify(data)});
     let body;
-    try { body = await response.json(); } catch (_) { throw new Error('The server could not finish this step. Keep the draft and retry.'); }
-    if (!response.ok) throw new Error(body.error || 'Submission interrupted. Keep the draft and retry.');
+    try { body = await response.json(); } catch (_) { throw new Error('The server could not finish this step. Keep this page open and retry.'); }
+    if (!response.ok) throw new Error(body.error || 'Submission interrupted. Keep this page open and retry.');
     return body;
   }
   async function loadConnection() {
@@ -467,14 +400,15 @@
       const response = await fetch('/api/record/config', {cache: 'no-store'});
       if (!response.ok) throw new Error('Connection unavailable');
       connection = await response.json(); csrfToken = connection.csrf;
-      $('connection-status').textContent = connection.enabled ? 'Photos go to the shared site collection in Google Drive. Notes and photo links go to its Google Sheet.' : 'Google submissions need coordinator setup. For now, save photos and notes as a draft on this device.';
+      $('connection-status').textContent = connection.enabled ? 'Photos go to the shared site collection in Google Drive. Notes and photo links go to its Google Sheet.' : 'Google submissions need coordinator setup. Keep your original photo and try again later.';
       $('submit-record').disabled = !connection.enabled || !!state.submitted;
-    } catch (_) { $('connection-status').textContent = 'The collection connection is unavailable. You can still save a draft on this device.'; }
+    } catch (_) { $('connection-status').textContent = 'The collection connection is unavailable. Keep this page open and try again.'; }
   }
   function showSubmitted() {
     dirty = false; lockPending();
+    $('record-form').hidden=true; $('submission-success').hidden=false;
     loadCoverage();
-    $('draft-status').textContent = `Submitted ${state.photos.length} photos. Original photos are verified in Drive, and the report and photo links are saved in Google Sheets.`;
+    $('submission-status').textContent = 'Your photo and its details are saved to the collection.';
     const box = $('submission-links'); box.replaceChildren(); box.hidden = false;
     for (const [title, url] of [['Open photos in Drive', state.submitted.folderUrl], ['Open report sheet', state.submitted.sheetUrl]]) {
       const link = el('a', title); link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.className = 'record-secondary'; box.append(link);
@@ -482,38 +416,37 @@
     $('another-photo').hidden=false; $('upload-progress').value=100;
     $('new-record').hidden = false; $('submit-record').disabled = true;
   }
-  $('another-photo').addEventListener('click',async()=>{
+  function startAnotherPhoto(){
     if(!state.submitted)return;
-    try {clearTimeout(draftTimer);const next={...report(),id:crypto.randomUUID(),plan:null,submitted:null,photos:[],notes:'',photoStep:true};await writeDraft(next);dirty=false;location.reload();}
-    catch(_){$('draft-status').textContent='Could not start another local draft. Your submitted photo is safe. Try again.';}
-  });
-  $('new-record').addEventListener('click', async () => {
-    // Only offered after confirmed completion. The shared report remains intact.
-    try {
-      clearTimeout(draftTimer);await writeQueue;
-      await new Promise((resolve, reject) => { const tx = database.transaction('drafts', 'readwrite'); tx.objectStore('drafts').delete('current'); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
-      dirty = false; location.reload();
-    } catch (_) { $('draft-status').textContent = 'Could not clear the completed local draft. Your shared report is safe.'; }
-  });
+    state.defaultPhotographer=state.photos[0]?.photographer || '';
+    state.photos.forEach(photo=>URL.revokeObjectURL(photo.url));
+    state.id=crypto.randomUUID();state.plan=null;state.submitted=null;state.photos=[];
+    state.legacyNotes='';dirty=false;
+    for(const control of $('record-form').elements)control.disabled=false;
+    $('site-name').disabled=$('site-select').value!=='new';
+    purposeControls();
+    $('submission-success').hidden=true;$('record-form').hidden=false;
+    $('submit-record').disabled=!connection.enabled;
+    $('submit-record').textContent='Submit to collection';
+    renderPhotos();revealPhotoStep();
+  }
+  $('another-photo').addEventListener('click',startAnotherPhoto);
+  $('new-record').addEventListener('click',()=>{if(state.submitted){dirty=false;location.reload();}});
   $('submit-record').addEventListener('click', async () => {
     if (!connection.enabled || state.submitted) return;
-    if(submitting)return;submitting=true;clearTimeout(draftTimer);
+    if(submitting)return;submitting=true;
     $('upload-progress').hidden=false;$('upload-progress').removeAttribute('value');
-    $('submit-record').disabled = true; $('save-draft').disabled = true;
+    $('submit-record').disabled = true;
     for (const id of ['close-review', 'back-edit']) $(id).disabled = true;
-    let draftStored=false;
     const preventClose = event => event.preventDefault(); $('review-dialog').addEventListener('cancel', preventClose);
     try {
-      if (!database) database = await openDatabase();
-      // Persist originals before beginning network writes, and freeze the report after a plan exists.
-      await writeDraft(report()); draftStored=true;
       if (!state.plan) {
         $('save-status').textContent = 'Preparing original photos…';
         const data = report();
         data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, dateSource:p.dateSource, observations:p.observations, coordinateOverride:p.coordinateOverride,
           sha256: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await p.file.arrayBuffer()))).map(b => b.toString(16).padStart(2, '0')).join('')})));
         state.plan = (await api('plan', data)).plan;
-        lockPending(); await writeDraft(report()); dirty = false;
+        lockPending();
       }
       for (let i = 0; i < state.photos.length; i++) {
         $('save-status').textContent = `Checking photo ${i + 1} of ${state.photos.length}…`;
@@ -532,14 +465,13 @@
       $('upload-progress').removeAttribute('value');
       $('save-status').textContent = 'Verifying photos and saving the report to Google Sheets…';
       state.submitted = await api('finish', {plan: state.plan});
-      try { await writeDraft(report()); } catch (_) { /* Shared submission is confirmed even if local storage is full. */ }
-      showSubmitted(); $('review-dialog').close(); $('draft-status').scrollIntoView({block: 'center'});
+      showSubmitted(); $('review-dialog').close(); $('submission-success').focus(); $('submission-success').scrollIntoView({block: 'start'});
     } catch (error) {
       $('upload-progress').hidden=true;
-      $('save-status').textContent = draftStored ? error.message + ' Your saved draft is kept. Retry this same record; completed photos will be reused.' : 'Could not save the draft before upload. Keep this page open and your original photo. Check browser storage and try again.';
+      $('save-status').textContent = error.message + ' Keep this page open and retry this record. Completed photos will be reused.';
     } finally {
       submitting=false;$('submit-record').textContent=state.plan&&!state.submitted?'Retry submission':'Submit to collection';
-      $('submit-record').disabled = !connection.enabled || !!state.submitted; $('save-draft').disabled = false;
+      $('submit-record').disabled = !connection.enabled || !!state.submitted;
       for (const id of ['close-review', 'back-edit']) $(id).disabled = false;
       $('review-dialog').removeEventListener('cancel', preventClose);
     }

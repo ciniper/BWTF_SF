@@ -2,9 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 
-function setup(){
-  const element=()=>({value:'',checked:false,disabled:false,hidden:false,children:[],attrs:{},events:{},
+function setup(fetch=async()=>({ok:false,json:async()=>({})})){
+  const element=()=>({value:'',checked:false,disabled:false,hidden:false,children:[],attrs:{},events:{},elements:[],
+    focus(){},scrollIntoView(){},close(){},removeAttribute(k){delete this.attrs[k];},removeEventListener(k){delete this.events[k];},
     addEventListener(name,fn){this.events[name]=fn;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];},
     append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
   const elements=new Map(), get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
@@ -21,8 +23,8 @@ function setup(){
   }};
   const window={addEventListener(){},recordMetadata:{read:async()=>({failed:true})}};
   const navigator={geolocation:{getCurrentPosition(success,error){error({code:1});}}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,autoSave,writeDraft,report,setDatabase(v){database=v;},setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
-  vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{createObjectURL:()=>"blob:test"},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,loadConnection,startAnotherPhoto,showSubmitted,report,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
   return {...window.selectionTest,get,related,document};
 }
 
@@ -111,23 +113,11 @@ test('Next validates selection before revealing photos and moves focus to step t
   valid=true;s.nextPhotoStep();assert.equal(s.get('photo-step').hidden,false);assert.equal(s.get('next-photo').hidden,true);assert.equal(focused,true);
 });
 
-test('draft writes serialize snapshots so older autosaves cannot replace upload plans',async()=>{
-  const s=setup(),writes=[],transactions=[];
-  s.setDatabase({transaction(){const tx={objectStore(){return {put(data){writes.push(data);}};}};transactions.push(tx);return tx;}});
-  const original={id:'record',photos:[],plan:null};const first=s.writeDraft(original);original.id='changed';
-  const second=s.writeDraft({id:'record',photos:[],plan:'signed-plan'});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(writes.length,1);assert.equal(writes[0].id,'record');transactions[0].oncomplete();await first;
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(writes.length,2);assert.equal(writes[1].plan,'signed-plan');transactions[1].oncomplete();await second;
-});
-
-test('draft save failure is visible and subsequent edits can save successfully',async()=>{
-  const s=setup();let fail=true;
-  s.setDatabase({transaction(){const tx={objectStore(){return {put(){queueMicrotask(()=>fail?tx.onerror():tx.oncomplete());}};}};return tx;}});
-  s.markDirty();await s.autoSave();assert.match(s.get('draft-status').textContent,/could not be saved/);
-  fail=false;s.markDirty();await s.autoSave();assert.match(s.get('draft-status').textContent,/Draft saved/);
-  s.state.plan='existing-plan';s.markDirty();await s.autoSave();assert.equal(s.state.plan,'existing-plan');
+test('typing does not mutate status text or schedule draft writes',()=>{
+  const s=setup();s.get('submission-status').textContent='unchanged';
+  for(let i=0;i<20;i++)s.markDirty();
+  assert.equal(s.get('submission-status').textContent,'unchanged');
+  assert.doesNotMatch(readFileSync('app/static/record.js','utf8'),/indexedDB|writeDraft|autoSave/);
 });
 
 test('Next replaces selection with a compact summary and editing keeps selections',()=>{
@@ -152,4 +142,38 @@ test('large HEIC keeps original and manual metadata fields when metadata is unre
   assert.equal(s.state.photos.length,1);assert.equal(s.state.photos[0].file,file);
   assert.equal(s.state.photos[0].metadataFailed,true);assert.equal(s.state.photos[0].photographer,'Volunteer');
   assert.equal(s.get('choose-photos').disabled,true);
+});
+
+
+test('another photo retains access selections and photographer without storage or reload',()=>{
+  const s=setup();s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
+  s.state.id='completed';s.state.plan='signed';s.state.submitted={};s.state.photos=[{photographer:'Sam',url:'blob:old'}];
+  s.get('record-form').elements=[];s.get('photos-title').focus=()=>{};s.get('photo-step').scrollIntoView=()=>{};
+  s.startAnotherPhoto();
+  assert.deepEqual(Array.from(s.selectedIds()),['a','b']);assert.equal(s.state.defaultPhotographer,'Sam');
+  assert.notEqual(s.state.id,'completed');assert.equal(s.state.plan,null);assert.equal(s.state.submitted,null);
+  assert.equal(s.state.photos.length,0);assert.equal(s.get('submission-success').hidden,true);assert.equal(s.get('record-form').hidden,false);
+});
+
+
+test('interrupted finalization retries the same upload plan without local drafts',async()=>{
+  const calls=[];let finishCount=0;
+  const s=setup(async(url,options)=>{
+    calls.push({url,body:options?.body});
+    if(url.endsWith('/config'))return {ok:true,json:async()=>({enabled:true,csrf:'test'})};
+    if(url.endsWith('/coverage'))return {ok:true,json:async()=>({sites:{}})};
+    if(url.endsWith('/plan'))return {ok:true,json:async()=>({plan:'same-signed-plan'})};
+    if(url.endsWith('/photo'))return {ok:true,json:async()=>({complete:true})};
+    if(url.endsWith('/finish')){finishCount++;return {ok:finishCount>1,json:async()=>finishCount===1?{error:'Connection interrupted'}:{folderUrl:'https://drive.google.com/drive/folders/test',sheetUrl:'https://docs.google.com/spreadsheets/d/test'}};}
+    throw new Error('Unexpected request '+url);
+  });
+  s.selectSite('a',false);const file=new Blob(['test'],{type:'image/jpeg'});file.name='test.jpg';
+  await s.addPhotos([file]);s.state.photos[0].photographer='Volunteer';
+  await s.loadConnection();await s.get('submit-record').events.click();
+  assert.equal(s.state.plan,'same-signed-plan');assert.equal(s.state.submitted,null);
+  assert.match(s.get('save-status').textContent,/Keep this page open and retry/);
+  await s.get('submit-record').events.click();
+  assert.ok(s.state.submitted);assert.equal(s.get('record-form').hidden,true);assert.equal(s.get('submission-success').hidden,false);
+  assert.equal(calls.filter(c=>c.url.endsWith('/plan')).length,1);
+  assert.equal(calls.filter(c=>c.url.endsWith('/finish')).length,2);
 });

@@ -1,3 +1,5 @@
+> Current mobile flow: local draft saving and restoration are disabled. Unsubmitted photos and upload plans stay in memory while the page remains open; retries reuse the same plan. Reloading discards unfinished entries. Earlier draft descriptions below are historical. Old browser drafts are left untouched and never restored automatically. Successful submissions show a separate completion panel; Add another photo retains selections and photographer in memory.
+
 # Record — BWTF-4
 
 Branch: `design/record`. Entry point: `/learn/record`, next to Collect in Learn.
