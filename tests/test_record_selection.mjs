@@ -13,15 +13,16 @@ function setup(){
   get('show-samples').attrs['aria-pressed']='true';get('show-outfalls').attrs['aria-pressed']='true';get('hide-complete').attrs['aria-pressed']='false';
   const related=sites.map(s=>Object.assign(element(),{value:s.id}));
   const options=['','a','b','c','new'].map(value=>Object.assign(element(),{value}));
-  const document={getElementById:get,createElement:element,querySelector:()=>element(),querySelectorAll(selector){
+  const document={addEventListener(){},getElementById:get,createElement:element,querySelector:()=>element(),querySelectorAll(selector){
     if(selector==='#related-sites input')return related;
     if(selector==='#related-sites input:checked')return related.filter(i=>i.checked);
     if(selector==='#site-select option')return options;
     return [];
   }};
-  const window={addEventListener(){}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
-  vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{},console});
+  const window={addEventListener(){},recordMetadata:{read:async()=>({failed:true})}};
+  const navigator={geolocation:{getCurrentPosition(success,error){error({code:1});}}};
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,autoSave,writeDraft,report,setDatabase(v){database=v;},setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  vm.runInNewContext(source,{document,window,crypto:{randomUUID:()=> 'test'},URL:{createObjectURL:()=>"blob:test"},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
   return {...window.selectionTest,get,related,document};
 }
 
@@ -108,4 +109,47 @@ test('Next validates selection before revealing photos and moves focus to step t
   s.document.querySelectorAll=()=>[{disabled:false,checkValidity:()=>valid,reportValidity(){reported=true;}}];
   s.nextPhotoStep();assert.equal(reported,true);assert.equal(s.get('photo-step').hidden,true);
   valid=true;s.nextPhotoStep();assert.equal(s.get('photo-step').hidden,false);assert.equal(s.get('next-photo').hidden,true);assert.equal(focused,true);
+});
+
+test('draft writes serialize snapshots so older autosaves cannot replace upload plans',async()=>{
+  const s=setup(),writes=[],transactions=[];
+  s.setDatabase({transaction(){const tx={objectStore(){return {put(data){writes.push(data);}};}};transactions.push(tx);return tx;}});
+  const original={id:'record',photos:[],plan:null};const first=s.writeDraft(original);original.id='changed';
+  const second=s.writeDraft({id:'record',photos:[],plan:'signed-plan'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,1);assert.equal(writes[0].id,'record');transactions[0].oncomplete();await first;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,2);assert.equal(writes[1].plan,'signed-plan');transactions[1].oncomplete();await second;
+});
+
+test('draft save failure is visible and subsequent edits can save successfully',async()=>{
+  const s=setup();let fail=true;
+  s.setDatabase({transaction(){const tx={objectStore(){return {put(){queueMicrotask(()=>fail?tx.onerror():tx.oncomplete());}};}};return tx;}});
+  s.markDirty();await s.autoSave();assert.match(s.get('draft-status').textContent,/could not be saved/);
+  fail=false;s.markDirty();await s.autoSave();assert.match(s.get('draft-status').textContent,/Draft saved/);
+  s.state.plan='existing-plan';s.markDirty();await s.autoSave();assert.equal(s.state.plan,'existing-plan');
+});
+
+test('Next replaces selection with a compact summary and editing keeps selections',()=>{
+  const s=setup();s.selectSite('a',false);s.revealPhotoStep(false);
+  assert.equal(s.get('selection-step').hidden,true);assert.equal(s.get('selection-summary').hidden,false);
+  assert.match(s.get('selection-summary-text').textContent,/Sample/);
+  s.get('site-select').focus=()=>{};s.get('edit-selection').events.click();
+  assert.equal(s.get('selection-step').hidden,false);assert.equal(s.state.location.id,'a');
+});
+
+test('GPS permission denial keeps manual location available',()=>{
+  const s=setup();s.get('use-gps').events.click();
+  assert.equal(s.get('use-gps').disabled,false);
+  assert.match(s.get('gps-status').textContent,/permission declined.*enter coordinates/);
+  assert.equal(s.state.photos.length,0);
+});
+
+test('large HEIC keeps original and manual metadata fields when metadata is unreadable',async()=>{
+  const s=setup();s.state.defaultPhotographer='Volunteer';
+  const file={name:'field.HEIC',type:'image/heic',size:24*1024*1024,lastModified:1};
+  await s.addPhotos([file]);
+  assert.equal(s.state.photos.length,1);assert.equal(s.state.photos[0].file,file);
+  assert.equal(s.state.photos[0].metadataFailed,true);assert.equal(s.state.photos[0].photographer,'Volunteer');
+  assert.equal(s.get('choose-photos').disabled,true);
 });

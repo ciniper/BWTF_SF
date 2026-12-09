@@ -40,7 +40,7 @@ collection folder and destination Sheet. Credentials remain on the server.
 Configure these environment variables in the intended local/preview environment:
 
 - `FLASK_SECRET_KEY`: stable, random session/signing key (at least 32 random bytes).
-- `RECORD_ACCESS_CODE`: a strong, randomly generated volunteer invitation code.
+- Submissions are public; `RECORD_ACCESS_CODE` is no longer used. CSRF, signed upload plans, file validation, and the separate coordinator Admin gate remain.
   This is separate from Admin access. Distribute it only to participating volunteers.
 - `RECORD_GOOGLE_CLIENT_ID` and `RECORD_GOOGLE_CLIENT_SECRET`: your OAuth application.
 - `RECORD_GOOGLE_REFRESH_TOKEN`: authorized offline access for that application.
@@ -98,7 +98,7 @@ and from releasing the Record website to production.
 
 ## Submission and recovery
 
-1. Browser requests a CSRF token; a volunteer unlocks submissions with the code.
+1. Browser requests a CSRF token; volunteers submit without a passcode.
 2. A local IndexedDB draft retains original files and notes before network writes.
 3. The server validates fields and resolves existing coordinates from the registry.
 4. A signed plan fixes the report, file IDs, destination, and SHA-256 checksums.
@@ -299,3 +299,5 @@ removed; coverage is still available in selected-site summaries and the manager.
 Step two starts hidden. Next validates the chosen spot/new-spot details, reveals
 the photo step, and focuses its heading. Step one stays available for corrections.
 Saved drafts with photos reveal step two automatically without dropping data.
+
+Drafts save automatically after edits and when the page is backgrounded, using a serialized IndexedDB write queue. Storage errors leave an explicit warning. After a confirmed submission, Add another photo retains the photographer and site/access selection with a fresh report ID. Coordinator connection checks read Google permissions and Sheet headers without creating test files; they do not guarantee a later upload will succeed.

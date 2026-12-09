@@ -5,6 +5,18 @@
   let photos=[],sites=[],csrf='',selected=null,limit=30,saving=false,operation=null;
   const controls=['manager-site','manager-category','manager-review','manager-archive','manager-search'];
   const servedNames=p=>p.relatedSiteIds.map(id=>sites.find(s=>s.id===id)?.name||(id===p.siteId?p.site:id));
+  async function checkConnection(){
+    $('check-connection').disabled=true;$('manager-health').textContent='Checking Google connection…';
+    try{
+      const response=await fetch('/api/record/manage/health',{cache:'no-store'}),result=await response.json();
+      $('manager-health').textContent=(result.message||result.error||'Connection check failed.')+(result.checkedAt?` Checked ${new Date(result.checkedAt).toLocaleTimeString()}.`:'');
+      $('manager-health').classList.toggle('connection-error',!response.ok||!result.ok);
+    }catch(_){$('manager-health').textContent='Could not check Google. Check your connection and try again.';$('manager-health').classList.add('connection-error');}
+    finally{$('check-connection').disabled=false;}
+  }
+  $('check-connection').addEventListener('click',checkConnection);
+  setInterval(()=>{if(document.visibilityState==='visible')checkConnection();},300000);
+  checkConnection();
   function coverage(){
     const id=$('manager-site').value;
     const active=photos.filter(p=>!p.archived && (!id || p.relatedSiteIds.includes(id)));
@@ -26,7 +38,7 @@
       img.addEventListener('error',()=>img.replaceWith(node('div','Preview unavailable · open original in Drive','photo-preview-fallback')),{once:true});
       const body=node('div',undefined,'photo-content');body.append(node('h3',p.title),node('p',p.category==='access'?`Parking & access · serves ${p.relatedSiteIds.length} ${p.relatedSiteIds.length===1?'spot':'spots'}`:p.site),node('p',`${p.photographedOn} · ${p.photographer}`));
       if(p.category==='access'){const served=node('ul',undefined,'served-sites');servedNames(p).forEach(name=>served.append(node('li',name)));body.append(served);}
-      body.append(node('p',`${p.archived?'Archived · ':''}${p.duplicate?'Duplicate flagged · ':''}${p.review==='none'?'No location':`Location: ${p.review}`}`,'photo-badges'));
+      body.append(node('p',`${p.archived?'Archived · ':''}${p.duplicate?'Duplicate flagged · ':''}${p.review==='none'?'No location':(p.review==='approved'?'Coordinates reviewed':`Location: ${p.review}`)}`,'photo-badges'));
       if(p.location)body.append(node('p',`${p.location.lat}, ${p.location.lon}`));
       if(p.observations)body.append(node('p',p.observations));
       const link=node('a','Open original','photo-open');link.href=p.driveUrl;link.target='_blank';link.rel='noopener noreferrer';

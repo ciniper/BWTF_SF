@@ -28,7 +28,7 @@ REPORT_HEADERS = ['Report ID', 'Photo date', 'Photographer', 'Site ID', 'Site', 
 PHOTO_HEADERS = ['Report ID', 'Photo ID', 'Site ID', 'Photo date', 'Photographer', 'Purpose', 'Caption', 'Original filename', 'Stored filename', 'Drive file', 'SHA-256']
 LEGACY_PHOTO_HEADERS = list(PHOTO_HEADERS)
 PHOTO_HEADERS += ['Observations', 'Latitude', 'Longitude', 'Coordinate source', 'GPS accuracy (m)']
-REQUIRED = ('FLASK_SECRET_KEY', 'RECORD_ACCESS_CODE', 'RECORD_GOOGLE_CLIENT_ID', 'RECORD_GOOGLE_CLIENT_SECRET', 'RECORD_GOOGLE_REFRESH_TOKEN', 'RECORD_SHEET_ID')
+REQUIRED = ('FLASK_SECRET_KEY', 'RECORD_GOOGLE_CLIENT_ID', 'RECORD_GOOGLE_CLIENT_SECRET', 'RECORD_GOOGLE_REFRESH_TOKEN', 'RECORD_SHEET_ID')
 
 
 class StorageError(Exception):
@@ -222,7 +222,7 @@ class GoogleStore:
 
     def request(self, method, url, **kwargs):
         try:
-            response = self.http.request(method, url, timeout=35, **kwargs)
+            response = self.http.request(method, url, timeout=kwargs.pop("timeout", 35), **kwargs)
             response.raise_for_status()
             return response
         except requests.RequestException as exc:
@@ -231,6 +231,20 @@ class GoogleStore:
 
     def json(self, method, url, **kwargs):
         return self.request(method, url, **kwargs).json()
+
+    def connection_health(self):
+        root = os.environ.get('RECORD_DRIVE_ROOT_ID', '1_6XC-BmAqGm58kdHzRbdvldvo4MHWq85')
+        folder = self.json('GET', DRIVE + '/files/' + root, params={'fields': 'trashed,mimeType,capabilities(canAddChildren)', 'supportsAllDrives': 'true'}, timeout=8)
+        sheet = self.json('GET', DRIVE + '/files/' + self.sheet, params={'fields': 'trashed,capabilities(canEdit)', 'supportsAllDrives': 'true'}, timeout=8)
+        if folder.get('trashed') or folder.get('mimeType') != 'application/vnd.google-apps.folder' or not folder.get('capabilities', {}).get('canAddChildren'):
+            raise StorageError('The collection folder is unavailable or uploads are not permitted. Check its Drive access.')
+        if sheet.get('trashed') or not sheet.get('capabilities', {}).get('canEdit'):
+            raise StorageError('The collection Sheet is unavailable or cannot be edited. Check its Drive access.')
+        data = self.json('GET', f'{SHEETS}/{self.sheet}/values:batchGet', params={'ranges': ['Reports!A1:M1', 'Photos!A1:P1']}, timeout=8)
+        tables = [r.get('values', []) for r in data.get('valueRanges', [])]
+        if len(tables) != 2 or not all(tables) or tables[0][0] != REPORT_HEADERS or tables[1][0] not in (PHOTO_HEADERS, LEGACY_PHOTO_HEADERS):
+            raise StorageError('Collection Sheet columns need coordinator review.')
+        return {'ok': True, 'message': 'Google authorization, folder access, and Sheet access checked. No test files were created.'}
 
     def folder(self, parent, name):
         safe = name.replace('\\', '\\\\').replace("'", "\\'")

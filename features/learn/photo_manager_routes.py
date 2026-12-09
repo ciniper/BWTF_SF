@@ -1,4 +1,4 @@
-"""Admin-only photo management API; volunteer unlock never authorizes edits."""
+"""Admin-only photo management API; public submission access never authorizes edits."""
 import hmac
 from functools import wraps
 import requests
@@ -37,6 +37,15 @@ def register(app, gated_page):
             except (StorageError, requests.RequestException):
                 return jsonify(error='Google could not confirm this operation. Refresh to check the saved state before retrying.'), 502
         return wrapped
+
+    @app.get('/api/record/manage/health')
+    @manager
+    def connection_health():
+        checked = now_pacific().isoformat()
+        try:
+            return jsonify(**GoogleStore().connection_health(), checkedAt=checked)
+        except (StorageError, requests.RequestException):
+            return jsonify(ok=False, checkedAt=checked, message='Google connection needs attention. Check the authorization, collection folder sharing, and Sheet columns. Submissions may fail until this is resolved.'), 503
 
     @app.get('/api/record/manage')
     @manager

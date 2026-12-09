@@ -1,4 +1,4 @@
-/* Record: local recovery drafts and authenticated Google collection submissions. */
+/* Record: local recovery drafts and Google collection submissions. */
 (() => {
   'use strict';
   const config = JSON.parse(document.getElementById('record-config').textContent);
@@ -8,11 +8,12 @@
   const kinds = {sample: 'Sampling spot', outfall: 'Outfall / drain', unsure: 'Unsure'};
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
   let map, database, dirty = false, restoring = false, gpsRequest = 0;
-  let connection = {enabled: false, unlocked: false}, csrfToken = "";
+  let connection = {enabled: false}, csrfToken = "";
   state.plan = null; state.submitted = null;
   const markers = new Map();
   let markerLeaders;
-  const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; $('draft-status').textContent = 'Unsaved changes. Review your record to save a draft on this device.'; } };
+  let draftTimer, revision=0, writeQueue=Promise.resolve(), submitting=false;
+  const markDirty = () => { if (!restoring && !state.plan && !state.submitted) { dirty = true; revision++; $('draft-status').textContent = 'Saving draft on this device…'; clearTimeout(draftTimer); draftTimer=setTimeout(autoSave,600); } };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
   const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [14,14], iconAnchor: [7,7]});
@@ -22,7 +23,7 @@
   let picking = false, gpsFix = null, activePhoto = null, photoMap, manualPoint = false;
   const accessMode = () => state.recordType === 'access';
   const coordinates = loc => Number.isFinite(loc?.lat) && Number.isFinite(loc?.lon) ? `${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}` : 'No precise location added';
-  const locationDescription = loc => loc ? `${coordinates(loc)} · ${loc.source === 'exif' ? 'GPS from photo metadata' : loc.source}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
+  const locationDescription = loc => loc ? `${coordinates(loc)} · ${({exif:'GPS from photo metadata',gps:'Current device GPS','gps-adjusted':'Adjusted from device GPS',manual:'Coordinates entered manually',map:'Location selected on map'}[loc.source] || 'Volunteer-provided coordinates')}${loc.accuracy == null ? '' : ` · GPS accuracy ±${Math.round(loc.accuracy)} m`}` : 'Optional · no precise location added';
   const selectedIds = () => [sites.has(state.location?.id) ? state.location.id : null, ...(accessMode() ? Array.from(document.querySelectorAll('#related-sites input:checked')).map(input=>input.value) : [])].filter(Boolean);
   function showLocation() {
     const box = $('selected-site'); box.replaceChildren();
@@ -217,15 +218,18 @@
     $('show-all').addEventListener('click', fitVisibleSites);
   }
   function revealPhotoStep(focus=true){
-    $('photo-step').hidden=false;$('next-photo').hidden=true;
+    state.photoStep=true; $('photo-step').hidden=false;$('next-photo').hidden=true;
+    $('selection-step').hidden=true;$('selection-summary').hidden=false;
+    $('selection-summary-text').textContent=(accessMode()?'Parking & access · ':'Site · ')+(selectedIds().map(id=>sites.get(id)?.name).join(', ') || $('site-name').value || 'New spot');
     if(focus){$('photos-title').focus();$('photo-step').scrollIntoView({block:'start',behavior:'auto'});}
   }
   function nextPhotoStep(){
     for(const control of document.querySelectorAll('.location-card input, .location-card select')){
       if(!control.disabled && !control.checkValidity()){control.reportValidity();return;}
     }
-    revealPhotoStep();
+    revealPhotoStep(); markDirty();
   }
+  $('edit-selection').addEventListener('click',()=>{if(state.plan||state.submitted)return;state.photoStep=false;$('selection-step').hidden=false;$('selection-summary').hidden=true;$('photo-step').hidden=true;$('next-photo').hidden=false;map?.invalidateSize({pan:false});$('site-select').focus();markDirty();});
   $('next-photo').addEventListener('click',nextPhotoStep);
   $('site-select').addEventListener('change', e=>{if(accessMode() && e.target.value)toggleAccessSite(e.target.value,true);else selectSite(e.target.value);});
   $('site-name').addEventListener('input', () => {$('site-name').setCustomValidity(''); showLocation();});
@@ -326,7 +330,7 @@
       if (state.photos.some(p => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified)) { errors.push(`${file.name} is already added.`); continue; }
       const metadata = await window.recordMetadata.read(file, config.today);
       const previous = state.photos.at(-1);
-      state.photos.push({photographer: previous?.photographer || '', photographedOn: metadata.photographedOn || previous?.photographedOn || config.today, dateSource: metadata.photographedOn ? 'exif' : 'suggested', metadataFailed: metadata.failed, observations: '', coordinateOverride: metadata.coordinateOverride, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
+      state.photos.push({photographer: previous?.photographer || state.defaultPhotographer || '', photographedOn: metadata.photographedOn || previous?.photographedOn || config.today, dateSource: metadata.photographedOn ? 'exif' : 'suggested', metadataFailed: metadata.failed, observations: '', coordinateOverride: metadata.coordinateOverride, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
     }
     $('photo-error').textContent = errors.join(' '); renderPhotos(); markDirty();
     } finally { readingPhotos = false; $('choose-photos').disabled = false; $('take-photo').disabled = false; $('metadata-status').textContent = ''; lockPending(); }
@@ -338,11 +342,11 @@
   function report() {
     const first = state.photos[0];
     const location = $('site-select').value === 'new' ? {id: 'new-'+state.newId, name: $('site-name').value.trim(), ...state.photos.find(p=>p.coordinateOverride)?.coordinateOverride} : {...state.location};
-    return {version: 2, plan: state.plan, submitted: state.submitted, id: state.id, newId: state.newId, selectedSite: $('site-select').value, location,
+    return {version: 2, photoStep:!!state.photoStep, plan: state.plan, submitted: state.submitted, id: state.id, newId: state.newId, selectedSite: $('site-select').value, location,
       reportType: state.recordType, accessName: $('access-name').value.trim(),
       relatedSiteIds: accessMode() ? Array.from(document.querySelectorAll('#related-sites input:checked')).map(input=>input.value) : [],
       kind: document.querySelector('input[name=kind]:checked')?.value || 'unsure',
-      photographer: first?.photographer.trim(), photographedOn: first?.photographedOn, notes: state.legacyNotes || '', savedAt: new Date().toISOString(),
+      photographer: first?.photographer.trim() || state.defaultPhotographer || '', photographedOn: first?.photographedOn, notes: state.legacyNotes || '', savedAt: new Date().toISOString(),
       photos: state.photos.map((photo,i)=>({...photo, photographer:photo.photographer.trim(), observations:photo.observations.trim(),
         proposedFilename: `${slug(location.name || 'site')}_${photo.photographedOn}_${photo.purpose}_${state.id.slice(0,8)}_${String(i+1).padStart(2,'0')}.${photo.file.name.split('.').pop().toLowerCase()}`}))};
   }
@@ -375,7 +379,22 @@
     });
   }
   function readDraft() { return new Promise((resolve, reject) => { const request = database.transaction('drafts').objectStore('drafts').get('current'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
-  function writeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, 'current'); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
+  function storeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, 'current'); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
+  function writeDraft(data) {
+    const snapshot=structuredClone(data);
+    const next=writeQueue.then(async()=>{if(!database)database=await openDatabase();return storeDraft(snapshot);});
+    writeQueue=next.catch(()=>{}); return next;
+  }
+  async function autoSave(){
+    clearTimeout(draftTimer);
+    if(!dirty||restoring||submitting||state.plan||state.submitted)return;
+    const savedRevision=revision;
+    try { await writeDraft(report());
+      if(revision===savedRevision&&!submitting&&!state.plan&&!state.submitted){dirty=false;$('draft-status').textContent='Draft saved on this device. Nothing uploaded yet.';}
+    } catch(_){$('draft-status').textContent='Draft could not be saved on this device. Keep this page open and your original photo until you submit.';}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave();});
+  window.addEventListener('pagehide',autoSave);
   $('save-draft').addEventListener('click', async () => {
     $('save-draft').disabled = true; $('save-status').textContent = 'Saving photos and notes on this device…';
     try {
@@ -394,6 +413,7 @@
     try {
       database = await openDatabase(); const draft = await readDraft(); restoring = true;
       if (draft && [1, 2].includes(draft.version)) {
+        state.defaultPhotographer=draft.photographer || '';state.photoStep=!!draft.photoStep;
         state.id = draft.id; state.newId = draft.newId; state.plan = draft.plan || null; state.submitted = draft.submitted || null;
         state.recordType = draft.reportType === 'access' ? 'access' : 'site';
         document.querySelector(`input[name=record-type][value=${state.recordType}]`).checked = true;
@@ -422,7 +442,7 @@
       document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
       $('show-all').disabled = !map; $('reload-map').disabled = !map;
       for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
-      if(state.photos.length || state.plan || state.submitted)revealPhotoStep(false);
+      if(state.photoStep || state.photos.length || state.plan || state.submitted)revealPhotoStep(false);
       lockPending();
       if (state.submitted) showSubmitted();
       else if (state.plan) $('draft-status').textContent = 'Submission needs to finish. Review this saved record and choose Submit to collection to retry. Its details are locked to avoid duplicates.';
@@ -431,6 +451,7 @@
 
   function lockPending() {
     $('choose-photos').disabled = $('take-photo').disabled = readingPhotos || state.photos.length>0;
+    $('edit-selection').disabled=!!state.plan||!!state.submitted;
     if (!state.plan && !state.submitted) return;
     for (const control of $('record-form').elements) control.disabled = !!state.submitted || control.type !== 'submit';
   }
@@ -438,7 +459,6 @@
     const response = await fetch('/api/record/' + path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Record-CSRF': csrfToken, ...(extra.headers || {})}, body: data instanceof Blob ? data : JSON.stringify(data)});
     let body;
     try { body = await response.json(); } catch (_) { throw new Error('The server could not finish this step. Keep the draft and retry.'); }
-    if (response.status === 401) { connection.unlocked = false; $('access-fields').hidden = false; }
     if (!response.ok) throw new Error(body.error || 'Submission interrupted. Keep the draft and retry.');
     return body;
   }
@@ -449,7 +469,6 @@
       connection = await response.json(); csrfToken = connection.csrf;
       $('connection-status').textContent = connection.enabled ? 'Photos go to the shared site collection in Google Drive. Notes and photo links go to its Google Sheet.' : 'Google submissions need coordinator setup. For now, save photos and notes as a draft on this device.';
       $('submit-record').disabled = !connection.enabled || !!state.submitted;
-      $('access-fields').hidden = !connection.enabled || connection.unlocked;
     } catch (_) { $('connection-status').textContent = 'The collection connection is unavailable. You can still save a draft on this device.'; }
   }
   function showSubmitted() {
@@ -460,27 +479,34 @@
     for (const [title, url] of [['Open photos in Drive', state.submitted.folderUrl], ['Open report sheet', state.submitted.sheetUrl]]) {
       const link = el('a', title); link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.className = 'record-secondary'; box.append(link);
     }
+    $('another-photo').hidden=false; $('upload-progress').value=100;
     $('new-record').hidden = false; $('submit-record').disabled = true;
   }
+  $('another-photo').addEventListener('click',async()=>{
+    if(!state.submitted)return;
+    try {clearTimeout(draftTimer);const next={...report(),id:crypto.randomUUID(),plan:null,submitted:null,photos:[],notes:'',photoStep:true};await writeDraft(next);dirty=false;location.reload();}
+    catch(_){$('draft-status').textContent='Could not start another local draft. Your submitted photo is safe. Try again.';}
+  });
   $('new-record').addEventListener('click', async () => {
     // Only offered after confirmed completion. The shared report remains intact.
     try {
+      clearTimeout(draftTimer);await writeQueue;
       await new Promise((resolve, reject) => { const tx = database.transaction('drafts', 'readwrite'); tx.objectStore('drafts').delete('current'); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
       dirty = false; location.reload();
     } catch (_) { $('draft-status').textContent = 'Could not clear the completed local draft. Your shared report is safe.'; }
   });
   $('submit-record').addEventListener('click', async () => {
     if (!connection.enabled || state.submitted) return;
+    if(submitting)return;submitting=true;clearTimeout(draftTimer);
+    $('upload-progress').hidden=false;$('upload-progress').removeAttribute('value');
     $('submit-record').disabled = true; $('save-draft').disabled = true;
     for (const id of ['close-review', 'back-edit']) $(id).disabled = true;
+    let draftStored=false;
     const preventClose = event => event.preventDefault(); $('review-dialog').addEventListener('cancel', preventClose);
     try {
-      if (!connection.unlocked) {
-        await api('unlock', {code: $('access-code').value}); $('access-code').value = ''; connection.unlocked = true; $('access-fields').hidden = true;
-      }
       if (!database) database = await openDatabase();
       // Persist originals before beginning network writes, and freeze the report after a plan exists.
-      await writeDraft(report());
+      await writeDraft(report()); draftStored=true;
       if (!state.plan) {
         $('save-status').textContent = 'Preparing original photos…';
         const data = report();
@@ -499,18 +525,20 @@
           const part = file.slice(offset, Math.min(file.size, offset + upload.chunkSize));
           const next = await api('chunk', part, {headers: {'Content-Type': 'application/octet-stream', 'X-Record-Upload': upload.upload, 'X-Record-Offset': String(offset)}});
           if (next.offset <= offset || next.offset > file.size) throw new Error('Photo transfer did not advance. Retry submission.');
-          offset = next.offset;
+          offset = next.offset; $('upload-progress').value=Math.round((i+offset/file.size)/state.photos.length*100);
           $('save-status').textContent = `Uploading photo ${i + 1} of ${state.photos.length} · ${Math.round(offset / file.size * 100)}%`;
         }
       }
+      $('upload-progress').removeAttribute('value');
       $('save-status').textContent = 'Verifying photos and saving the report to Google Sheets…';
       state.submitted = await api('finish', {plan: state.plan});
       try { await writeDraft(report()); } catch (_) { /* Shared submission is confirmed even if local storage is full. */ }
       showSubmitted(); $('review-dialog').close(); $('draft-status').scrollIntoView({block: 'center'});
     } catch (error) {
-      $('save-status').textContent = error.message + ' Your saved draft is kept. Retry this same record; completed photos will be reused.';
-      if (!connection.unlocked) $('access-fields').hidden = false;
+      $('upload-progress').hidden=true;
+      $('save-status').textContent = draftStored ? error.message + ' Your saved draft is kept. Retry this same record; completed photos will be reused.' : 'Could not save the draft before upload. Keep this page open and your original photo. Check browser storage and try again.';
     } finally {
+      submitting=false;$('submit-record').textContent=state.plan&&!state.submitted?'Retry submission':'Submit to collection';
       $('submit-record').disabled = !connection.enabled || !!state.submitted; $('save-draft').disabled = false;
       for (const id of ['close-review', 'back-edit']) $(id).disabled = false;
       $('review-dialog').removeEventListener('cancel', preventClose);

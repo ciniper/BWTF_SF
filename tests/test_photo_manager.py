@@ -105,3 +105,18 @@ def test_admin_csrf_origin_and_save(client):
         assert response.status_code==200
         assert response.headers['Cache-Control']=='private, no-store'
     assert client.get('/alerts/photos').headers['Cache-Control']=='private, no-store'
+
+
+def test_connection_health_is_admin_only_and_reports_failure(client):
+    assert client.get('/api/record/manage/health').status_code == 401
+    with client.session_transaction() as sess: sess['alerts_unlocked'] = True
+    store = Mock()
+    store.connection_health.return_value = {'ok': True, 'message': 'Checked'}
+    with patch('features.learn.photo_manager_routes.GoogleStore', return_value=store):
+        response = client.get('/api/record/manage/health')
+        assert response.status_code == 200 and response.json['ok']
+        assert response.headers['Cache-Control'] == 'private, no-store'
+        store.connection_health.side_effect = S.StorageError('sensitive upstream details')
+        response = client.get('/api/record/manage/health')
+        assert response.status_code == 503 and not response.json['ok']
+        assert 'sensitive' not in response.get_data(as_text=True)

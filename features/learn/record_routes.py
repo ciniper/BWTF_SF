@@ -1,4 +1,4 @@
-"""Authenticated, CSRF-protected Record write endpoints; no public upload proxy."""
+"""Public Record submissions with CSRF, signed upload plans, and image validation."""
 import hmac
 import os
 import secrets
@@ -23,10 +23,6 @@ def csrf():
     return session['record_csrf']
 
 
-def unlocked():
-    return session.get('record_until', 0) > time.time()
-
-
 def decode(token):
     value = signer().loads(token, max_age=6 * 24 * 3600)
     if value['sheet'] != os.environ['RECORD_SHEET_ID']:
@@ -46,8 +42,6 @@ def guard(fn):
         provided = request.headers.get('X-Record-CSRF', '')
         if not provided or not hmac.compare_digest(provided.encode(), session.get('record_csrf', '').encode()):
             return jsonify(error='Reload the page before submitting. Your saved draft will be restored.'), 403
-        if fn.__name__ != 'unlock' and not unlocked():
-            return jsonify(error='Enter the volunteer access code to submit.'), 401
         try:
             return fn(*args, **kwargs)
         except (ValueError, TypeError, KeyError, IndexError, BadSignature):
@@ -67,7 +61,7 @@ def register(app):
 
     @app.get('/api/record/config')
     def record_config():
-        return jsonify(enabled=configured(), unlocked=unlocked(), csrf=csrf())
+        return jsonify(enabled=configured(), unlocked=True, csrf=csrf())
 
     @app.get('/api/record/coverage')
     def record_coverage():
@@ -86,10 +80,7 @@ def register(app):
     @app.post('/api/record/unlock')
     @guard
     def unlock():
-        code = request.get_json().get('code', '')
-        if not isinstance(code, str) or not hmac.compare_digest(code.encode(), os.environ['RECORD_ACCESS_CODE'].encode()):
-            return jsonify(error='That access code did not match.'), 403
-        session['record_until'] = time.time() + 12 * 3600
+        # Compatibility for a Record page opened before passcodes were removed.
         return jsonify(ok=True)
 
     @app.post('/api/record/plan')

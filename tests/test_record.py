@@ -54,7 +54,6 @@ def client(monkeypatch):
 def authorize(client):
     csrf = client.get('/api/record/config').json['csrf']
     headers = {'X-Record-CSRF': csrf}
-    assert client.post('/api/record/unlock', json={'code': 'test-only-not-a-real-credential'}, headers=headers).status_code == 200
     return headers
 
 
@@ -64,10 +63,12 @@ def test_config_disabled_by_default(client, monkeypatch):
     assert client.post('/api/record/plan', json={}).status_code == 503
 
 
-def test_upload_requires_auth_csrf_and_same_origin(client, payload):
+def test_public_upload_requires_csrf_and_same_origin(client, payload):
     assert client.post('/api/record/plan', json=payload).status_code == 403
     csrf = client.get('/api/record/config').json['csrf']
-    assert client.post('/api/record/plan', json=payload, headers={'X-Record-CSRF': csrf}).status_code == 401
+    store = Mock(); store.plan.return_value = make_plan(payload)
+    with patch('features.learn.record_routes.GoogleStore', return_value=store):
+        assert client.post('/api/record/plan', json=payload, headers={'X-Record-CSRF': csrf}).status_code == 200
     headers = authorize(client)
     assert client.post('/api/record/plan', json=payload, headers={**headers, 'Origin': 'https://untrusted.example'}).status_code == 403
     assert client.post('/api/record/photo', json={'plan': 'forged', 'index': 0}, headers=headers).status_code == 400
@@ -356,3 +357,19 @@ def test_record_zone_order_matches_today_grid(client):
     assert TILE_GRID == ZONE_GRID_ORDER == ('baker_china', 'north', 'ocean', 'east')
     positions = [html.index(f'id="zone-{key}"'.encode()) for key in TILE_GRID]
     assert positions == sorted(positions)
+
+
+def test_submission_configuration_does_not_require_passcode(client, monkeypatch):
+    monkeypatch.delenv('RECORD_ACCESS_CODE', raising=False)
+    assert client.get('/api/record/config').json['enabled']
+    assert b'id="access-code"' not in client.get('/learn/record').data
+
+
+def test_connection_health_checks_permissions_and_schema_without_writes():
+    store = store_without_network(); store.sheet = 'sheet'
+    responses = [{'mimeType':'application/vnd.google-apps.folder','capabilities':{'canAddChildren':True}}, {'capabilities':{'canEdit':True}}, {'valueRanges':[{'values':[S.REPORT_HEADERS]},{'values':[S.PHOTO_HEADERS]}]}]
+    store.json = Mock(side_effect=responses)
+    assert store.connection_health()['ok']
+    assert all(c.args[0] == 'GET' for c in store.json.call_args_list)
+    store.json = Mock(side_effect=[responses[0], {'capabilities':{'canEdit':False}}])
+    with pytest.raises(S.StorageError): store.connection_health()
