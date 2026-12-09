@@ -27,3 +27,5 @@
 .success-actions,.submission-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}.success-actions button{margin:0}
 .submission-links{padding-top:16px;border-top:1px solid var(--line)}.submission-links a{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
 @media(max-width:600px){.success-actions{flex-direction:column}.success-actions button{width:100%}.submission-links{display:grid;grid-template-columns:1fr 1fr}.submission-links a{font-size:14px;padding:10px}.selection-summary{align-items:flex-start;flex-wrap:wrap}.gps-coordinate-heading{align-items:center}.gps-coordinate-heading button{width:100%;margin:0!important}.photo-location .picker-actions button{min-height:44px}}
+
+.submitted-sites{font-weight:700;color:var(--brand-deep);overflow-wrap:anywhere}

@@ -463,6 +463,9 @@
     $('record-form').hidden=true; $('submission-success').hidden=false;
     loadCoverage();
     $('submission-status').textContent = 'Your photo and its details are saved to the collection.';
+    const completed=report();
+    const names=selectedIds().map(id=>sites.get(id)?.name).filter(Boolean);
+    $('submitted-sites').textContent=accessMode()?`${completed.accessName || 'Parking & access'} · Serves: ${names.join(', ')}`:`Site: ${completed.location.name || 'New spot'}`;
     const box = $('submission-links'); box.replaceChildren(); box.hidden = false;
     for (const [title, url] of [['Open photos in Drive', state.submitted.folderUrl], ['Open report sheet', state.submitted.sheetUrl]]) {
       const link = el('a', title); link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.className = 'record-secondary'; box.append(link);

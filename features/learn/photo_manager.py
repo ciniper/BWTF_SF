@@ -62,6 +62,9 @@ def read_catalog(store, inventory):
         if not match:
             raise StorageError('A photo link needs coordinator review.')
         access = r['Type'] == 'Parking & access' or p['Purpose'] == 'access'
+        access_name = ''
+        if access:
+            access_name = next((line.removeprefix('Access: ').strip() for line in r['Notes'].splitlines() if line.startswith('Access: ')), '')
         related = {p['Site ID']}
         if r['Type'] == 'Parking & access':
             serves = next((line for line in r['Notes'].splitlines() if line.startswith('Serves: ')), '')
@@ -81,7 +84,7 @@ def read_catalog(store, inventory):
         if edit:
             details.update(edit['details'])
         photos.append({'reportId': row[0], 'photoId': row[1], 'siteId': p['Site ID'], 'site': r['Site'],
-                       'relatedSiteIds': sorted(related), 'category': 'access' if access else 'site',
+                       'accessName': access_name, 'relatedSiteIds': sorted(related), 'category': 'access' if access else 'site',
                        'driveUrl': p['Drive file'], 'fileId': match[1], 'storedFilename': p['Stored filename'],
                        'checksum': p['SHA-256'], 'revision': edit['revision'] if edit else 0,
                        'editedAt': edit['editedAt'] if edit else None, 'editor': edit['editor'] if edit else None, **details})

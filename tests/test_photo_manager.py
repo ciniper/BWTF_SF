@@ -120,3 +120,25 @@ def test_connection_health_is_admin_only_and_reports_failure(client):
         response = client.get('/api/record/manage/health')
         assert response.status_code == 503 and not response.json['ok']
         assert 'sensitive' not in response.get_data(as_text=True)
+
+
+def test_catalog_preserves_parking_access_name_and_all_served_sites():
+    store = store_catalog()
+    responses = list(store.json.side_effect)
+    report = list(REPORT); report[5] = 'Parking & access'
+    report[9] = 'Access: North stairs parking\nServes: Beach A [a]; Beach B [b]\n\nNotes'
+    responses[0]['valueRanges'][0]['values'] = [S.REPORT_HEADERS, report]
+    store.json.side_effect = responses
+    photos, _, _ = M.read_catalog(store, INVENTORY)
+    assert photos[0]['accessName'] == 'North stairs parking'
+    assert photos[0]['relatedSiteIds'] == ['a', 'b']
+    assert photos[0]['title'] == 'IMG.JPG'
+
+
+def test_archiving_only_writes_sheet_audit_and_keeps_drive_original():
+    store=Mock(sheet='sheet'); original=dict(DETAILS,reportId='r1',photoId='p1',revision=0)
+    update=payload();update['archived']=True
+    with patch.object(M,'read_catalog',return_value=([original],99,[])):
+        M.save_edit(store,update,INVENTORY)
+    assert store.json.call_count == 1
+    assert store.json.call_args.args[:2] == ('POST', f'{S.SHEETS}/sheet:batchUpdate')

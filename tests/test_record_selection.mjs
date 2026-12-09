@@ -197,3 +197,10 @@ test('autosave success and failure leave UI untouched and subsequent saves recov
   fail=false;s.markDirty();await s.autoSave();assert.equal(saves,2);assert.equal(s.get('submission-status').textContent,'unchanged');
   s.state.plan='locked';s.markDirty();await s.autoSave();assert.equal(saves,2);
 });
+
+test('submission confirmation names the site or every spot served by access',()=>{
+  const s=setup();s.selectSite('a',false);s.state.submitted={folderUrl:'https://drive.google.com/test',sheetUrl:'https://docs.google.com/test'};
+  s.showSubmitted();assert.equal(s.get('submitted-sites').textContent,'Site: Sample');
+  s.state.submitted=null;s.state.recordType='access';s.toggleAccessSite('b');s.get('access-name').value='Beach stairs';
+  s.state.submitted={};s.showSubmitted();assert.equal(s.get('submitted-sites').textContent,'Beach stairs · Serves: Sample, Outfall');
+});
