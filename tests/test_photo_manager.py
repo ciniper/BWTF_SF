@@ -132,7 +132,7 @@ def test_catalog_preserves_parking_access_name_and_all_served_sites():
     photos, _, _ = M.read_catalog(store, INVENTORY)
     assert photos[0]['accessName'] == 'North stairs parking'
     assert photos[0]['relatedSiteIds'] == ['a', 'b']
-    assert photos[0]['title'] == 'IMG.JPG'
+    assert photos[0]['title'] == 'stored.jpg'
 
 
 def test_archiving_only_writes_sheet_audit_and_keeps_drive_original():
@@ -142,3 +142,12 @@ def test_archiving_only_writes_sheet_audit_and_keeps_drive_original():
         M.save_edit(store,update,INVENTORY)
     assert store.json.call_count == 1
     assert store.json.call_args.args[:2] == ('POST', f'{S.SHEETS}/sheet:batchUpdate')
+
+
+def test_catalog_uses_uploaded_filename_until_coordinator_sets_a_label():
+    photos, _, _ = M.read_catalog(store_catalog(), INVENTORY)
+    assert photos[0]['title'] == 'stored.jpg'
+    audit = [['op','r1','p1','1','time','Coordinator',json.dumps(DETAILS)]]
+    photos, _, _ = M.read_catalog(store_catalog(audit), INVENTORY)
+    assert photos[0]['title'] == 'Updated label'
+    assert photos[0]['storedFilename'] == 'stored.jpg'

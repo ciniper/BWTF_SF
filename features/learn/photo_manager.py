@@ -77,7 +77,7 @@ def read_catalog(store, inventory):
                     loc = {'lat': lat, 'lon': lon, 'source': p.get('Coordinate source', '')}
         except (ValueError, TypeError):
             pass
-        details = {'title': p['Original filename'], 'photographer': p['Photographer'], 'photographedOn': p['Photo date'],
+        details = {'title': p['Stored filename'] or p['Original filename'], 'photographer': p['Photographer'], 'photographedOn': p['Photo date'],
                    'observations': p.get('Observations') or p['Caption'], 'location': loc,
                    'review': 'pending' if loc else 'none', 'reviewNote': '', 'archived': False, 'duplicate': False}
         edit = edits.get(key)
