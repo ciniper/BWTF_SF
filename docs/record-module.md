@@ -1,4 +1,4 @@
-> Current mobile flow: local draft saving and restoration are disabled. Unsubmitted photos and upload plans stay in memory while the page remains open; retries reuse the same plan. Reloading discards unfinished entries. Earlier draft descriptions below are historical. Old browser drafts are left untouched and never restored automatically. Successful submissions show a separate completion panel; Add another photo retains selections and photographer in memory.
+> Current mobile flow: drafts save silently after a typing pause and when backgrounded. There is no save button, draft status, or storage-error message. Restoration uses the existing browser database, and serialized writes protect upload plans from stale autosaves. Storage failures do not block submission. Mobile keyboard resize and success-panel fixes remain enabled. Keep original photos until submission succeeds.
 
 # Record — BWTF-4
 

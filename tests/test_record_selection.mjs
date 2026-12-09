@@ -23,7 +23,7 @@ function setup(fetch=async()=>({ok:false,json:async()=>({})})){
   }};
   const window={addEventListener(){},recordMetadata:{read:async()=>({failed:true})}};
   const navigator={geolocation:{getCurrentPosition(success,error){error({code:1});}}};
-  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,loadConnection,startAnotherPhoto,showSubmitted,report,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
+  const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,autoSave,writeDraft,setDatabase(v){database=v;},loadConnection,startAnotherPhoto,showSubmitted,report,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
   vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
   return {...window.selectionTest,get,related,document};
 }
@@ -113,11 +113,11 @@ test('Next validates selection before revealing photos and moves focus to step t
   valid=true;s.nextPhotoStep();assert.equal(s.get('photo-step').hidden,false);assert.equal(s.get('next-photo').hidden,true);assert.equal(focused,true);
 });
 
-test('typing does not mutate status text or schedule draft writes',()=>{
+test('typing never mutates draft status text',()=>{
   const s=setup();s.get('submission-status').textContent='unchanged';
   for(let i=0;i<20;i++)s.markDirty();
   assert.equal(s.get('submission-status').textContent,'unchanged');
-  assert.doesNotMatch(readFileSync('app/static/record.js','utf8'),/indexedDB|writeDraft|autoSave/);
+  assert.doesNotMatch(readFileSync('app/static/record.js','utf8'),/draft-status|Saving draft|Draft saved|save-draft/);
 });
 
 test('Next replaces selection with a compact summary and editing keeps selections',()=>{
@@ -156,7 +156,7 @@ test('another photo retains access selections and photographer without storage o
 });
 
 
-test('interrupted finalization retries the same upload plan without local drafts',async()=>{
+test('interrupted finalization retries the same upload plan when storage is unavailable',async()=>{
   const calls=[];let finishCount=0;
   const s=setup(async(url,options)=>{
     calls.push({url,body:options?.body});
@@ -176,4 +176,24 @@ test('interrupted finalization retries the same upload plan without local drafts
   assert.ok(s.state.submitted);assert.equal(s.get('record-form').hidden,true);assert.equal(s.get('submission-success').hidden,false);
   assert.equal(calls.filter(c=>c.url.endsWith('/plan')).length,1);
   assert.equal(calls.filter(c=>c.url.endsWith('/finish')).length,2);
+});
+
+
+test('silent draft writes serialize and snapshot data before upload plans',async()=>{
+  const s=setup(),writes=[],transactions=[];
+  s.setDatabase({transaction(){const tx={objectStore(){return {put(data){writes.push(data);}};}};transactions.push(tx);return tx;}});
+  const original={id:'record',photos:[],plan:null};const first=s.writeDraft(original);original.id='changed';
+  const second=s.writeDraft({id:'record',photos:[],plan:'signed-plan'});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(writes.length,1);assert.equal(writes[0].id,'record');
+  transactions[0].oncomplete();await first;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes[1].plan,'signed-plan');transactions[1].oncomplete();await second;
+});
+
+test('autosave success and failure leave UI untouched and subsequent saves recover',async()=>{
+  const s=setup();let fail=true,saves=0;
+  s.get('submission-status').textContent='unchanged';
+  s.setDatabase({transaction(){const tx={objectStore(){return {put(){saves++;queueMicrotask(()=>fail?tx.onerror():tx.oncomplete());}};}};return tx;}});
+  s.markDirty();await s.autoSave();assert.equal(s.get('submission-status').textContent,'unchanged');
+  fail=false;s.markDirty();await s.autoSave();assert.equal(saves,2);assert.equal(s.get('submission-status').textContent,'unchanged');
+  s.state.plan='locked';s.markDirty();await s.autoSave();assert.equal(saves,2);
 });

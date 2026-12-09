@@ -7,13 +7,13 @@
   const purposes = {overview: 'Site overview', sampling: 'Sampling location', access: 'Access / parking', signage: 'Signage'};
   const kinds = {sample: 'Sampling spot', outfall: 'Outfall / drain', unsure: 'Unsure'};
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
-  let map, dirty = false, gpsRequest = 0;
+  let map, database, dirty = false, restoring=false, gpsRequest = 0;
   let connection = {enabled: false}, csrfToken = "";
   state.plan = null; state.submitted = null;
   const markers = new Map();
   let markerLeaders;
-  let submitting=false;
-  const markDirty = () => { if (!state.submitted) dirty = true; };
+  let submitting=false, draftTimer, revision=0, writeQueue=Promise.resolve();
+  const markDirty = () => { if(restoring || state.plan || state.submitted)return; dirty=true;revision++;clearTimeout(draftTimer);draftTimer=setTimeout(autoSave,1200); };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const slug = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'site';
   const icon = (kind, selected = false) => L.divIcon({className: `record-marker ${kind}${selected ? ' selected' : ''}`, html: '<span></span>', iconSize: [14,14], iconAnchor: [7,7]});
@@ -56,7 +56,7 @@
     document.querySelector('#site-select option[value=new]').disabled = accessMode();
   }
   function selectSite(id, moveMap = true) {
-    if (state.plan || state.submitted) return;
+    if ((state.plan || state.submitted) && !restoring) return;
     closePicker(); $('site-select').value = id;
     const isNew = id === 'new';
     $('new-site-fields').hidden = !isNew; $('site-name').required = isNew; $('site-name').disabled = !isNew;
@@ -371,15 +371,69 @@
   });
   for (const id of ['close-review', 'back-edit']) $(id).addEventListener('click', () => $('review-dialog').close());
 
-  // Keep unfinished submissions in memory only. Leaving the page discards them.
-  window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-  function init() {
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('bwtf-record-drafts', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+  }
+  function readDraft() { return new Promise((resolve, reject) => { const request = database.transaction('drafts').objectStore('drafts').get('current'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
+  function storeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, 'current'); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
+  function writeDraft(data) {
+    const snapshot=structuredClone(data);
+    const next=writeQueue.then(async()=>{if(!database)database=await openDatabase();return storeDraft(snapshot);});
+    writeQueue=next.catch(()=>{}); return next;
+  }
+  async function autoSave(){
+    clearTimeout(draftTimer);
+    if(!dirty||restoring||submitting||state.plan||state.submitted)return;
+    const savedRevision=revision;
+    try { await writeDraft(report());
+      if(revision===savedRevision&&!submitting&&!state.plan&&!state.submitted){dirty=false;}
+    } catch(_){ /* Draft storage is best-effort and deliberately silent. */ }
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave();});
+  window.addEventListener('pagehide',autoSave);
+  async function init() {
     setupMap();
-    $('site-name').disabled=true; $('site-name').required=false;
-    closePicker(); purposeControls();
-    $('show-all').disabled=!map; $('reload-map').disabled=!map;
-    for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
-    lockPending();
+    // Do not allow edits to race with asynchronous draft restoration.
+    const controls = Array.from($('record-form').elements); controls.forEach(c => { c.disabled = true; });
+    try {
+      database = await openDatabase(); const draft = await readDraft(); restoring = true;
+      if (draft && [1, 2].includes(draft.version)) {
+        state.defaultPhotographer=draft.photographer || '';state.photoStep=!!draft.photoStep;
+        state.id = draft.id; state.newId = draft.newId; state.plan = draft.plan || null; state.submitted = draft.submitted || null;
+        state.recordType = draft.reportType === 'access' ? 'access' : 'site';
+        document.querySelector(`input[name=record-type][value=${state.recordType}]`).checked = true;
+        $('access-name').value = draft.accessName || '';
+        document.querySelectorAll('#related-sites input').forEach(input => { input.checked = (draft.relatedSiteIds || []).includes(input.value); });
+        selectSite(draft.selectedSite, false);
+        if (draft.selectedSite === 'new') $('site-name').value = draft.location.name;
+        const kindInput = document.querySelector(`input[name=kind][value=${draft.kind === 'sample' ? 'sample' : 'outfall'}]`);
+        document.querySelectorAll('input[name=kind]').forEach(input => { input.checked = false; });
+        if (draft.kind === 'sample' || draft.kind === 'outfall') kindInput.checked = true;
+        state.legacyNotes = draft.notes || '';
+        state.photos = draft.photos.map(p => ({...p,
+          photographer: p.photographer ?? draft.photographer ?? '',
+          photographedOn: p.photographedOn ?? draft.photographedOn ?? config.today,
+          observations: p.observations ?? p.caption ?? '',
+          coordinateOverride: draft.version === 2 ? (p.coordinateOverride || null) : (draft.coordinateOverride || (draft.selectedSite === 'new' ? {lat:draft.location.lat,lon:draft.location.lon,source:'map'} : null)),
+          url: URL.createObjectURL(p.file)})); renderPhotos();
+        if (map && Number.isFinite(state.location?.lat)) map.stop().setView([state.location.lat, state.location.lon], 16, {animate: false});
+      }
+    } catch (_) { /* Storage unavailable: continue with the in-memory form. */ }
+    finally {
+      restoring = false; dirty = false; controls.forEach(c => { c.disabled = false; });
+      $('site-name').disabled = $('site-select').value !== 'new'; $('site-name').required = $('site-select').value === 'new';
+      closePicker(); purposeControls();
+      document.querySelectorAll('#related-sites input').forEach(input => { input.disabled = input.value === $('site-select').value; });
+      $('show-all').disabled = !map; $('reload-map').disabled = !map;
+      for(const zone of ['ocean','baker_china','north','east'])$('zone-'+zone).disabled=!map;
+      if(state.photoStep || state.photos.length || state.plan || state.submitted)revealPhotoStep(false);
+      lockPending();
+      if (state.submitted) showSubmitted();
+    }
   }
 
   function lockPending() {
@@ -428,25 +482,35 @@
     $('submission-success').hidden=true;$('record-form').hidden=false;
     $('submit-record').disabled=!connection.enabled;
     $('submit-record').textContent='Submit to collection';
-    renderPhotos();revealPhotoStep();
+    renderPhotos();revealPhotoStep();markDirty();
   }
   $('another-photo').addEventListener('click',startAnotherPhoto);
-  $('new-record').addEventListener('click',()=>{if(state.submitted){dirty=false;location.reload();}});
+  $('new-record').addEventListener('click',()=>{
+    if(!state.submitted)return;
+    state.photos.forEach(photo=>URL.revokeObjectURL(photo.url));
+    state.id=crypto.randomUUID();state.newId=crypto.randomUUID();state.plan=null;state.submitted=null;state.photos=[];state.defaultPhotographer='';state.legacyNotes='';state.photoStep=false;state.recordType='site';
+    $('record-form').reset();for(const control of $('record-form').elements)control.disabled=false;
+    selectSite('',false);purposeControls();renderPhotos();
+    $('submission-success').hidden=true;$('record-form').hidden=false;$('selection-step').hidden=false;$('selection-summary').hidden=true;$('photo-step').hidden=true;$('next-photo').hidden=false;
+    $('submit-record').disabled=!connection.enabled;$('submit-record').textContent='Submit to collection';
+    $('site-select').focus();markDirty();
+  });
   $('submit-record').addEventListener('click', async () => {
     if (!connection.enabled || state.submitted) return;
-    if(submitting)return;submitting=true;
+    if(submitting)return;submitting=true;clearTimeout(draftTimer);
     $('upload-progress').hidden=false;$('upload-progress').removeAttribute('value');
     $('submit-record').disabled = true;
     for (const id of ['close-review', 'back-edit']) $(id).disabled = true;
     const preventClose = event => event.preventDefault(); $('review-dialog').addEventListener('cancel', preventClose);
     try {
+      await writeDraft(report()).catch(()=>{});
       if (!state.plan) {
         $('save-status').textContent = 'Preparing original photos…';
         const data = report();
         data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, dateSource:p.dateSource, observations:p.observations, coordinateOverride:p.coordinateOverride,
           sha256: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await p.file.arrayBuffer()))).map(b => b.toString(16).padStart(2, '0')).join('')})));
         state.plan = (await api('plan', data)).plan;
-        lockPending();
+        lockPending(); await writeDraft(report()).catch(()=>{});
       }
       for (let i = 0; i < state.photos.length; i++) {
         $('save-status').textContent = `Checking photo ${i + 1} of ${state.photos.length}…`;
@@ -465,6 +529,7 @@
       $('upload-progress').removeAttribute('value');
       $('save-status').textContent = 'Verifying photos and saving the report to Google Sheets…';
       state.submitted = await api('finish', {plan: state.plan});
+      await writeDraft(report()).catch(()=>{});
       showSubmitted(); $('review-dialog').close(); $('submission-success').focus(); $('submission-success').scrollIntoView({block: 'start'});
     } catch (error) {
       $('upload-progress').hidden=true;
