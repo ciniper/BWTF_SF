@@ -444,9 +444,12 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
                              for cls, t in parts)
     # The subhead stays low: facts only, no advice (Chase, 2026-09-29).
     lead = []
+    status_details = []
     if n_cso:
+        status_details.append({"label": "Discharging", "tone": "discharge", "text": describe(cso_by_zone)})
         lead.append("Discharging: " + describe(cso_by_zone) + ".")
     if n_posted:   # the status word is SFPUC's; the reason, in their terms, follows — the feed does not say which applies
+        status_details.append({"label": "Posted", "tone": "posted", "text": describe(posted_by_zone)})
         lead.append("Posted: " + describe(posted_by_zone) + ". SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution.")
     zr = risks.get("zones") or {}
     risk_lead = ""   # the forecast's sentence: inside the board's collapsed "Sewer-overflow forecast · Beta" line since 2026-11-08 (in the subhead 2026-11-06; behind the Risk view chip before that, Chase, 2026-10-18)
@@ -477,25 +480,24 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             date_text = f"{newest_d:%b %-d}"
         else:
             if oldest_d.year != newest_d.year:
-                date_text = f"{newest_d:%b %-d, %Y}–{oldest_d:%b %-d, %Y}"
+                date_text = f"{oldest_d:%b %-d, %Y}–{newest_d:%b %-d, %Y}"
             elif oldest_d.month != newest_d.month:
-                date_text = f"{newest_d:%b %-d}–{oldest_d:%b %-d}"
+                date_text = f"{oldest_d:%b %-d}–{newest_d:%b %-d}"
             else:
-                date_text = f"{newest_d:%b %-d}–{oldest_d:%-d}"
-            if ages[0] >= 2:
-                age_text = f"{ages[0]}–{ages[-1]} days ago"
-            else:
-                age_text = f"between {days_ago_text(newest_d, now.date())} and {days_ago_text(oldest_d, now.date())}"
-        facts.append({"label": "City samples", "text": f"Samples were collected {age_text} ({date_text})."})
+                date_text = f"{oldest_d:%b %-d}–{newest_d:%-d}"
+            age_text = f"{ages[0]}–{ages[-1]} days ago"
+        facts.append({"label": "City samples", "text": f"Collected {age_text} ({date_text})"})
+    newest_collection = ""
     bw = re.search(r"Surfrider (\d{1,2})/(\d{1,2})", samples_fact or "")   # the volunteers' newest sample, by age too
     if bw:
         d = date(now.year, int(bw.group(1)), int(bw.group(2)))
         if d > now.date():
             d = d.replace(year=now.year - 1)
-        # a fact, not a verdict (Chase, 2026-11-07, on relative staleness): when the city has sampled since, say so and leave both on view
-        since = " · the city has a newer sample" if newest_d and d < newest_d else ""
-        facts.append({"label": "Surfrider samples", "text": f"{days_ago_text(d, now.date())} ({d:%b %-d}){since}"})
-    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "risk_lead": risk_lead, "facts": facts, "zones": tiles, "feed_ok": bool(stations),
+        # Compare collection dates only when both displayed summaries have dates.
+        if newest_d and not unpublished:
+            newest_collection = "City samples" if newest_d > d else "Surfrider samples" if d > newest_d else "same"
+        facts.append({"label": "Surfrider samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
+    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "status_details": status_details, "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
             "tiles": sorted(tiles, key=lambda t: TILE_GRID.index(t["key"])),   # the same tiles, in the grid's map order
             "posted": posted, "discharging": discharging, "n_safe": n_safe, "n_graded": n_graded,
             "date": now.strftime("%a %b %-d"), "checked": now.strftime("%-I:%M %p")}
