@@ -1,9 +1,10 @@
 """Coordinator photo catalog with append-only Sheet edits; Drive originals stay intact."""
 import hashlib
 import json
+import os
 import re
 from datetime import date
-from features.learn.record_store import GoogleStore, StorageError, SHEETS, REPORT_HEADERS, PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, V2_PHOTO_HEADERS, text, photo_location, uuid
+from features.learn.record_store import GoogleStore, StorageError, DRIVE, SHEETS, REPORT_HEADERS, PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, V2_PHOTO_HEADERS, text, photo_location, uuid
 from shared.clock import now_pacific
 
 TAB = 'Photo management'
@@ -85,7 +86,7 @@ def read_catalog(store, inventory):
             details.update(edit['details'])
         photos.append({'reportId': row[0], 'photoId': row[1], 'siteId': p['Site ID'], 'site': r['Site'],
                        'photographedTime': p.get('Photo time (local)', ''), 'accessName': access_name, 'relatedSiteIds': sorted(related), 'category': 'access' if access else 'site',
-                       'driveUrl': p['Drive file'], 'fileId': match[1], 'storedFilename': p['Stored filename'],
+                       'driveUrl': p['Drive file'], 'fileId': match[1], 'originalFolderUrl': r.get('Drive folder', ''), 'storedFilename': p['Stored filename'],
                        'checksum': p['SHA-256'], 'revision': edit['revision'] if edit else 0,
                        'editedAt': edit['editedAt'] if edit else None, 'editor': edit['editor'] if edit else None, **details})
     return photos, tab, audit
@@ -133,6 +134,63 @@ def ensure_audit(store):
     return tab
 
 
+
+class ArchiveSyncError(StorageError):
+    """The audit saved, but the Drive move still needs a retry."""
+
+
+def sync_archive(store, photo):
+    """Reconcile with the latest audit, including retries of older operations."""
+    match = re.fullmatch(r'https://drive\.google\.com/drive/folders/([A-Za-z0-9_-]+)', photo.get('originalFolderUrl', ''))
+    if not match:
+        raise StorageError('Original folder is missing.')
+    original = match[1]
+    root = os.environ.get('RECORD_DRIVE_ROOT_ID', '1_6XC-BmAqGm58kdHzRbdvldvo4MHWq85')
+    archive = store.folder(root, 'Archived Photos')
+    url = f"{DRIVE}/files/{photo['fileId']}"
+    params = {'fields': 'id,parents,trashed', 'supportsAllDrives': True}
+    key = (photo['reportId'], photo['photoId'])
+    # If a concurrent coordinator changes the status during the move, reconcile
+    # again rather than allowing an old operation retry to undo a newer restore.
+    for _ in range(3):
+        _, rows = management_rows(store)
+        edit = latest_edits(rows).get(key)
+        archived = edit['details']['archived'] if edit else False
+        target, source = (archive, original) if archived else (original, archive)
+        metadata = store.json('GET', url, params=params)
+        parents = metadata.get('parents', [])
+        if metadata.get('trashed') or not ({source, target} & set(parents)):
+            raise StorageError('Photo was moved outside its managed folders.')
+        if target not in parents or source in parents:
+            move = dict(params)
+            if target not in parents:
+                move['addParents'] = target
+            if source in parents:
+                move['removeParents'] = source
+            store.json('PATCH', url, params=move, json={})
+        verified = store.json('GET', url, params=params)
+        if target not in verified.get('parents', []) or source in verified.get('parents', []):
+            raise StorageError('Drive move was not confirmed.')
+        _, rows = management_rows(store)
+        latest = latest_edits(rows).get(key)
+        if (latest['details']['archived'] if latest else False) == archived:
+            return
+    raise StorageError('Archive status changed during the move.')
+
+
+def finish_save(store, photo, details, audit, revision):
+    # Ordinary label edits need no Drive calls unless this photo has an archive
+    # history (which may include a previously interrupted move).
+    was_archived = any(r[1:3] == [photo['reportId'], photo['photoId']] and
+                       json.loads(r[6]).get('archived') for r in audit)
+    if details['archived'] or photo['archived'] or was_archived:
+        try:
+            sync_archive(store, photo)
+        except StorageError as exc:
+            raise ArchiveSyncError('Changes saved, but the Drive move was not confirmed. Press Save changes again to retry.') from exc
+    return {'ok': True, 'revision': revision}
+
+
 def save_edit(store, data, inventory):
     operation = uuid(data.get('operationId'))
     photos, tab, audit = read_catalog(store, inventory)
@@ -143,7 +201,7 @@ def save_edit(store, data, inventory):
     prior = next((r for r in audit if r[0] == operation), None)
     if prior:
         if prior[1:3] == [photo['reportId'], photo['photoId']] and prior[5] == editor and json.loads(prior[6]) == details:
-            return {'ok': True, 'revision': int(prior[3])}
+            return finish_save(store, photo, details, audit, int(prior[3]))
         raise ValueError('That operation ID already has different changes.')
     if type(data.get('revision')) is not int or data['revision'] != photo['revision']:
         raise ValueError('This photo changed since you opened it. Refresh before editing.')
@@ -159,6 +217,6 @@ def save_edit(store, data, inventory):
     except StorageError:
         _, rows = management_rows(store)
         if any(r[0] == operation and r[1:3] == row[1:3] and r[6] == row[6] for r in rows):
-            return {'ok': True, 'revision': revision}
+            return finish_save(store, photo, details, audit, revision)
         raise StorageError('Save was not confirmed or another coordinator edited this photo. Refresh before retrying.')
-    return {'ok': True, 'revision': revision}
+    return finish_save(store, photo, details, audit, revision)

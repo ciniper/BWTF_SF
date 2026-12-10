@@ -135,13 +135,58 @@ def test_catalog_preserves_parking_access_name_and_all_served_sites():
     assert photos[0]['title'] == 'stored.jpg'
 
 
-def test_archiving_only_writes_sheet_audit_and_keeps_drive_original():
-    store=Mock(sheet='sheet'); original=dict(DETAILS,reportId='r1',photoId='p1',revision=0)
-    update=payload();update['archived']=True
-    with patch.object(M,'read_catalog',return_value=([original],99,[])):
-        M.save_edit(store,update,INVENTORY)
+def test_archiving_saves_audit_then_moves_file_and_retry_retries_move():
+    store = Mock(sheet='sheet')
+    original = dict(DETAILS, reportId='r1', photoId='p1', revision=0)
+    update = payload(); update['archived'] = True
+    with patch.object(M, 'read_catalog', return_value=([original], 99, [])), patch.object(M, 'sync_archive', side_effect=S.StorageError('timeout')):
+        with pytest.raises(M.ArchiveSyncError, match='Changes saved'):
+            M.save_edit(store, update, INVENTORY)
     assert store.json.call_count == 1
-    assert store.json.call_args.args[:2] == ('POST', f'{S.SHEETS}/sheet:batchUpdate')
+    audit = [[update['operationId'], 'r1', 'p1', '1', 'time', 'Coordinator', json.dumps(dict(DETAILS, archived=True))]]
+    with patch.object(M, 'read_catalog', return_value=([dict(original, archived=True, revision=1)], 99, audit)), patch.object(M, 'sync_archive') as sync:
+        assert M.save_edit(store, update, INVENTORY)['ok']
+        sync.assert_called_once()
+    assert store.json.call_count == 1  # retry does not append another audit
+
+
+@pytest.mark.parametrize('archived', [True, False])
+def test_drive_move_and_restore_preserve_unrelated_parents(archived):
+    store = Mock(); store.folder.return_value = 'archive'
+    source, target = ('original', 'archive') if archived else ('archive', 'original')
+    store.json.side_effect = [{'parents': [source, 'unrelated']}, {}, {'parents': [target, 'unrelated']}]
+    audit = [['op', 'r1', 'p1', '1', 'time', 'Coordinator', json.dumps(dict(DETAILS, archived=archived))]]
+    photo = {'reportId': 'r1', 'photoId': 'p1', 'fileId': 'file1', 'originalFolderUrl': 'https://drive.google.com/drive/folders/original'}
+    with patch.object(M, 'management_rows', return_value=(99, audit)):
+        M.sync_archive(store, photo)
+    call = store.json.call_args_list[1]
+    assert call.args == ('PATCH', S.DRIVE + '/files/file1')
+    assert call.kwargs['params']['addParents'] == target
+    assert call.kwargs['params']['removeParents'] == source
+
+
+def test_old_archive_retry_uses_latest_restore_and_already_moved_is_noop():
+    store = Mock(); store.folder.return_value = 'archive'
+    store.json.return_value = {'parents': ['original']}
+    audit = [['old', 'r1', 'p1', '1', 'time', 'Coordinator', json.dumps(dict(DETAILS, archived=True))],
+             ['new', 'r1', 'p1', '2', 'time', 'Coordinator', json.dumps(DETAILS)]]
+    photo = {'reportId': 'r1', 'photoId': 'p1', 'fileId': 'file1', 'archived': True, 'originalFolderUrl': 'https://drive.google.com/drive/folders/original'}
+    with patch.object(M, 'management_rows', return_value=(99, audit)):
+        M.sync_archive(store, photo)
+    assert all(c.args[0] == 'GET' for c in store.json.call_args_list)
+
+
+def test_move_refuses_missing_folder_and_unmanaged_file():
+    store = Mock(); store.folder.return_value = 'archive'
+    photo = {'reportId': 'r1', 'photoId': 'p1', 'fileId': 'file1'}
+    with pytest.raises(S.StorageError):
+        M.sync_archive(store, photo)
+    store.json.assert_not_called()
+    photo['originalFolderUrl'] = 'https://drive.google.com/drive/folders/original'
+    store.json.return_value = {'parents': ['elsewhere']}
+    with patch.object(M, 'management_rows', return_value=(99, [])), pytest.raises(S.StorageError):
+        M.sync_archive(store, photo)
+    assert store.json.call_count == 1
 
 
 def test_catalog_uses_uploaded_filename_until_coordinator_sets_a_label():

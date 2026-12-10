@@ -9,7 +9,7 @@ from shared.clock import now_pacific
 from features.learn.record import record_sites
 from features.learn.record_routes import csrf
 from features.learn.record_store import DRIVE, GoogleStore, StorageError, configured
-from features.learn.photo_manager import read_catalog, save_edit
+from features.learn.photo_manager import read_catalog, save_edit, ArchiveSyncError
 
 
 REPORT = json.loads(Path(__file__).with_name("research_report.json").read_text())
@@ -39,6 +39,9 @@ def register(app, gated_page):
                 return fn()
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 return jsonify(error=str(exc) if isinstance(exc, ValueError) else 'Invalid edit.'), 400
+            except ArchiveSyncError as exc:
+                current_app.extensions.pop('record_coverage', None)
+                return jsonify(error=str(exc)), 502
             except (StorageError, requests.RequestException):
                 return jsonify(error='Google could not confirm this operation. Refresh to check the saved state before retrying.'), 502
         return wrapped

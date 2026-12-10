@@ -221,6 +221,13 @@ filtering is disabled rather than reporting an incomplete inventory as empty.
 Drive and the collection Sheet. It supports site/category/review/archive filters,
 search, original-file links, photo labels, photographer/date/observations edits,
 coordinate edits and review, duplicate flags, and reversible archive/restore.
+Archiving moves the original file from its submitted Drive folder into the collection's
+shared `Archived Photos` folder. Restoring moves it back using the original
+Reports row’s Drive folder. File IDs, bytes, links, and audit history are preserved.
+The Sheet audit saves first; a failed Drive move reports a retryable error, and
+retrying the same operation reconciles with the latest archive status without
+appending a duplicate audit row. Files moved outside the managed folders are
+left alone for coordinator review.
 Archived photos no longer count toward Record coverage (other processes may
 retain the previous count for up to the 60-second cache lifetime).
 

@@ -77,7 +77,7 @@
     const data={operationId:operation,reportId:selected.reportId,photoId:selected.photoId,revision:selected.revision,
       editor:$('edit-editor').value,title:$('edit-label').value,photographer:$('edit-photographer').value,photographedOn:$('edit-date').value,
       observations:$('edit-observations').value,location:lat===''?null:{lat:Number(lat),lon:Number(lon)},review:$('edit-review').value,reviewNote:$('edit-review-note').value,duplicate:$('edit-duplicate').checked,archived:$('edit-archived').checked};
-    saving=true;const controls=Array.from($('manager-edit').elements);controls.forEach(c=>c.disabled=true);$('edit-status').textContent='Saving to the collection audit history…';
+    saving=true;const controls=Array.from($('manager-edit').elements);controls.forEach(c=>c.disabled=true);$('edit-status').textContent='Saving changes and updating Drive…';
     try{const response=await fetch('/api/record/manage',{method:'POST',headers:{'Content-Type':'application/json','X-Record-CSRF':csrf},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||'Save not confirmed.');
       $('manager-dialog').close();await load();$('manager-status').textContent+=' Changes saved.';
     }catch(error){$('edit-status').textContent=error.message;}
