@@ -496,6 +496,11 @@ def create_app():
     for path, to in about_page.REDIRECTS.items():
         app.add_url_rule(path, f"moved:{path}", lambda to=to: redirect(to, 302), methods=["GET"])   # 302: a page that moves again is not cached forever
 
+    from features.learn.record_routes import register as register_record
+    register_record(app)
+    from features.learn.photo_manager_routes import register as register_photo_manager
+    register_photo_manager(app, _gated_page)
+
     # Today: the home page (also at /) — the board and its layers (/api/today/*)
     # Learn: its own section in NAV (2026-10-18)
     for path, handler in learn_page.GET_ROUTES.items():
