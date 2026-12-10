@@ -11,12 +11,18 @@
     if (!Number(y) || !Number.isFinite(check.getTime()) || check.toISOString().slice(0, 10) !== date || date > today) return null;
     return date;
   }
+  function captureTime(value) {
+    if(typeof value!=='string')return null;
+    const match=/[ T](\d{2}):(\d{2}):(\d{2})/.exec(value);
+    return match && +match[1]<24 && +match[2]<60 && +match[3]<60 ? `${match[1]}:${match[2]}:${match[3]}` : null;
+  }
   function normalize(tags, today) {
     const photographedOn = captureDate(tags?.DateTimeOriginal, today) || captureDate(tags?.CreateDate, today);
     const lat = tags?.latitude, lon = tags?.longitude;
     const coordinateOverride = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
       ? {lat, lon, source: 'exif'} : null;
-    return {photographedOn, coordinateOverride};
+    const raw=captureDate(tags?.DateTimeOriginal,today)?tags.DateTimeOriginal:tags?.CreateDate;
+    return {photographedOn, photographedTime:photographedOn?captureTime(raw):null, coordinateOverride};
   }
   async function read(file, today) {
     let timer;
@@ -33,5 +39,5 @@
     } catch (_) { return {photographedOn: null, coordinateOverride: null, failed: true}; }
     finally { clearTimeout(timer); }
   }
-  root.recordMetadata = {read, normalize, captureDate};
+  root.recordMetadata = {read, normalize, captureDate, captureTime};
 })(typeof window === 'undefined' ? globalThis : window);

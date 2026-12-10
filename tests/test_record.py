@@ -273,7 +273,7 @@ def test_per_photo_metadata_reaches_sheet_and_filename(payload):
     assert values[1][3:5] == ['2026-11-11', 'Second volunteer']
     assert values[0][11:14] == ['=literal observation', '37.78', '-122.49']
     assert values[0][15] == '7'
-    assert values[1][11:] == ['Entrance', '', '', '', '']
+    assert values[1][11:] == ['Entrance', '', '', '', '', '']
 
 
 @pytest.mark.parametrize('field,value', [('photographer', ''), ('photographedOn', '2999-01-01'),
@@ -294,7 +294,7 @@ def test_legacy_sheet_upgrade_only_appends_photo_headers():
         {'values': [S.REPORT_HEADERS]}, {'values': [S.LEGACY_PHOTO_HEADERS]}, {}])
     assert store.sheet_layout() == {'Reports': 0, 'Photos': 1}
     upgrade = store.json.call_args
-    assert upgrade.args[0] == 'PUT' and upgrade.args[1].endswith('/values/Photos!L1:P1')
+    assert upgrade.args[0] == 'PUT' and upgrade.args[1].endswith('/values/Photos!L1:Q1')
     assert upgrade.kwargs['json']['values'] == [S.PHOTO_HEADERS[11:]]
 
 
@@ -373,3 +373,23 @@ def test_connection_health_checks_permissions_and_schema_without_writes():
     assert all(c.args[0] == 'GET' for c in store.json.call_args_list)
     store.json = Mock(side_effect=[responses[0], {'capabilities':{'canEdit':False}}])
     with pytest.raises(S.StorageError): store.connection_health()
+
+
+def test_photo_time_is_validated_and_saved(payload):
+    payload['photos'][0]['photographedTime']='14:35:20'
+    plan=make_plan(payload)
+    assert plan['report']['photos'][0]['photographedTime']=='14:35:20'
+    store=store_without_network();store.completed=Mock(return_value=(123,False));store.file=Mock(return_value={});store.verify_photo=Mock(return_value=True);store.json=Mock()
+    store.finish(plan)
+    row=store.json.call_args.kwargs['json']['requests'][2]['appendCells']['rows'][0]['values']
+    assert row[16]['userEnteredValue']['stringValue']=='14:35:20'
+    payload['photos'][0]['photographedTime']='25:99'
+    with pytest.raises(ValueError,match='photo time'): make_plan(payload)
+
+
+def test_v2_sheet_appends_time_column_without_rewriting_existing_columns():
+    store=store_without_network()
+    store.json=Mock(side_effect=[{'sheets':[{'properties':{'title':'Reports','sheetId':0}},{'properties':{'title':'Photos','sheetId':1,'gridProperties':{'columnCount':16}}}]}, {'values':[S.REPORT_HEADERS]},{'values':[S.V2_PHOTO_HEADERS]}, {}, {}])
+    store.sheet_layout()
+    assert store.json.call_args.args[1].endswith('Photos!Q1:Q1')
+    assert store.json.call_args.kwargs['json']['values']==[['Photo time (local)']]

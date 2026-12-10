@@ -23,9 +23,10 @@ function setup(fetch=async()=>({ok:false,json:async()=>({})})){
   }};
   const window={addEventListener(){},recordMetadata:{read:async()=>({failed:true})}};
   const navigator={geolocation:{getCurrentPosition(success,error){error({code:1});}}};
+  const layers=[];const layer=(point)=>{const result={point,addTo(){layers.push(this);return this;},bindTooltip(){},setLatLng(p){this.point=p;return this;},setRadius(r){this.radius=r;return this;}};return result;};const L={circle:layer,circleMarker:layer};
   const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,autoSave,writeDraft,setDatabase(v){database=v;},loadConnection,startAnotherPhoto,showSubmitted,report,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
-  vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
-  return {...window.selectionTest,get,related,document};
+  vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,L,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
+  return {...window.selectionTest,get,related,document,navigator,layers};
 }
 
 test('access selection adds multiple spots, promotes another primary, and removes the last spot',()=>{
@@ -203,4 +204,28 @@ test('submission confirmation names the site or every spot served by access',()=
   s.showSubmitted();assert.equal(s.get('submitted-sites').textContent,'Site: Sample');
   s.state.submitted=null;s.state.recordType='access';s.toggleAccessSite('b');s.get('access-name').value='Beach stairs';
   s.state.submitted={};s.showSubmitted();assert.equal(s.get('submitted-sites').textContent,'Beach stairs · Serves: Sample, Outfall');
+});
+
+
+test('camera entry suggests editable device date and time when metadata is absent',async()=>{
+  const s=setup();await s.addPhotos([{name:'camera.jpg',type:'image/jpeg',size:123}],true);
+  assert.equal(s.state.photos[0].dateSource,'camera');
+  assert.match(s.state.photos[0].photographedTime,/^\d{2}:\d{2}:\d{2}$/);
+  const uploaded=setup();await uploaded.addPhotos([{name:'old.jpg',type:'image/jpeg',size:123}]);
+  assert.equal(uploaded.state.photos[0].photographedTime,'');assert.equal(uploaded.state.photos[0].coordinateOverride,undefined);
+});
+
+
+test('live dot tracks separately, centers only once, and ignores fixes after stop',()=>{
+  const s=setup();let onFix,cleared,centers=0;
+  s.navigator.geolocation.watchPosition=success=>{onFix=success;return 7;};
+  s.navigator.geolocation.clearWatch=id=>{cleared=id;};
+  s.setMap({stop(){return this;},setView(){centers++;},removeLayer(){}});
+  s.get('locate-me').events.click();
+  onFix({timestamp:Date.now(),coords:{latitude:37,longitude:-122,accuracy:12}});
+  onFix({timestamp:Date.now(),coords:{latitude:37.1,longitude:-122,accuracy:15}});
+  assert.equal(centers,1);assert.equal(s.layers.length,2);assert.equal(s.state.location,null);assert.equal(s.state.photos.length,0);
+  s.get('locate-me').events.click();assert.equal(cleared,7);
+  onFix({timestamp:Date.now(),coords:{latitude:39,longitude:-122,accuracy:5}});
+  assert.equal(s.layers.length,2);assert.equal(s.get('locate-me').attrs['aria-pressed'],'false');
 });

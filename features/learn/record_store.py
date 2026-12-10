@@ -28,6 +28,8 @@ REPORT_HEADERS = ['Report ID', 'Photo date', 'Photographer', 'Site ID', 'Site', 
 PHOTO_HEADERS = ['Report ID', 'Photo ID', 'Site ID', 'Photo date', 'Photographer', 'Purpose', 'Caption', 'Original filename', 'Stored filename', 'Drive file', 'SHA-256']
 LEGACY_PHOTO_HEADERS = list(PHOTO_HEADERS)
 PHOTO_HEADERS += ['Observations', 'Latitude', 'Longitude', 'Coordinate source', 'GPS accuracy (m)']
+V2_PHOTO_HEADERS = list(PHOTO_HEADERS)
+PHOTO_HEADERS += ['Photo time (local)']
 REQUIRED = ('FLASK_SECRET_KEY', 'RECORD_GOOGLE_CLIENT_ID', 'RECORD_GOOGLE_CLIENT_SECRET', 'RECORD_GOOGLE_REFRESH_TOKEN', 'RECORD_SHEET_ID')
 
 
@@ -149,9 +151,12 @@ def validate_report(data, inventory):
         photographer = text(photo.get('photographer', '' if per_photo else data.get('photographer')), 100, True)
         precise = photo_location(photo.get('coordinateOverride'))
         date_source = photo.get('dateSource', 'manual')
-        if date_source not in ('exif', 'manual', 'suggested'):
+        if date_source not in ('exif', 'manual', 'suggested', 'camera'):
             raise ValueError('Invalid photo date source.')
-        out.append({'photographer': photographer, 'photographedOn': str(photo_date), 'dateSource': date_source,
+        photo_time = text(photo.get('photographedTime', ''), 8)
+        if photo_time and not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?', photo_time):
+            raise ValueError('Invalid photo time.')
+        out.append({'photographedTime': photo_time, 'photographer': photographer, 'photographedOn': str(photo_date), 'dateSource': date_source,
                     'observations': text(photo.get('observations', ''), 4000), 'coordinateOverride': precise,
                     'id': uuid(photo.get('id')), 'name': name, 'mime': MIMES[ext], 'size': size,
                     'purpose': purpose, 'caption': text(photo.get('caption', ''), 300),
@@ -240,9 +245,9 @@ class GoogleStore:
             raise StorageError('The collection folder is unavailable or uploads are not permitted. Check its Drive access.')
         if sheet.get('trashed') or not sheet.get('capabilities', {}).get('canEdit'):
             raise StorageError('The collection Sheet is unavailable or cannot be edited. Check its Drive access.')
-        data = self.json('GET', f'{SHEETS}/{self.sheet}/values:batchGet', params={'ranges': ['Reports!A1:M1', 'Photos!A1:P1']}, timeout=8)
+        data = self.json('GET', f'{SHEETS}/{self.sheet}/values:batchGet', params={'ranges': ['Reports!A1:M1', 'Photos!A1:Q1']}, timeout=8)
         tables = [r.get('values', []) for r in data.get('valueRanges', [])]
-        if len(tables) != 2 or not all(tables) or tables[0][0] != REPORT_HEADERS or tables[1][0] not in (PHOTO_HEADERS, LEGACY_PHOTO_HEADERS):
+        if len(tables) != 2 or not all(tables) or tables[0][0] != REPORT_HEADERS or tables[1][0] not in (PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, V2_PHOTO_HEADERS):
             raise StorageError('Collection Sheet columns need coordinator review.')
         return {'ok': True, 'message': 'Google authorization, folder access, and Sheet access checked. No test files were created.'}
 
@@ -261,10 +266,14 @@ class GoogleStore:
             raise StorageError('The Google Sheet needs Reports and Photos tabs. Ask the coordinator to finish setup.')
         for name, headers in [('Reports', REPORT_HEADERS), ('Photos', PHOTO_HEADERS)]:
             values = self.json('GET', f"{SHEETS}/{self.sheet}/values/{name}!A1:{chr(64+len(headers))}1").get('values', [])
-            if name == 'Photos' and values == [LEGACY_PHOTO_HEADERS]:
+            if name == 'Photos' and values in ([LEGACY_PHOTO_HEADERS], [V2_PHOTO_HEADERS]):
+                properties = next(s['properties'] for s in meta['sheets'] if s['properties']['title'] == 'Photos')
+                columns = properties.get('gridProperties', {}).get('columnCount', len(PHOTO_HEADERS))
+                if columns < len(PHOTO_HEADERS):
+                    self.json('POST', f'{SHEETS}/{self.sheet}:batchUpdate', json={'requests': [{'appendDimension': {'sheetId': tabs['Photos'], 'dimension': 'COLUMNS', 'length': len(PHOTO_HEADERS)-columns}}]})
                 # Append fields only after verifying the entire legacy header. Preserve existing rows.
-                self.json('PUT', f'{SHEETS}/{self.sheet}/values/Photos!L1:P1',
-                          params={'valueInputOption': 'RAW'}, json={'values': [PHOTO_HEADERS[len(LEGACY_PHOTO_HEADERS):]]})
+                self.json('PUT', f'{SHEETS}/{self.sheet}/values/Photos!{chr(65+len(values[0]))}1:Q1',
+                          params={'valueInputOption': 'RAW'}, json={'values': [PHOTO_HEADERS[len(values[0]):]]})
                 values = [PHOTO_HEADERS]
             if not values or values[0] != headers:
                 raise StorageError('The Google Sheet headers need coordinator review before submitting.')
@@ -377,7 +386,7 @@ class GoogleStore:
             precise = photo.get('coordinateOverride') or {}
             photo_row.extend([photo.get('observations', ''), precise.get('lat', ''), precise.get('lon', ''),
                         precise.get('source', '') + ('; suggested position, needs review' if precise and r.get('reportType', 'site') == 'site' else ''),
-                        precise.get('accuracy') if precise.get('accuracy') is not None else ''])
+                        precise.get('accuracy') if precise.get('accuracy') is not None else '', photo.get('photographedTime', '')])
         def cells(rows):
             # Explicit stringValue prevents spreadsheet formula injection in volunteer text.
             return [{'values': [{'userEnteredValue': {'stringValue': str(v)}} for v in row]} for row in rows]

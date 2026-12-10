@@ -27,7 +27,7 @@ function jpeg() {
 }
 test('vendored parser extracts date and west-hemisphere GPS from actual JPEG bytes',async()=>{
   const bytes=jpeg();const result=await read({arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)},'2026-12-05');
-  assert.equal(result.failed,false);assert.equal(result.photographedOn,'2026-11-30');
+  assert.equal(result.failed,false);assert.equal(result.photographedOn,'2026-11-30');assert.equal(result.photographedTime,'23:59:59');
   assert.ok(Math.abs(result.coordinateOverride.lat-37.78805556)<0.000001);
   assert.ok(Math.abs(result.coordinateOverride.lon+122.49166667)<0.000001);
   assert.equal(result.coordinateOverride.source,'exif');
@@ -35,4 +35,11 @@ test('vendored parser extracts date and west-hemisphere GPS from actual JPEG byt
 test('unreadable images fail gracefully without fabricated metadata',async()=>{
   const result=await read({arrayBuffer:async()=>new ArrayBuffer(12)},'2026-12-05');
   assert.equal(result.failed,true);assert.equal(result.photographedOn,null);assert.equal(result.coordinateOverride,null);
+});
+
+
+test('photo time is never invented for old uploads and rejects invalid clock values',()=>{
+  assert.equal(normalize({},'2026-12-05').photographedTime,null);
+  assert.equal(normalize({DateTimeOriginal:'2026:11:30 25:99:00'},'2026-12-05').photographedTime,null);
+  assert.equal(normalize({DateTimeOriginal:'2026:11:30 00:01:02'},'2026-12-05').photographedTime,'00:01:02');
 });

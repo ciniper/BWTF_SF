@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 from datetime import date
-from features.learn.record_store import GoogleStore, StorageError, SHEETS, REPORT_HEADERS, PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, text, photo_location, uuid
+from features.learn.record_store import GoogleStore, StorageError, SHEETS, REPORT_HEADERS, PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, V2_PHOTO_HEADERS, text, photo_location, uuid
 from shared.clock import now_pacific
 
 TAB = 'Photo management'
@@ -42,9 +42,9 @@ def latest_edits(rows):
 
 
 def read_catalog(store, inventory):
-    data = store.json('GET', f'{SHEETS}/{store.sheet}/values:batchGet', params={'ranges': ['Reports!A1:M10001', 'Photos!A1:P10001']})
+    data = store.json('GET', f'{SHEETS}/{store.sheet}/values:batchGet', params={'ranges': ['Reports!A1:M10001', 'Photos!A1:Q10001']})
     tables = [r.get('values', []) for r in data.get('valueRanges', [])]
-    if len(tables) != 2 or any(not t or len(t) >= 10001 for t in tables) or tables[0][0] != REPORT_HEADERS or tables[1][0] not in (PHOTO_HEADERS, LEGACY_PHOTO_HEADERS):
+    if len(tables) != 2 or any(not t or len(t) >= 10001 for t in tables) or tables[0][0] != REPORT_HEADERS or tables[1][0] not in (PHOTO_HEADERS, LEGACY_PHOTO_HEADERS, V2_PHOTO_HEADERS):
         raise StorageError('Collection headers or size need coordinator review.')
     tab, audit = management_rows(store); edits = latest_edits(audit)
     reports = {r[0]: dict(zip(REPORT_HEADERS, r)) for r in tables[0][1:] if len(r) >= 10}
@@ -84,7 +84,7 @@ def read_catalog(store, inventory):
         if edit:
             details.update(edit['details'])
         photos.append({'reportId': row[0], 'photoId': row[1], 'siteId': p['Site ID'], 'site': r['Site'],
-                       'accessName': access_name, 'relatedSiteIds': sorted(related), 'category': 'access' if access else 'site',
+                       'photographedTime': p.get('Photo time (local)', ''), 'accessName': access_name, 'relatedSiteIds': sorted(related), 'category': 'access' if access else 'site',
                        'driveUrl': p['Drive file'], 'fileId': match[1], 'storedFilename': p['Stored filename'],
                        'checksum': p['SHA-256'], 'revision': edit['revision'] if edit else 0,
                        'editedAt': edit['editedAt'] if edit else None, 'editor': edit['editor'] if edit else None, **details})

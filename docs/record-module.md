@@ -303,3 +303,5 @@ the photo step, and focuses its heading. Step one stays available for correction
 Saved drafts with photos reveal step two automatically without dropping data.
 
 Drafts save automatically after edits and when the page is backgrounded, using a serialized IndexedDB write queue. Storage errors leave an explicit warning. After a confirmed submission, Add another photo retains the photographer and site/access selection with a fresh report ID. Coordinator connection checks read Google permissions and Sheet headers without creating test files; they do not guarantee a later upload will succeed.
+
+Live location is opt-in via Show my location. A watch renders a distinct dot and accuracy circle, centers once, and stops on background/page exit or explicit stop. It never assigns photo coordinates. Photo capture time is read from EXIF and editable as local wall time (no UTC conversion); camera input without metadata suggests the device date/time when the camera returns. Existing uploaded images without time retain a blank time. Photos appends column Q, Photo time (local), after validating legacy 11- or 16-column headers. No original image bytes are altered.

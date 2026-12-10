@@ -12,6 +12,7 @@
   state.plan = null; state.submitted = null;
   const markers = new Map();
   let markerLeaders;
+  let liveWatch=null, liveDot=null, liveAccuracy=null, liveRequest=0;
   let submitting=false, draftTimer, revision=0, writeQueue=Promise.resolve();
   const markDirty = () => { if(restoring || state.plan || state.submitted)return; dirty=true;revision++;clearTimeout(draftTimer);draftTimer=setTimeout(autoSave,1200); };
   const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
@@ -201,6 +202,30 @@
     nearby.forEach(candidate=>{const button=el('button',`${candidate.name} · ${candidate.kind==='sample'?'Sampling spot':'Outfall'}`);button.type='button';button.addEventListener('click',()=>choose(candidate.id));list.append(button);});
     L.popup({maxWidth:280}).setLatLng([site.lat,site.lon]).setContent(list).openOn(map);
   }
+  function stopLiveLocation(){
+    liveRequest++;
+    if(liveWatch!==null)navigator.geolocation?.clearWatch(liveWatch);
+    liveWatch=null;if(liveDot)map?.removeLayer(liveDot);if(liveAccuracy)map?.removeLayer(liveAccuracy);
+    liveDot=null;liveAccuracy=null;$('locate-me').textContent='Show my location';$('locate-me').setAttribute('aria-pressed','false');
+  }
+  $('locate-me').addEventListener('click',()=>{
+    if(liveWatch!==null){stopLiveLocation();$('live-location-status').textContent='';return;}
+    if(!map || !navigator.geolocation){$('live-location-status').textContent='Live location unavailable. You can still choose a site.';return;}
+    let centered=false;const request=++liveRequest;
+    $('live-location-status').textContent='Finding your location…';$('locate-me').textContent='Stop live location';$('locate-me').setAttribute('aria-pressed','true');
+    liveWatch=navigator.geolocation.watchPosition(position=>{
+      if(request!==liveRequest)return;
+      const {latitude,longitude,accuracy}=position.coords;
+      if(Date.now()-position.timestamp>30000 || !Number.isFinite(accuracy))return;
+      const point=[latitude,longitude];
+      if(!liveDot){liveAccuracy=L.circle(point,{radius:accuracy,color:'#0079ba',weight:1,fillOpacity:0.1,interactive:false}).addTo(map);liveDot=L.circleMarker(point,{radius:7,color:'#fff',weight:3,fillColor:'#0079ba',fillOpacity:1,interactive:false}).addTo(map);liveDot.bindTooltip('Your current location');}
+      else{liveDot.setLatLng(point);liveAccuracy.setLatLng(point).setRadius(accuracy);}
+      if(!centered){map.stop().setView(point,16,{animate:false});centered=true;}
+      $('live-location-status').textContent=`Your location · accuracy about ${Math.round(accuracy)} m. The circle shows uncertainty; this does not set the photo location.`;
+    },error=>{if(request!==liveRequest)return;stopLiveLocation();$('live-location-status').textContent=error.code===1?'Location permission declined. You can still choose a site.':'Could not update your location. Tap Show my location to retry.';},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopLiveLocation();$('live-location-status').textContent='';}});
+  window.addEventListener('pagehide',stopLiveLocation);
   function setupMap() {
     if (!window.L) { $('map-status').textContent = 'Map unavailable. Choose a site from the dropdown.'; return; }
     map = L.map('record-map', {zoomSnap:0.1, scrollWheelZoom:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([37.775,-122.485],13);
@@ -218,6 +243,7 @@
     $('show-all').addEventListener('click', fitVisibleSites);
   }
   function revealPhotoStep(focus=true){
+    stopLiveLocation();$('live-location-status').textContent='';
     state.photoStep=true; $('photo-step').hidden=false;$('next-photo').hidden=true;
     $('selection-step').hidden=true;$('selection-summary').hidden=false;
     $('selection-summary-text').textContent=(accessMode()?'Parking & access · ':'Site · ')+(selectedIds().map(id=>sites.get(id)?.name).join(', ') || $('site-name').value || 'New spot');
@@ -296,13 +322,19 @@
       }
       field('photographer','Photographer','text',100,true);
       field('photographedOn','Date photographed','date',null,true);
-      const dateHelp=el('p',photo.dateSource==='exif'?'Date from photo metadata — edit if needed.':photo.dateSource==='manual'?'Date edited by volunteer.':'No usable capture date found; check the suggested date.','field-help'); fields.append(dateHelp);
+      const timeInput=field('photographedTime','Time photographed (optional, local time)','time',null);timeInput.step=1;
+      const dateHelp=el('p',photo.dateSource==='exif'?'Date from photo metadata — edit if needed.':photo.dateSource==='manual'?'Date edited by volunteer.':photo.dateSource==='camera'?'Device date/time when the camera returned — check against when you took the photo.':'No usable capture date found; check the suggested date.','field-help'); fields.append(dateHelp);
       if(photo.metadataFailed)fields.append(el('p','Could not read this photo’s metadata. You can enter its date and location yourself.','field-help'));
 
       field('observations','Notes/Observations (optional)','textarea',4000);
       const locationSection=el('section',undefined,'photo-location'); locationSection.setAttribute('aria-label',`Location for photo ${index+1}`); locationSection.append(el('h4','Location (optional)'));
       const summary=el('p',locationDescription(photo.coordinateOverride),'field-help');
-      if(photo.coordinateOverride?.source==='exif')summary.append(' · Adjust if the site or access point is elsewhere.');
+      if(photo.coordinateOverride?.source==='exif')summary.append(' · From this photo, not your current position. Camera GPS may be inaccurate or mark where you stood; check the map before saving.');
+      if(photo.coordinateOverride?.source==='exif' && state.location && Number.isFinite(state.location.lat)){
+        const point=photo.coordinateOverride,ref=state.location;
+        const metres=111320*Math.hypot(point.lat-ref.lat,(point.lon-ref.lon)*Math.cos(ref.lat*Math.PI/180));
+        if(metres>1000)summary.append(' · This GPS is more than 1 km from the selected site. Check that it belongs to this photo and adjust if needed.');
+      }
       const edit=el('button',photo.coordinateOverride?'Adjust precise location':'Add precise location (optional)','record-secondary'); edit.type='button'; edit.id=`location-${photo.id}`;
       const host=el('div',undefined,'photo-picker-host');
       edit.addEventListener('click',()=>beginPicker(photo,host));
@@ -317,7 +349,10 @@
     });
     lockPending();
   }
-  async function addPhotos(files) {
+  async function addPhotos(files, fromCamera=false) {
+    const cameraReturned=new Date();
+    const deviceDate=`${cameraReturned.getFullYear()}-${String(cameraReturned.getMonth()+1).padStart(2,'0')}-${String(cameraReturned.getDate()).padStart(2,'0')}`;
+    const deviceTime=cameraReturned.toTimeString().slice(0,8);
     if (state.plan || state.submitted || readingPhotos) return;
     readingPhotos = true; $('choose-photos').disabled = true; $('take-photo').disabled = true;
     $('metadata-status').textContent = 'Reading photo dates and GPS on this device…';
@@ -330,14 +365,14 @@
       if (state.photos.some(p => p.file.name === file.name && p.file.size === file.size && p.file.lastModified === file.lastModified)) { errors.push(`${file.name} is already added.`); continue; }
       const metadata = await window.recordMetadata.read(file, config.today);
       const previous = state.photos.at(-1);
-      state.photos.push({photographer: previous?.photographer || state.defaultPhotographer || '', photographedOn: metadata.photographedOn || previous?.photographedOn || config.today, dateSource: metadata.photographedOn ? 'exif' : 'suggested', metadataFailed: metadata.failed, observations: '', coordinateOverride: metadata.coordinateOverride, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
+      state.photos.push({photographer: previous?.photographer || state.defaultPhotographer || '', photographedOn: metadata.photographedOn || (fromCamera?deviceDate:config.today), photographedTime:metadata.photographedTime || (fromCamera&&!metadata.photographedOn?deviceTime:''), dateSource: metadata.photographedOn ? 'exif' : fromCamera?'camera':'suggested', metadataFailed: metadata.failed, observations: '', coordinateOverride: metadata.coordinateOverride, id: crypto.randomUUID(), file, purpose: accessMode() ? 'access' : 'overview', caption: '', url: URL.createObjectURL(file)});
     }
     $('photo-error').textContent = errors.join(' '); renderPhotos(); markDirty();
     } finally { readingPhotos = false; $('choose-photos').disabled = false; $('take-photo').disabled = false; $('metadata-status').textContent = ''; lockPending(); }
   }
   $('choose-photos').addEventListener('click', () => $('photo-files').click());
   $('take-photo').addEventListener('click', () => $('camera-file').click());
-  for (const id of ['photo-files', 'camera-file']) $(id).addEventListener('change', e => { addPhotos(Array.from(e.target.files)); e.target.value = ''; });
+  for (const id of ['photo-files', 'camera-file']) $(id).addEventListener('change', e => { addPhotos(Array.from(e.target.files),id==='camera-file'); e.target.value = ''; });
 
   function report() {
     const first = state.photos[0];
@@ -364,7 +399,7 @@
     if(state.legacyNotes)content.append(el('p',`Earlier record notes: ${state.legacyNotes}`));
     data.photos.forEach((photo,i)=>{
       const row=el('div',undefined,'review-photo');row.append(preview(state.photos[i]));
-      const detail=el('div');detail.append(el('strong',`Photo ${i+1} · ${photo.photographer}`),el('p',photo.photographedOn),el('p',photo.observations,'review-copy'),el('p',locationDescription(photo.coordinateOverride)),el('p',`Planned filename: ${photo.proposedFilename}`,'field-help'));
+      const detail=el('div');detail.append(el('strong',`Photo ${i+1} · ${photo.photographer}`),el('p',`${photo.photographedOn}${photo.photographedTime?' · '+photo.photographedTime+' local time':''}`),el('p',photo.observations,'review-copy'),el('p',locationDescription(photo.coordinateOverride)),el('p',`Planned filename: ${photo.proposedFilename}`,'field-help'));
       row.append(detail);content.append(row);
     });
     $('save-status').textContent='';$('review-dialog').showModal();
@@ -510,7 +545,7 @@
       if (!state.plan) {
         $('save-status').textContent = 'Preparing original photos…';
         const data = report();
-        data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, dateSource:p.dateSource, observations:p.observations, coordinateOverride:p.coordinateOverride,
+        data.photos = await Promise.all(data.photos.map(async p => ({id: p.id, name: p.file.name, size: p.file.size, purpose: p.purpose, caption: p.caption, photographer:p.photographer, photographedOn:p.photographedOn, photographedTime:p.photographedTime, dateSource:p.dateSource, observations:p.observations, coordinateOverride:p.coordinateOverride,
           sha256: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await p.file.arrayBuffer()))).map(b => b.toString(16).padStart(2, '0')).join('')})));
         state.plan = (await api('plan', data)).plan;
         lockPending(); await writeDraft(report()).catch(()=>{});

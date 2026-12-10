@@ -36,7 +36,7 @@
     filtered.slice(0,limit).forEach(p=>{
       const card=node('article',undefined,'managed-photo'),img=node('img');img.loading='lazy';img.alt=p.title;img.referrerPolicy='no-referrer';img.src=`https://drive.google.com/thumbnail?id=${encodeURIComponent(p.fileId)}&sz=w400`;
       img.addEventListener('error',()=>img.replaceWith(node('div','Preview unavailable · open original in Drive','photo-preview-fallback')),{once:true});
-      const body=node('div',undefined,'photo-content');body.append(node('h3',p.title),node('p',p.category==='access'?`Parking & access · serves ${p.relatedSiteIds.length} ${p.relatedSiteIds.length===1?'spot':'spots'}`:p.site),node('p',`${p.photographedOn} · ${p.photographer}`));
+      const body=node('div',undefined,'photo-content');body.append(node('h3',p.title),node('p',p.category==='access'?`Parking & access · serves ${p.relatedSiteIds.length} ${p.relatedSiteIds.length===1?'spot':'spots'}`:p.site),node('p',`${p.photographedOn}${p.photographedTime ? ' · '+p.photographedTime+' local time' : ''} · ${p.photographer}`));
       if(p.category==='access'){if(p.accessName)body.append(node('p',p.accessName,'access-name'));const served=node('ul',undefined,'served-sites');servedNames(p).forEach(name=>served.append(node('li',name)));body.append(served);}
       body.append(node('p',`${p.archived?'Archived · ':''}${p.duplicate?'Duplicate flagged · ':''}${p.review==='none'?'No location':(p.review==='approved'?'Coordinates reviewed':`Location: ${p.review}`)}`,'photo-badges'));
       if(p.location)body.append(node('p',`${p.location.lat}, ${p.location.lon}`));
