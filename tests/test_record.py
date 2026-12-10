@@ -79,7 +79,7 @@ def test_registered_page_and_siblings(client):
     assert response.status_code == 200
     assert b'Collect a sample' in response.data and b'Record' in response.data
     assert b'capture="environment"' in response.data
-    assert b'Google submissions' not in response.data  # runtime connection status is fetched, not guessed
+    assert b'id="connection-status">Checking the photo collection connection' in response.data  # runtime status, not build-title text
     assert b'name="conditions"' not in response.data
 
 
