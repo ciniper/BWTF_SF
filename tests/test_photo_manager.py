@@ -151,3 +151,35 @@ def test_catalog_uses_uploaded_filename_until_coordinator_sets_a_label():
     photos, _, _ = M.read_catalog(store_catalog(audit), INVENTORY)
     assert photos[0]['title'] == 'Updated label'
     assert photos[0]['storedFilename'] == 'stored.jpg'
+
+
+def test_research_report_is_admin_only_and_does_not_fetch_on_page_load(client):
+    assert client.get('/api/record/manage/research').status_code == 401
+    assert client.get('/api/record/manage/research/chunk?index=0').status_code == 401
+    with client.session_transaction() as sess: sess['alerts_unlocked'] = True
+    with patch('features.learn.photo_manager_routes.GoogleStore') as store:
+        assert b'Open research report' in client.get('/alerts/photos').data
+        manifest = client.get('/api/record/manage/research')
+        assert manifest.status_code == 200 and manifest.json['size'] > 8_000_000
+        assert client.get('/api/record/manage/research/chunk?index=-1').status_code == 400
+        assert client.get('/api/record/manage/research/chunk?index=999').status_code == 400
+        store.assert_not_called()
+
+
+def test_research_chunks_are_bounded_and_reject_unexpected_drive_response(client):
+    from features.learn.photo_manager_routes import REPORT
+    with client.session_transaction() as sess: sess['alerts_unlocked'] = True
+    last = (REPORT['size'] - 1) // REPORT['chunkSize']
+    start = last * REPORT['chunkSize']; end = REPORT['size'] - 1
+    body = b'x' * (end - start + 1)
+    upstream = Mock(status_code=206, headers={'Content-Range':f'bytes {start}-{end}/{REPORT["size"]}'})
+    upstream.iter_content.return_value = [body]
+    with patch('features.learn.photo_manager_routes.GoogleStore') as store:
+        store.return_value.request.return_value = upstream
+        response = client.get(f'/api/record/manage/research/chunk?index={last}&fileId=untrusted')
+        assert response.status_code == 200 and response.data == body
+        assert store.return_value.request.call_args.args[1].endswith(REPORT['fileId'])
+        assert store.return_value.request.call_args.kwargs['headers']['Range'] == f'bytes={start}-{end}'
+        upstream.close.assert_called_once()
+        upstream.status_code = 200
+        assert client.get('/api/record/manage/research/chunk?index=0').status_code == 502

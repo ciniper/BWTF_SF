@@ -1,13 +1,18 @@
 """Admin-only photo management API; public submission access never authorizes edits."""
 import hmac
+import json
+from pathlib import Path
 from functools import wraps
 import requests
-from flask import current_app, jsonify, render_template, request, session
+from flask import Response, current_app, jsonify, render_template, request, session
 from shared.clock import now_pacific
 from features.learn.record import record_sites
 from features.learn.record_routes import csrf
-from features.learn.record_store import GoogleStore, StorageError, configured
+from features.learn.record_store import DRIVE, GoogleStore, StorageError, configured
 from features.learn.photo_manager import read_catalog, save_edit
+
+
+REPORT = json.loads(Path(__file__).with_name("research_report.json").read_text())
 
 
 def register(app, gated_page):
@@ -37,6 +42,39 @@ def register(app, gated_page):
             except (StorageError, requests.RequestException):
                 return jsonify(error='Google could not confirm this operation. Refresh to check the saved state before retrying.'), 502
         return wrapped
+
+    @app.get('/api/record/manage/research')
+    @manager
+    def research_manifest():
+        return jsonify(REPORT)
+
+    @app.get('/api/record/manage/research/chunk')
+    @manager
+    def research_chunk():
+        # Fixed reviewed file only: never proxy caller-supplied Drive IDs/URLs.
+        index = request.args.get('index', type=int)
+        count = (REPORT['size'] + REPORT['chunkSize'] - 1) // REPORT['chunkSize']
+        if index is None or not 0 <= index < count:
+            return jsonify(error='Invalid report section.'), 400
+        start = index * REPORT['chunkSize']
+        end = min(start + REPORT['chunkSize'], REPORT['size']) - 1
+        upstream = GoogleStore().request('GET', DRIVE + '/files/' + REPORT['fileId'],
+            params={'alt': 'media'}, headers={'Range': f'bytes={start}-{end}'}, stream=True)
+        try:
+            if upstream.status_code != 206 or upstream.headers.get('Content-Range') != f'bytes {start}-{end}/{REPORT["size"]}':
+                raise StorageError('Unexpected report response.')
+            chunks, size = [], 0
+            for chunk in upstream.iter_content(64 * 1024):
+                size += len(chunk)
+                if size > end - start + 1:
+                    raise StorageError('Report section is too large.')
+                chunks.append(chunk)
+            if size != end - start + 1:
+                raise StorageError('Report section is incomplete.')
+            return Response(b''.join(chunks), mimetype='application/octet-stream',
+                headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+        finally:
+            upstream.close()
 
     @app.get('/api/record/manage/health')
     @manager
