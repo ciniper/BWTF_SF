@@ -14,9 +14,9 @@ from features.learn import collect as C  # noqa: E402
 
 def test_pins_decode_to_the_beaches_they_name():
     want = {"ob-lincoln": (37.763917, -122.511667), "ob-vicente": (37.737917, -122.508222),
-            "china": (37.788167, -122.49175), "aquatic": (37.807194, -122.422861)}
+            "china": (37.788167, -122.49175), "baker": (37.79088, -122.48594), "aquatic": (37.807194, -122.422861)}
     view = {s["key"]: s for s in C.sites_view()}
-    assert [s["n"] for s in C.SITES] == [1, 2, 3, 4] and set(view) == set(want)
+    assert [s["n"] for s in C.SITES] == [1, 2, 3, 4, 5] and set(view) == set(want)
     for k, (lat, lon) in want.items():
         assert (view[k]["lat"], view[k]["lon"]) == (lat, lon), k
         assert view[k]["maps"] == f"https://www.google.com/maps/search/?api=1&query={lat},{lon}"
@@ -135,9 +135,9 @@ def test_routes_render_and_refuse_bad_input():
         bad = c.get("/api/learn/conditions?site=nowhere&date=2026-10-08&time=10:00")
         far = c.get("/api/learn/conditions?site=china&date=2020-01-01&time=10:00")
     assert "{{" not in h and "{%" not in h and "<h1>Collect</h1>" in h and '<meta name="robots" content="noindex">' in h
-    assert h.count('class="pick"') == 4 and h.count('class="sec site-card"') == 4 and h.count("https://www.google.com/maps/search/?api=1&amp;query=") == 4
+    assert h.count('class="pick"') == 5 and h.count('class="sec site-card"') == 5 and h.count("https://www.google.com/maps/search/?api=1&amp;query=") == 5
     pressed = lambda page: re.findall(r'class="pick" data-site="([\w-]+)" aria-pressed="true"', page)
-    assert h.count("Photo of the sampling spot coming soon") == 1 and h.count("learn/sites/") == 6 and pressed(h) == []   # China Beach's placeholder; six photos
+    assert h.count("Photo of the sampling spot coming soon") == 0 and h.count("learn/sites/") == 10 and pressed(h) == []
     # pick a site first (2026-10-18): no site shows until one is picked; ?site= opens on one, the others stay hidden
     shown = lambda page: re.findall(r'<section class="sec site-card" data-site="([\w-]+)">', page)
     assert shown(h) == [] and '<section class="sec" id="sheet" hidden>' in h and 'id="pick-hint">' in h
@@ -157,7 +157,7 @@ def test_site_photos_exist_and_say_what_they_show():
             path = ROOT / "app/static/learn/sites" / file
             assert path.exists() and path.stat().st_size < 400_000, file          # web-sized, no 4 MB originals
             assert caption and caption[0].isupper() and not caption.endswith("."), file
-    assert [len(s["photos"]) for s in C.SITES] == [2, 2, 0, 2]                       # China Beach still wants one
+    assert [len(s["photos"]) for s in C.SITES] == [2, 2, 2, 2, 2]
     assert all("outfall" in s["photos"][-1][1] for s in C.SITES if s["key"].startswith("ob-"))   # the concrete platforms are the outfalls, the spot is the surf off them
     html = (ROOT / "app/templates/learn/collect.html").read_text()
     assert "s.photos" in html and "figcaption" in html and "learn/sites/" in html and "s.photo }}" not in html

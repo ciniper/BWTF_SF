@@ -25,9 +25,37 @@ function setup(fetch=async()=>({ok:false,json:async()=>({})})){
   const navigator={geolocation:{getCurrentPosition(success,error){error({code:1});}}};
   const layers=[];const layer=(point)=>{const result={point,addTo(){layers.push(this);return this;},bindTooltip(){},setLatLng(p){this.point=p;return this;},setRadius(r){this.radius=r;return this;}};return result;};const L={circle:layer,circleMarker:layer};
   const source=readFileSync('app/static/record.js','utf8').replace('  init();\n  loadConnection();\n  loadCoverage();',`window.selectionTest={state,selectedIds,selectSite,toggleAccessSite,nextPhotoStep,revealPhotoStep,siteHidden,nearbySites,offsetSamplingPoint,siteZone,zoomZone,lockPending,addPhotos,markDirty,autoSave,writeDraft,setDatabase(v){database=v;},loadConnection,startAnotherPhoto,showSubmitted,report,setMap(v){map=v;},setCoverage(v){coverage=v;}};`);
-  vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,L,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
+  vm.runInNewContext(source,{document,window,crypto:webcrypto,Blob,fetch,AbortSignal,L,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},navigator,console,setTimeout:()=>1,clearTimeout(){},structuredClone});
   return {...window.selectionTest,get,related,document,navigator,layers};
 }
+
+test('unconfigured submissions explain the disabled button inside review',async()=>{
+  const s=setup(async()=>({ok:true,json:async()=>({enabled:false,csrf:'test'})}));
+  await s.loadConnection();
+  assert.equal(s.get('submit-record').disabled,true);
+  assert.match(s.get('review-connection-status').textContent,/not configured/);
+  assert.equal(s.get('retry-connection').hidden,false);
+});
+
+test('failed connection can retry without losing the photo and disables stale credentials',async()=>{
+  let fail=false;
+  const s=setup(async()=>{if(fail)throw new Error('offline');return {ok:true,json:async()=>({enabled:true,csrf:'test'})};});
+  s.state.photos=[{id:'retained'}];
+  await s.loadConnection();assert.equal(s.get('submit-record').disabled,false);
+  fail=true;await s.loadConnection();
+  assert.equal(s.get('submit-record').disabled,true);
+  assert.match(s.get('review-connection-status').textContent,/Could not connect/);
+  fail=false;await s.get('retry-connection').events.click();
+  assert.equal(s.get('submit-record').disabled,false);
+  assert.equal(s.get('retry-connection').hidden,true);
+  assert.equal(s.state.photos[0].id,'retained');
+});
+
+test('connection recheck never enables an already submitted record',async()=>{
+  const s=setup(async()=>({ok:true,json:async()=>({enabled:true,csrf:'test'})}));
+  s.state.submitted={};await s.loadConnection();
+  assert.equal(s.get('submit-record').disabled,true);
+});
 
 test('access selection adds multiple spots, promotes another primary, and removes the last spot',()=>{
   const s=setup();s.state.recordType='access';s.toggleAccessSite('a');s.toggleAccessSite('b');
