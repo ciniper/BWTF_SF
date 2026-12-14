@@ -20,6 +20,8 @@ _ESRI_CREDIT = "Tiles &copy; <a href=\"https://www.esri.com/\">Esri</a> &mdash; 
 _OSM_CREDIT = "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
 
 BASEMAPS: dict[str, dict] = {
+    "esri_imagery": {"label": "Esri satellite imagery", "url": _ESRI.format(service="World_Imagery"),
+                     "options": {"maxZoom": 20, "attribution": 'Source: <a href="https://www.esri.com/">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community'}},
     # E — chosen: OSM-like colours, no peak triangles, no red highways, sparse labels
     "esri_topo": {"label": "Esri World Topo Map", "url": _ESRI.format(service="World_Topo_Map"),
                   "options": {"maxZoom": 18, "attribution": _ESRI_CREDIT}},

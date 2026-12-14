@@ -1,0 +1,1119 @@
+{
+  "date": "2026-12-09",
+  "registry_commit": "fefbfaefef4f523203eec76e8aa75d9deeef4b6d",
+  "sources": {
+    "ocean": [
+      "2019 adopted Oceanside permit, Table 2",
+      "https://19january2021snapshot.epa.gov/sites/static/files/2019-10/documents/rb_adopted_order_9-12-19_r2-2019-0028_002.pdf#page=1"
+    ],
+    "bay": [
+      "2013 Bayside tentative order, Table 2 (draft)",
+      "https://www.waterboards.ca.gov/rwqcb2/board_info/agendas/2013/August/SFSWPCP/TO.pdf#page=1"
+    ],
+    "g4": [
+      "NewFields 2019 G4 study, Table 1, PDF p.10",
+      "https://semspub.epa.gov/work/09/100022196.pdf#page=10"
+    ],
+    "sensitive": [
+      "SFPUC 2018 Bayside Sensitive Areas Report",
+      "https://baykeeper.org/wp-content/uploads/2024/10/SFPUC-Sensitive-Areas-Report-2018.pdf"
+    ],
+    "rehab": [
+      "SFPUC outfall rehabilitation projects",
+      "https://www.sfpuc.gov/construction-contracts/construction-projects/outfallprojects"
+    ],
+    "pierce": [
+      "SFPUC July 2020 approved minutes, PDF p.7",
+      "https://www.sfpuc.gov/sites/default/files/about-us/agendas-minutes/SFPUC%20Commission%202020%20July%2014%20Approved%20Minutes.pdf#page=7"
+    ],
+    "notice": [
+      "Baykeeper March 2024 notice, pp.6\u20137",
+      "https://baykeeper.org/wp-content/uploads/2024/03/SFPUC-2024.03.06-Notice-Letter-FINAL.pdf#page=6"
+    ],
+    "exhibits": [
+      "Baykeeper notice with exhibits, PDF p.113",
+      "https://baykeeper.org/sites/default/files/image_upload/images/2024.03.06%20Baykeeper%20SFPUC%20Notice%20Letter%20w%20Exhs.pdf#page=113"
+    ],
+    "laguna": [
+      "SFPUC Laguna Street project and labeled image",
+      "https://www.sfpuc.gov/construction-contracts/construction-projects/laguna-street-csd"
+    ],
+    "storms": [
+      "SFPUC: Vicente and Islais Creek North footage",
+      "https://www.sfpuc.gov/about-us/news/our-sewer-system-and-storms"
+    ],
+    "loc": [
+      "Library of Congress: Mile Rock photographs and captions",
+      "https://tile.loc.gov/storage-services/master/pnp/habshaer/ca/ca1900/ca1999/data/ca1999cap.pdf"
+    ],
+    "baker": [
+      "SFPUC Q1 FY23\u201324 report, Baker repairs, PDF p.76",
+      "https://www.sfpuc.gov/sites/default/files/documents/WWE_Quarterly-Q1_FY23-24.pdf#page=76"
+    ],
+    "sansome": [
+      "SFPUC Q4 FY23\u201324 report, PDF p.70",
+      "https://www.sfpuc.gov/sites/default/files/documents/WWE%20Q4%20FY23-24%20Quarterly%20Report_4Web.pdf#page=70"
+    ],
+    "lincoln": [
+      "SF Surfrider: Lincoln Outfall sampling-site photograph",
+      "https://sf.surfrider.org/news/activist-spotlight-kyle-leftridge?hs_amp=true"
+    ],
+    "merced": [
+      "Construction presentation: Lake Merced Outfall Repair, PDF p.69",
+      "https://www.goldengate.org/assets/1/6/prime_presentations3.pdf#page=69"
+    ],
+    "sea": [
+      "SFPUC Sea Cliff sewer improvements",
+      "https://www.sfpuc.gov/about-us/news/pumped-upgrades-sea-cliff-sewer-improvements"
+    ],
+    "archive": [
+      "SFPL DPW photograph collection finding aid",
+      "https://sfpl.org/sites/default/files/uploads/files/1/3/SFP%2026%20DPW%20Photo%20Coll.pdf"
+    ],
+    "sunny": [
+      "SFPUC 2010 master plan summary, Figure 3-5",
+      "https://www.gestaltgraphics.com/docs/SFSSSummary.pdf"
+    ],
+    "jackson": [
+      "SFPUC Jackson Street rehabilitation video",
+      "https://www.youtube.com/watch?v=yhF_zKj3JQE"
+    ],
+    "pier14": [
+      "SF Planning Pier 14 / Bay Bridge site plan, PDF p.3",
+      "https://sfmea.sfplanning.org/2010.0493E_DEIR5pt2.pdf#page=3"
+    ]
+  },
+  "sites": [
+    {
+      "id": "CSD-001",
+      "name": "Lake Merced",
+      "feed_name": "LAKE MERCED",
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Fort Funston, Ocean Beach)",
+      "lat": 37.71528,
+      "lon": -122.50444,
+      "stations": [
+        "4601",
+        "4602"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "Fort Funston posted on 68% of active snapshots; the three Ocean Beach structures fired together in every 2016-17 storm, so the OB split among them is by geography.",
+      "photo_status": "Photo lead",
+      "photo_source": "merced",
+      "photo_note": "Named repair photo in an indexed construction presentation. Full document access failed during review; verify the image before reuse.",
+      "reference": [
+        37.71528,
+        -122.50444
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Lake Merced Outfall Repair: construction view, not a surveyed outlet fix.",
+          "credit": "Power Engineering Construction Co.; presentation hosted by Golden Gate Bridge District, slide 69. Capture date unspecified.",
+          "url": "https://www.goldengate.org/assets/1/6/prime_presentations3.pdf#page=69"
+        }
+      ]
+    },
+    {
+      "id": "CSD-002",
+      "name": "Vicente",
+      "feed_name": "VICENTE",
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Vicente St., Ocean Beach)",
+      "lat": 37.73778,
+      "lon": -122.50806,
+      "stations": [
+        "4603",
+        "4606",
+        "4602"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "Named video",
+      "photo_source": "storms",
+      "photo_note": "SFPUC explicitly identifies Vicente in its outfall footage. Useful moving-image evidence; not a still-photo GPS fix.",
+      "reference": [
+        37.73778,
+        -122.50806
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Vicente Outfall during storm conditions, November 30, 2012 (two views).",
+          "credit": "SFPUC, 2014 Efficacy of CSD Controls, Figure 3-3, PDF p.26.",
+          "url": "https://yosemite.epa.gov/oa/EAB_Web_Docket.nsf/Attachments%20By%20ParentFilingId/6902FF67C454755F8525851F004BCA73/%24FILE/Att%20%2314%20AR%20%23%2063%202014%20SFPUC%20Efficacy%20of%20CSD%20Controls.pdf#page=26"
+        }
+      ]
+    },
+    {
+      "id": "CSD-003",
+      "name": "Lincoln",
+      "feed_name": "LINCOLN",
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Lincoln Way, Ocean Beach)",
+      "lat": 37.76389,
+      "lon": -122.51167,
+      "stations": [
+        "4605",
+        "4604",
+        "4606"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "Site-context photo",
+      "photo_source": "lincoln",
+      "photo_note": "Surfrider caption identifies the Lincoln Outfall testing site and volunteers. This does not establish the exact pipe mouth.",
+      "reference": [
+        37.76389,
+        -122.51167
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Volunteers at the Lincoln Outfall testing site. Site context; does not fix the exact pipe-mouth position.",
+          "credit": "Guru Khalsa / SF Surfrider, Activist Spotlight: Kyle Leftridge. Capture date unspecified.",
+          "url": "https://sf.surfrider.org/news/activist-spotlight-kyle-leftridge?hs_amp=true"
+        }
+      ]
+    },
+    {
+      "id": "CSD-004",
+      "name": "Mile Rock",
+      "feed_name": null,
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Mile Rock)",
+      "lat": 37.78472,
+      "lon": -122.51028,
+      "stations": [
+        "4607"
+      ],
+      "evidence": "permit + geography",
+      "note": "Lands End; never fired in the 2016-17 archive. Nearest station is China Beach (1.7 km). Previously (wrongly) mapped to Ocean Beach / Fort Funston.",
+      "photo_status": "Identified historic photos",
+      "photo_source": "loc",
+      "photo_note": "1994 HAER captions identify the outfall portal (photo 8) and overview (photo 1). Historic identification; present condition still needs a visit.",
+      "reference": [
+        37.78472,
+        -122.51028
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-005",
+      "name": "Sea Cliff #1",
+      "feed_name": null,
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (China Beach)",
+      "lat": 37.78778,
+      "lon": -122.49167,
+      "stations": [
+        "4607"
+      ],
+      "evidence": "permit + geography",
+      "note": "Discharges at China Beach per permit.",
+      "photo_status": "Context only",
+      "photo_source": "sea",
+      "photo_note": "Sea Cliff project imagery is relevant to the neighborhood and pumps; no verified photograph of CSD-005\u2019s discharge mouth found.",
+      "reference": [
+        37.78778,
+        -122.49167
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-006",
+      "name": "Sea Cliff Brick Sewer",
+      "feed_name": null,
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Baker Beach)",
+      "lat": 37.78944,
+      "lon": -122.48778,
+      "stations": [
+        "4610",
+        "4608"
+      ],
+      "evidence": "permit + geography",
+      "note": "",
+      "photo_status": "Context only",
+      "photo_source": "sea",
+      "photo_note": "Sea Cliff project imagery does not distinguish this brick-sewer mouth from CSD-007. Do not assign a generic Baker Beach photo to both.",
+      "reference": [
+        37.78944,
+        -122.48778
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-007",
+      "name": "Sea Cliff #2",
+      "feed_name": "SEA CLIFF II",
+      "facility": "Oceanside",
+      "report_basin": "Oceanside",
+      "basin": "Westside",
+      "receiving_water": "Pacific Ocean (Baker Beach)",
+      "lat": 37.78944,
+      "lon": -122.48694,
+      "stations": [
+        "4610",
+        "4609",
+        "4608"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "n=14 active snapshots: Lobos Creek 100%, Baker East 86%, Baker West 86%, China Beach 0%.",
+      "photo_status": "Context only",
+      "photo_source": "sea",
+      "photo_note": "No independently identified outlet photo found. Pump-station and shoreline imagery alone cannot distinguish the neighboring structures.",
+      "reference": [
+        37.78944,
+        -122.48694
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-009",
+      "name": "Baker Street",
+      "feed_name": "BAKER STREET CSD09",
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Marina Beach (North Shore basin)",
+      "lat": 37.808056,
+      "lon": -122.446667,
+      "stations": [
+        "4612",
+        "4611"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "Marina structures (009/010/011) fired only together with the Embarcadero ones (Dec 2016), when all four North Shore stations posted; Marina vs Embarcadero split is by geography.",
+      "photo_status": "Identified interior photo",
+      "photo_source": "baker",
+      "photo_note": "Report identifies the Baker repair project and repaired backflow valves. Interior machinery view, not a shoreline locator.",
+      "reference": [
+        37.808056,
+        -122.446667
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Baker Street: repaired frame and backflow prevention valves. Interior machinery view.",
+          "credit": "SFPUC Q1 FY2023\u201324, PDF p.76. Capture date unspecified.",
+          "url": "https://www.sfpuc.gov/sites/default/files/documents/WWE_Quarterly-Q1_FY23-24.pdf#page=76"
+        }
+      ]
+    },
+    {
+      "id": "CSD-010",
+      "name": "Pierce Street",
+      "feed_name": "PIERCE STREET CSD10",
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Marina Beach (North Shore basin)",
+      "lat": 37.806944,
+      "lon": -122.44,
+      "stations": [
+        "4612",
+        "4611"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": "pierce",
+      "photo_note": "Search found closure documentation, not a clearly identified present-day outlet photo.",
+      "reference": [
+        37.806944,
+        -122.44
+      ],
+      "priority": "High",
+      "finding": "Lifecycle flag missing: 2020 commission minutes approve decommissioning; 2024 Baykeeper notice reports completion in May 2021. Confirm latest asset status before presenting as active.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-011",
+      "name": "Laguna Street",
+      "feed_name": "LAGUNA STREET CSD11",
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Yacht Harbor #2 (North Shore basin)",
+      "lat": 37.811667,
+      "lon": -122.43189,
+      "stations": [
+        "4612",
+        "4611"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "Identified image",
+      "photo_source": "laguna",
+      "photo_note": "SFPUC labels an image as the Laguna Street CSD Outfall. Use the original project page for context and current work.",
+      "reference": [
+        37.811667,
+        -122.43189
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Laguna Street outfall, identified by SFPUC on the project page.",
+          "credit": "SFPUC, Laguna Street CSD project. Capture date unspecified.",
+          "url": "https://www.sfpuc.gov/construction-contracts/construction-projects/laguna-street-csd"
+        },
+        {
+          "caption": "Damaged riprap under and around Laguna CSD.",
+          "credit": "SFPUC Q4 FY2023\u201324, PDF p.72. Capture date unspecified.",
+          "url": "https://www.sfpuc.gov/sites/default/files/documents/WWE%20Q4%20FY23-24%20Quarterly%20Report_4Web.pdf#page=72"
+        }
+      ]
+    },
+    {
+      "id": "CSD-013",
+      "name": "Beach Street",
+      "feed_name": "BEACH STREET CSD13",
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Pier 39 (North Shore basin)",
+      "lat": 37.808333,
+      "lon": -122.406667,
+      "stations": [
+        "4613",
+        "4614"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "Search found project and permit references, but no individually verified Beach Street outlet photograph.",
+      "reference": [
+        37.808333,
+        -122.406667
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-015",
+      "name": "Sansome Street",
+      "feed_name": "SANSOME STREET CSD15",
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Pier 31 (North Shore basin)",
+      "lat": 37.806667,
+      "lon": -122.403056,
+      "stations": [
+        "4613",
+        "4614"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": "sansome",
+      "photo_note": "Previous lead corrected: Q4 FY23\u201324 p.70 depicts Brannan, not Sansome.",
+      "reference": [
+        37.806667,
+        -122.403056
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-017",
+      "name": "Jackson Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Pier 3 (North Shore basin)",
+      "lat": 37.798333,
+      "lon": -122.39472,
+      "stations": [
+        "4614",
+        "4613"
+      ],
+      "evidence": "permit + geography",
+      "note": "Fired in CIWQS records but no feed name seen in the archive.",
+      "photo_status": "Named video",
+      "photo_source": "jackson",
+      "photo_note": "SFPUC project video names work under the Jackson Street CSD structure. Construction context; outlet visibility not verified.",
+      "reference": [
+        37.798333,
+        -122.39472
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-018",
+      "name": "Howard Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Pier 14 (Central basin)",
+      "lat": 37.793056,
+      "lon": -122.39,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "permit + geography",
+      "note": "Embarcadero south of the Bay Bridge; no station within 2 km \u2014 grouped with Mission Creek per the CIWQS basin.",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "Named rehabilitation project is a follow-up source; generic Pier 14 photographs are not confirmed outlet images.",
+      "reference": [
+        37.793056,
+        -122.39
+      ],
+      "priority": "Review",
+      "finding": "Location note says south of Bay Bridge, but the permit identifies Pier 14, north of the bridge. Correct descriptive text separately from coordinate verification.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-022",
+      "name": "Third Street",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.777222,
+      "lon": -122.389444,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "SFPUC names Third & Berry rehabilitation, but no individually verified outlet image found in this search.",
+      "reference": [
+        37.777222,
+        -122.389444
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-023",
+      "name": "Fourth Street North",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.775556,
+      "lon": -122.391389,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "SFPUC names Fourth & Berry rehabilitation. Bridge and creek photographs were not accepted as outlet identification.",
+      "reference": [
+        37.775556,
+        -122.391389
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-024",
+      "name": "Fifth Street North",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.773889,
+      "lon": -122.393889,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "No clearly labeled individual outlet photograph found. Mission Creek overview imagery cannot reliably distinguish nearby structures.",
+      "reference": [
+        37.773889,
+        -122.393889
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-025",
+      "name": "Sixth Street North",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.771944,
+      "lon": -122.396111,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "Photo lead",
+      "photo_source": "exhibits",
+      "photo_note": "Exhibit D labels a March 2023 SFPUC photo as discharge at 6th and Berry. Likely north-side structure; CSD number is not in the caption.",
+      "reference": [
+        37.771944,
+        -122.396111
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": [
+        {
+          "caption": "Sixth & Berry discharge and floating debris, March 14, 2023. Probable CSD-025 association; caption does not identify the CSD number.",
+          "credit": "SFPUC photo reproduced in Baykeeper notice, Exhibit D, PDF p.113.",
+          "url": "https://baykeeper.org/sites/default/files/image_upload/images/2024.03.06%20Baykeeper%20SFPUC%20Notice%20Letter%20w%20Exhs.pdf#page=113"
+        }
+      ]
+    },
+    {
+      "id": "CSD-026",
+      "name": "Division Street",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.770278,
+      "lon": -122.3975,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "The feed reports the Mission Creek structures as one 'MISSION CREEK' flag; the Mission Creek station was posted on 47% of active snapshots.",
+      "photo_status": "Archive lead",
+      "photo_source": "archive",
+      "photo_note": "Finding aid lists Division Street sewer-outfall photograph 520 (April 12, 1912). Historical structure identity requires checking the original.",
+      "reference": [
+        37.770278,
+        -122.3975
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-027",
+      "name": "Sixth Street South",
+      "feed_name": "MISSION CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Mission Creek)",
+      "basin": "Central",
+      "receiving_water": "Mission Creek",
+      "lat": 37.771389,
+      "lon": -122.395,
+      "stations": [
+        "4618"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "No confirmed Sixth Street South image found. Do not reuse the Sixth & Berry north-side lead as this site.",
+      "reference": [
+        37.771389,
+        -122.395
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-029",
+      "name": "Mariposa Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Central Basin",
+      "lat": 37.764722,
+      "lon": -122.385278,
+      "stations": [
+        "4620"
+      ],
+      "evidence": "permit + geography",
+      "note": "Permit prints the latitude without a decimal (37764722); decimal restored. Crane Cove Park station (150 m) did not exist in 2016, so no observation.",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "Mariposa rehabilitation documentation is available; no individually verified outlet photo found.",
+      "reference": [
+        37764722.0,
+        -122.385278
+      ],
+      "priority": "Review",
+      "finding": "Draft table prints invalid latitude 37764722. Registry sensibly restores the decimal to 37.764722; keep this correction explicitly documented.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-030",
+      "name": "20th Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Central Basin",
+      "lat": 37.761111,
+      "lon": -122.38,
+      "stations": [
+        "4620"
+      ],
+      "evidence": "permit + geography",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "Search returned planning and waterfront context, not a labeled 20th Street discharge-mouth photograph.",
+      "reference": [
+        37.761111,
+        -122.38
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-030A",
+      "name": "22nd Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Central Basin",
+      "lat": 37.757778,
+      "lon": -122.380278,
+      "stations": [
+        "4620"
+      ],
+      "evidence": "permit + geography",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "Search returned planning and waterfront context, not a labeled 22nd Street outlet photograph.",
+      "reference": [
+        37.757778,
+        -122.380278
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-031",
+      "name": "Third Street North",
+      "feed_name": "ISLAIS CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Islais Creek",
+      "lat": 37.747778,
+      "lon": -122.386111,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "Do not confuse Third Street North with the separately identified Islais Creek North footage.",
+      "reference": [
+        37.747778,
+        -122.386111
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-031A",
+      "name": "Islais Creek North",
+      "feed_name": "ISLAIS CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Islais Creek",
+      "lat": 37.747778,
+      "lon": -122.3875,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "n=44 active snapshots: Islais Creek posted 93%; no other station attributable.",
+      "photo_status": "Named video",
+      "photo_source": "storms",
+      "photo_note": "SFPUC explicitly identifies Islais Creek North in its discharge footage.",
+      "reference": [
+        37.747778,
+        -122.3875
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-032",
+      "name": "Marin Street",
+      "feed_name": "ISLAIS CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Islais Creek",
+      "lat": 37.748611,
+      "lon": -122.390833,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "Search found infrastructure documents and unrelated Marin Street works. No confirmed CSD-032 photograph.",
+      "reference": [
+        37.748611,
+        -122.390833
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-033",
+      "name": "Selby Street",
+      "feed_name": "ISLAIS CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Islais Creek",
+      "lat": 37.747778,
+      "lon": -122.390833,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "No individually identified Selby Street outfall image found.",
+      "reference": [
+        37.747778,
+        -122.390833
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-035",
+      "name": "Third Street South",
+      "feed_name": "ISLAIS CREEK",
+      "facility": "Bayside",
+      "report_basin": "Central (Islais Creek)",
+      "basin": "Southeast",
+      "receiving_water": "Islais Creek",
+      "lat": 37.747222,
+      "lon": -122.386111,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "No confirmed photo",
+      "photo_source": null,
+      "photo_note": "No confirmed Third Street South photograph. Nearby bridge imagery is insufficient.",
+      "reference": [
+        37.747222,
+        -122.386111
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-037",
+      "name": "Evans Avenue",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Southeast",
+      "basin": "Southeast",
+      "receiving_water": "India Basin",
+      "lat": 37.735833,
+      "lon": -122.373889,
+      "stations": [
+        "4619"
+      ],
+      "evidence": "permit + geography",
+      "note": "India Basin has no monitoring station; nearest is Islais Creek (1.8 km).",
+      "photo_status": "No confirmed photo",
+      "photo_source": "rehab",
+      "photo_note": "Named Evans rehabilitation project is a useful follow-up. Treatment-plant and street-renovation photos are different assets.",
+      "reference": [
+        37.735833,
+        -122.373889
+      ],
+      "priority": "Routine",
+      "finding": "Coordinate transcription matches checked table; exact outlet position remains unverified.",
+      "embedded_photos": []
+    },
+    {
+      "id": "CSD-040",
+      "name": "Griffith Street",
+      "feed_name": "YOSEMITE",
+      "facility": "Bayside",
+      "report_basin": "Southeast",
+      "basin": "Southeast",
+      "receiving_water": "Yosemite Creek",
+      "lat": 37.723056,
+      "lon": -122.382222,
+      "stations": [
+        "4615",
+        "4616",
+        "4617"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "YOSEMITE flag: Windsurfer Circle, Sunnydale Cove, Jackrabbit Beach posted 100% (n=6).",
+      "photo_status": "Identified site photos",
+      "photo_source": "g4",
+      "photo_note": "Figure 4, PDF p.42: labeled Griffith 040 drawing, aerial and outlet photograph; visually checked.",
+      "reference": [
+        37.723056,
+        -122.382222
+      ],
+      "priority": "High",
+      "finding": "Permit-derived pin differs from the 2019 G4 engineering location. Compare the proposed location with outlet photos and a field fix before moving it.",
+      "candidate": {
+        "lat": 37.72504464655613,
+        "lon": -122.38199739013959,
+        "distance_m": 221.6088487209608,
+        "x": 6017400,
+        "y": 2091940
+      },
+      "embedded_photos": [
+        {
+          "caption": "Griffith CSD-040: Aerial context.",
+          "credit": "NewFields, May 2019 G4 study, Figure 4, PDF p.42. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=42"
+        },
+        {
+          "caption": "Griffith CSD-040: Outlet / shoreline view.",
+          "credit": "NewFields, May 2019 G4 study, Figure 4, PDF p.42. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=42"
+        }
+      ]
+    },
+    {
+      "id": "CSD-041",
+      "name": "Yosemite Avenue",
+      "feed_name": "YOSEMITE",
+      "facility": "Bayside",
+      "report_basin": "Southeast",
+      "basin": "Southeast",
+      "receiving_water": "Yosemite Creek",
+      "lat": 37.723889,
+      "lon": -122.385556,
+      "stations": [
+        "4615",
+        "4616",
+        "4617"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "",
+      "photo_status": "Identified site photos",
+      "photo_source": "g4",
+      "photo_note": "Figure 5, PDF p.43: labeled Yosemite 041 drawing, aerial and shoreline photograph; visually checked.",
+      "reference": [
+        37.723889,
+        -122.385556
+      ],
+      "priority": "Review",
+      "finding": "Permit-derived pin differs from the 2019 G4 engineering location. Compare the proposed location with outlet photos and a field fix before moving it.",
+      "candidate": {
+        "lat": 37.723661423754415,
+        "lon": -122.3860431149332,
+        "distance_m": 49.82212846968931,
+        "x": 6016220,
+        "y": 2091460
+      },
+      "embedded_photos": [
+        {
+          "caption": "Yosemite CSD-041: Aerial context.",
+          "credit": "NewFields, May 2019 G4 study, Figure 5, PDF p.43. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=43"
+        },
+        {
+          "caption": "Yosemite CSD-041: Outlet / shoreline view.",
+          "credit": "NewFields, May 2019 G4 study, Figure 5, PDF p.43. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=43"
+        }
+      ]
+    },
+    {
+      "id": "CSD-042",
+      "name": "Fitch Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "Southeast",
+      "basin": "Southeast",
+      "receiving_water": "South Basin",
+      "lat": 37.722222,
+      "lon": -122.381944,
+      "stations": [
+        "4615",
+        "4616",
+        "4617"
+      ],
+      "evidence": "permit + geography",
+      "note": "Fired alongside Yosemite/Sunnydale on 2017-01-10; Candlestick trio posted.",
+      "photo_status": "Identified site photos",
+      "photo_source": "g4",
+      "photo_note": "Figure 6, PDF p.44: labeled Fitch 042 drawing, aerial and barred-pipe photograph; visually checked.",
+      "reference": [
+        37.722222,
+        -122.381944
+      ],
+      "priority": "High",
+      "finding": "Permit-derived pin differs from the 2019 G4 engineering location. Compare the proposed location with outlet photos and a field fix before moving it.",
+      "candidate": {
+        "lat": 37.72029644530642,
+        "lon": -122.38346789398271,
+        "distance_m": 252.4413797235574,
+        "x": 6016940,
+        "y": 2090220
+      },
+      "embedded_photos": [
+        {
+          "caption": "Fitch CSD-042: Aerial context.",
+          "credit": "NewFields, May 2019 G4 study, Figure 6, PDF p.44. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=44"
+        },
+        {
+          "caption": "Fitch CSD-042: Outlet / shoreline view.",
+          "credit": "NewFields, May 2019 G4 study, Figure 6, PDF p.44. Photo capture date unspecified.",
+          "url": "https://semspub.epa.gov/work/09/100022196.pdf#page=44"
+        }
+      ]
+    },
+    {
+      "id": "CSD-043",
+      "name": "Sunnydale Avenue",
+      "feed_name": "SUNNYDALE",
+      "facility": "Bayside",
+      "report_basin": "Southeast",
+      "basin": "Southeast",
+      "receiving_water": "Candlestick Cove",
+      "lat": 37.7096,
+      "lon": -122.3899,
+      "stations": [
+        "4615",
+        "4616",
+        "4617"
+      ],
+      "evidence": "observed 2016-17 feed",
+      "note": "Approximate location: permit Table 2 duplicates CSD-002's coordinates (typo); anchored at the Sunnydale Cove station by the Sunnydale Transport/Storage structure.",
+      "photo_status": "Photo lead",
+      "photo_source": "sunny",
+      "photo_note": "Master-plan Figure 3-5 is titled as a Sunnydale backflow device; the app already includes a credited image. Historical source, not a current survey.",
+      "reference": [
+        37.747222,
+        -122.386944
+      ],
+      "priority": "High",
+      "finding": "Current pin is a documented approximation. Draft permit instead prints 37.747222, \u2212122.386944, the Bayside treated-effluent 002/Quint point. Neither is a verified Sunnydale outlet survey. Code comment ambiguously calls this CSD-002.",
+      "embedded_photos": [
+        {
+          "caption": "Sunnydale backflow prevention device. Historical image; does not verify the current approximate pin.",
+          "credit": "SFPUC 2010 Sewer System Master Plan summary, Figure 3-5; credited image already in the app.",
+          "url": "https://www.gestaltgraphics.com/docs/SFSSSummary.pdf"
+        }
+      ]
+    },
+    {
+      "id": "CSD-119",
+      "name": "Baker Street",
+      "feed_name": null,
+      "facility": "Bayside",
+      "report_basin": "North Shore",
+      "basin": "North Shore",
+      "receiving_water": "Marina Beach (North Shore basin)",
+      "lat": 37.808056,
+      "lon": -122.446667,
+      "stations": [
+        "4612",
+        "4611"
+      ],
+      "evidence": "permit + geography",
+      "note": "Same location as CSD-009 \u2014 id appears in some SMR tables.",
+      "photo_status": "Alias \u2014 same photo leads",
+      "photo_source": "baker",
+      "photo_note": "Same physical-location candidate as CSD-009; do not create a second photo-collection target without resolving the alias.",
+      "reference": null,
+      "priority": "High",
+      "finding": "Duplicate map target: identical coordinates and name to CSD-009; registry explicitly calls this an SMR alias. Record includes both, while Learn excludes 119.",
+      "embedded_photos": []
+    }
+  ],
+  "coordinate_conversion": "Assumed NAD83 California zone III US survey feet (EPSG:2227) to EPSG:4326; source gives NAD83 State Plane feet but omits zone. Candidate only.",
+  "additional_photo_sites": {
+    "CSD-019": [
+      {
+        "caption": "Brannan CSD: existing damaged butterfly discharge valve. This is Brannan, not Sansome.",
+        "credit": "SFPUC Q4 FY2023\u201324, PDF p.70. Capture date unspecified.",
+        "url": "https://www.sfpuc.gov/sites/default/files/documents/WWE%20Q4%20FY23-24%20Quarterly%20Report_4Web.pdf#page=70"
+      }
+    ]
+  },
+  "basemap": {
+    "provider": "Esri World Imagery",
+    "extent": {
+      "xmin": -13624474.561243994,
+      "ymin": 4539818.567681073,
+      "xmax": -13622974.561243994,
+      "ymax": 4540918.567681073,
+      "spatialReference": {
+        "wkid": 102100,
+        "latestWkid": 3857
+      }
+    },
+    "width": 1200,
+    "height": 880,
+    "retrieved": "2026-12-09"
+  }
+}

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from html import escape as _esc
 from flask import render_template
 
-from shared.zones import ZONES
+from shared.zones import ZONES, ZONE_GRID_ORDER
 from shared.clock import days_ago_text, now_pacific
 from shared.risk_levels import LEVELS, level_of, level_of_percent, whole_percent
 
@@ -85,6 +85,7 @@ HUBS = [
              "How San Francisco's sewers meet the shore, how the lab counts bacteria, and a century and a half of the system.",
              "the system · the lab · the record"),
             ("/learn/collect", "Collect", "Where we sample, how to take a sample, and the sheet's conditions.", "four sites · the sheet"),
+            ("/learn/record", "Record", "Document a site with photos, access tips, and notes.", "site photos · volunteer notes"),
         ],
     },
 ]
@@ -114,6 +115,7 @@ NAV_SECTIONS = [
         {"key": "learn", "label": "", "sub": "", "icon": "microscope", "pages": [
             ("/learn", "How it works", ()),
             ("/learn/collect", "Collect a sample", ()),
+            ("/learn/record", "Record", ()),
         ]},
     ]},
 ]
@@ -321,7 +323,7 @@ def hubs_with_facts(facts: dict | None, skip: tuple = ()) -> list[dict]:
 # corner), North Beaches top right (the north shore), Ocean Beach bottom left (the west coast), East Beaches bottom right
 # (the bay). Display only: board["zones"] keeps registry order, which the map, its labels, the layers and the lead's
 # "Discharging: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
-TILE_GRID = ("baker_china", "north", "ocean", "east")
+TILE_GRID = ZONE_GRID_ORDER
 assert set(TILE_GRID) == set(ZONES) and len(TILE_GRID) == len(ZONES), "the tile grid must place every zone once"
 
 _SHORT = (("Ocean Beach at ", "OB "), ("Baker Beach at Lobos Creek", "Baker Lobos"), ("Baker Beach ", "Baker "), ("Crissy Field ", "Crissy "), (" Street Pier", " St Pier"))
