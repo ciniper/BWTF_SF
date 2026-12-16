@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const template = fs.readFileSync(new URL('../app/templates/forecast/page.html', import.meta.url), 'utf8');
 const loader = template.slice(template.indexOf('let loadSeq = 0;'), template.indexOf('\nfunction showPanels('));
-const elements = Object.fromEntries(['riskBanner', 'histLabel', 'timeline', 'detail', 'refreshInfo', 'runAlternative', 'dayView'].map(id => [id, {innerHTML: 'old content', setAttribute() {}}]));
+const elements = Object.fromEntries(['riskBanner', 'histLabel', 'timeline', 'detail', 'refreshInfo', 'dayView'].map(id => [id, {innerHTML: 'old content', setAttribute() {}}]));
 let payload, rendered, beaches;
 const ctx = vm.createContext({
     document: {getElementById: id => elements[id]},

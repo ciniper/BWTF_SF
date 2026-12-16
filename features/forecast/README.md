@@ -192,29 +192,80 @@ Every set on disk, with its description, its five stages and its weights as plai
 Names: overflow models `gb_v1` (trees) and `logit_v1` (weights); stage 2
 versions `v1` (basin composition) and `v2` (outfall split). A set is named by
 its five stages' codes at the time it was made (`shared/lineup.py`,
-STAGES_DESIGN.md Part B 36): the live forecast is `icon-w38-osplit-lt2-bflags`
+STAGES_DESIGN.md Part B 36): one example is `icon-w38-osplit-lt2-bflags`
 (ICON · 38-weight · Outfall split · Linger table 2 · Basin flags). Names before
 2026-10-07 (`logit_v1_s2v2`, `gb_v1`) are in `lineup.RENAMED`. The old release
 label "v4" is retired (2026-09-26).
 
-## On-demand live alternative
+## Live model registry
 
-The live forecast dropdown keeps the promoted model on `/forecast/api/data`
-and its existing refresh/cache/history path. Selecting **Alternative · ECMWF**
-requests `/forecast/api/alternative?model=ecmwf-t9wind3h-osplit-lt2more-bflags`.
-Each request creates an isolated engine, fetches current inputs, and runs the
-saved candidate's five stages. Responses use `Cache-Control: no-store`; the
-alternative does not write forecast snapshots, checkpoints, or change logs.
-It does not poll automatically. **Recompute ECMWF** starts a fresh run.
+The dropdown defaults to the model in `data/models/served.json`. In Supabase,
+`forecast_predictions` holds one current snapshot, generation timestamp and
+refresh lock per model. Row 1 remains the enabled official slot. Its generated
+`promoted` flag is true, and no other row can have that flag. The official
+writer checks the engine stamp and publishes the descriptor's name and lineup
+with the snapshot. When a new model takes that slot, the previous model is
+retained disabled. An existing candidate row for the new model is reused for
+the retired model. Historical roles stay as recorded at issuance.
 
-`live_options.py` is the explicit allowlist; `alternative_forecast.py` supplies
-the runtime. This first candidate changes S1 to ECMWF and keeps the nine-term
-discharge model, outfall split, expanded lingering table, and basin flags.
-Shared volume heads and thresholds are hash-checked: a later promotion that
-changes them requires reviewing this candidate's runtime, rather than silently
-changing its outputs. Missing inputs or an incomplete six-day forecast return
-an unavailable response. Tests cover the real composition with fixture inputs,
-storage isolation, provider selection, request races, and UI recovery.
+The page reads the enabled alternatives' IDs and lineups on page load. Selecting
+one reads its stored snapshot. Both views check for updates every five minutes,
+warn after 45 minutes and stop showing predictions at four hours. A missing
+alternative never starts a computation. The promoted path keeps its existing
+recovery behavior. Without the registry migration only the official model appears.
+
+### Scheduling and failure isolation
+
+The existing official job and feed-triggered refresh still run through
+`/forecast/api/refresh`. Only these official publications write the change log,
+mirror samples or poll deliveries. A separate Supabase job at :05 and :35
+dispatches one POST per enabled alternative to `/forecast/api/refresh-alternative`.
+Each request has a single-use UUID in its body, claimable for three minutes.
+The production handler claims that model's row before loading the engine.
+A stale worker cannot publish over a newer claim. Failed runs leave the last
+successful snapshot and timestamp intact. No additional Vercel cron is needed.
+
+The migration seeds ECMWF. To register another supported model, insert a row
+with its packaged candidate's exact `model_id` and `lineup` JSON and set
+`enabled` to true. Leave the numeric ID to the database. For example,
+`gfs-t9wind3h-osplit-lt2more-bflags` ships with the same supported stages and
+GFS weather. It is not seeded. No per-model migration is required.
+`live_options.py` checks the name, family and five stages against the packaged
+manifest. New providers, unshipped artifacts or new stage implementations
+require code or artifact changes. The engine checks shared volume and threshold
+hashes before running, so review those pins when changing the official artifacts.
+
+### Checkpoints and comparison
+
+`forecast_model_checkpoints` retains the earliest successful result per model,
+Pacific date and slot starting at 00:05, 06:05, 12:05 and 18:05. Old rows
+are marked official, using the recorded name or `legacy-unknown` when unstamped.
+The service-only `forecast_checkpoints` view keeps the original grader's one
+official result per slot, even on a day with a promotion. The official T0
+export and scores are unchanged.
+
+For a read-only comparison export into a new slot directory, run
+
+```bash
+python features/forecast/src/models/export_live_checkpoints.py --output /tmp/live-comparison --slot 0
+```
+
+Each model gets a separate grader-compatible CSV, plus a shared `_roles.csv`
+of issuance times and official status. Supply `--model MODEL_ID` to export one.
+Compare matching issue dates, slots, leads and zones with available observations.
+A missed refresh can leave a gap or a later capture. Keep comparison files
+separate from the official grading input.
+
+### Rollout after approval
+
+The application can ship before the SQL. The migration in
+`db/migrations/20261216000000_live_model_registry.sql` assumes 005, 013, 023 and
+024 are installed and the current official snapshot is ICON or empty. Check
+the configured refresh URL and the official model before applying it. Running
+the migration starts the alternative schedule. Verify the first successful
+publication for each enabled model, one checkpoint per slot, and the official
+view and change log. To pause a candidate, disable its row. Its history stays
+available for evaluation.
 
 ## References
 

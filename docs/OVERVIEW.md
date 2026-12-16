@@ -231,8 +231,9 @@ by hand in the SQL editor with no simulation active.
 | `watcher_config` | key/value: `mode`, `sfpuc_url`, `forecast_refresh_url`, `healthchecks_ping_url`, `alert_from_email`, `brevo_api_key`, `live_corrections`, `keepalive_url` (unused since 013) | hand edits, the operator page | every tick; the forecast's switch and health gate |
 | `watcher_runtime` | one row: last request id, last fetch status, last processed time, tick summary, last error | every tick | the forecast's watcher-health gate |
 | `simulated_cso` | active simulation: station, kind (cso / posted), optional recipient list | `/alerts` simulation controls | the tick, as an overlay on the real feed |
-| `forecast_predictions` | one row: the current forecast snapshot (JSON), generated time, refresh claim | the production refresh | `/forecast/api/data` — every page load |
-| `forecast_checkpoints` (023, 024) | Pacific day × slot (0, 6, 12, 18): the earliest snapshot from 00:05, 06:05, 12:05 and 18:05; slot 0 holds `forecast_history`'s first snapshots back to 2026-09-27 (that table, 012, was dropped in 024) | the production refresh (rpc `bwtf_record_forecast`) | `grade_prospective.py --export` (slot 0, T0 grading) |
+| `forecast_predictions` | One row per live model with lineup, enabled status, promoted flag, snapshot, generation time and lock | Independent scheduled refreshes | Official and alternative live forecast endpoints |
+| `forecast_model_checkpoints` | Earliest snapshot by Pacific date, slot and model, with promotion status at issuance | Official RPC and alternative publication trigger | `export_live_checkpoints.py` for model comparisons |
+| `forecast_checkpoints` (023, 024, now a promoted-only view) | Pacific day × slot (0, 6, 12, 18): the earliest snapshot from 00:05, 06:05, 12:05 and 18:05; slot 0 holds `forecast_history`'s first snapshots back to 2026-09-27 (that table, 012, was dropped in 024) | the production refresh (rpc `bwtf_record_forecast`) | `grade_prospective.py --export` (slot 0, T0 grading) |
 | `feed_station_days` (012) | station-day: raw posted / CSO flags, colours, worst and last classified status, raw station object, tick count | every tick (`bwtf_record_feed_day`) | nothing yet — the watcher's miss/lag rate vs CIWQS |
 | `feed_sample_dates` (018) | one row per (station, sample date): the tick SFPUC's map first showed that sample date, with the station's status and colours at that tick (`approx` = backfilled from 012 to the day; `note` (019) = a hand-entered caveat shown on hover) | every tick (`bwtf_record_feed_day`, on conflict do nothing) | Online Postings Timeline: the blue tick on each sample's bar and the hollow "graded on the map, numbers not yet public" dots; median map lag vs the numbers' lag |
 | `samples` (012) | lab result (station, date, analyte, raw value) with `first_seen_at` and `source` (refresh = real arrival time, backfill = load day; 014); view `samples_lag` | the production refresh (`shared/samples_mirror`) and `--backfill` | nothing yet — results' arrival lag; a backstop if DataSF is down |
@@ -248,7 +249,9 @@ last fetch, process, record feed day, trigger a refresh on a real transition, is
 `bwtf_record_feed_day`, `bwtf_record_forecast_change`, `bwtf_log_error`, `bwtf_forecast_refresh`, `bwtf_keepalive` (defined,
 unscheduled), `set_updated_at`.
 
-Cron: `bwtf-shadow-tick` every minute; `bwtf-forecast-refresh` at :05 and :35 (→ `/forecast/api/refresh`, 55 s timeout).
+`bwtf-shadow-tick` runs every minute. At :05 and :35, `bwtf-forecast-refresh` calls
+`/forecast/api/refresh` and `bwtf-forecast-alternatives` dispatches one request per enabled
+candidate with a 55-second timeout. See the [live registry](../features/forecast/README.md#live-model-registry).
 
 ## 7. Known gaps and cautions
 
