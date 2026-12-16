@@ -85,7 +85,10 @@ def test_public_viewer_projects_pending_capture_without_original_headers(client,
     assert f'{API}/{MID}/images/0' in item["html"]
     assert b"PRIVATE" not in response.data and b"cloudfront" not in response.data and b"RawHtmlBody" not in response.data
     assert response.json["next_cursor"] is None
-    assert client.get("/alerts/api/sfpuc-updates").status_code == 401
+    assert client.get("/alerts/api/sfpuc-updates").status_code == 404
+
+    # Reading a public bulletin must not unlock Admin controls or original images.
+    assert client.post("/alerts/sfpuc-emails/visibility").status_code == 401
     assert client.get(f"/alerts/sfpuc-emails/images/{MID}/0").status_code == 401
 
 
