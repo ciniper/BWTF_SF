@@ -84,7 +84,7 @@ HUBS = [
             ("/learn", "Learn",
              "How San Francisco's sewers meet the shore, how the lab counts bacteria, and a century and a half of the system.",
              "the system · the lab · the record"),
-            ("/learn/collect", "Collect", "Where we sample, how to take a sample, and the sheet's conditions.", "four sites · the sheet"),
+            ("/learn/collect", "Collect", "Where we sample, how to take a sample, and the sheet's conditions.", "five sites · the sheet"),
             ("/learn/record", "Record", "Document a site with photos, access tips, and notes.", "site photos · volunteer notes"),
         ],
     },
