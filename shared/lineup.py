@@ -27,7 +27,8 @@ WORDS = {
     # S1 is the rain a set reads: its weather model's forecast for the days ahead, the gauges for the days before. A
     # part with a rule after the model's id fills a dead gauge's days another way (S1_RAIN; Part B 41)
     "s1": {"icon_seamless": "ICON", "ecmwf_ifs025": "ECMWF", "gfs_seamless": "GFS",
-           "icon_seamless_mrmsfill": "ICON, dead gauges from MRMS"},
+           "icon_seamless_mrmsfill": "ICON, dead gauges from MRMS",
+           "icon_seamless_smrfill": "ICON, dead gauges from SFPUC's own reports"},
     "s2": {"logit_v1": "38-weight", "gb_v1": "Trees", "shared8_nonneg_sfpuc4": "8-term SFPUC",
            # the shared-terms sets on BWTF basins (leaderboard.SHARED_DESIGNS; the count is their bands)
            "logit_v2_shared5": "5-term", "logit_v2_shared6": "6-term", "logit_v2_shared8": "8-term",
@@ -62,7 +63,8 @@ WORDS = {
 # components share a code only when they share their words (the same part under two ids).
 CODES = {
     "geography": {"geo_v1": "", "sfpuc4_v1": "sfpuc"},
-    "s1": {"icon_seamless": "icon", "ecmwf_ifs025": "ecmwf", "gfs_seamless": "gfs", "icon_seamless_mrmsfill": "iconmrms"},
+    "s1": {"icon_seamless": "icon", "ecmwf_ifs025": "ecmwf", "gfs_seamless": "gfs", "icon_seamless_mrmsfill": "iconmrms",
+           "icon_seamless_smrfill": "iconsmr"},
     "s2": {"logit_v1": "w38", "gb_v1": "trees", "shared8_nonneg_sfpuc4": "t8s",
            "logit_v2_shared5": "t5", "logit_v2_shared6": "t6", "logit_v2_shared8": "t8", "logit_v2_half": "t19",
            "logit_v2_four": "four",
@@ -126,7 +128,8 @@ RENAMED = {
 # with GAUGE_RULE, as every set was before Part B 41. The rule changes only the days a dead gauge reads, which S1's
 # own grade leaves out (X-S1-OUTAGE), so an S1 part here scores as its weather model on S1; its rain shows in S2 on.
 GAUGE_RULE = "gauge_outage_v1"                                   # rain_features.GAUGE_OUTAGE_RULE (no imports here)
-S1_RAIN = {"icon_seamless_mrmsfill": ("icon_seamless", "gauge_outage_v2")}
+S1_RAIN = {"icon_seamless_mrmsfill": ("icon_seamless", "gauge_outage_v2"),
+           "icon_seamless_smrfill": ("icon_seamless", "gauge_outage_v3")}
 
 
 def weather_of(s1: str) -> str:

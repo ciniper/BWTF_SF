@@ -1,5 +1,12 @@
 # SF Sewage Overflow Forecast
 
+> **Reading guide (2026-11-29):** this document contains early research ideas and
+> historical reports as well as implementation notes. It is not a description of
+> every currently served model. For installation, use the [root README](../../README.md#installation).
+> For the current served entry points, see `page.py` and `live_dashboard.py`;
+> model changes follow the frozen [stage protocol](STAGES_PROTOCOL.md).
+
+
 Predicts the likelihood of Combined Sewer Overflow (CSO) events in San Francisco based on rainfall models — both historical correlation and real-time forecasts.
 
 ## The Problem
@@ -118,58 +125,29 @@ If models **disagree** at 1-2 days, that itself is a signal worth flagging.
 
 **Key insight**: Westside basin (Ocean Beach) appears to have a **lower overflow threshold** than North Shore, likely due to pipe capacity and storage differences.
 
-## Project Structure
+## Current package and local startup
 
-```
-sf_sewage_forecast/
-├── config/
-│   ├── stations.yaml          # Rain gauge stations & metadata
-│   └── basins.yaml            # Drainage basin thresholds & outfalls
-├── data/
-│   ├── raw/                   # Raw collected data
-│   ├── processed/             # Cleaned, aligned datasets
-│   └── models/                # Trained model artifacts
-├── src/
-│   ├── collectors/
-│   │   ├── nws_rain.py        # NWS/MesoWest rainfall collector
-│   │   ├── wunderground.py    # Weather Underground PWS scraper
-│   │   ├── noaa_met.py        # NOAA met observations (precip)
-│   │   ├── forecast_models.py # GFS/ECMWF forecast data
-│   │   ├── csd_labels.py      # Ground-truth CSD daily labels (data/csd/)
-│   │   └── csd_ciwqs/         # CIWQS SMR scraping pipeline (see its README)
-│   ├── models/
-│   │   ├── cumulative_rain.py # Cumulative rainfall calculator
-│   │   ├── threshold_model.py # Basin-specific CSO threshold model
-│   │   └── forecast.py        # Prediction engine
-│   └── api/
-│       └── predict.py         # Prediction API / CLI
-├── notebooks/
-│   └── 01_exploration.ipynb   # Data exploration & model dev
-├── tests/
-├── requirements.txt
-└── README.md
-```
-
-## Installation
+Run from the **repository root**, using the environment installed by the
+[root setup guide](../../README.md#installation):
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+python -m app.wsgi
 ```
 
-## Quick Start
+Open `/forecast` on the local server. No collector, retraining job, database
+migration, or separate prediction CLI is needed to start the served forecast.
+The old `python -m src.api.predict` startup instruction described an earlier
+standalone layout and is not the current app entry point.
 
-```bash
-# Collect recent rainfall data
-python -m src.collectors.nws_rain
-
-# Collect CSO events from SFPUC
-# CSO events now come from data/csd/ (historical) and the Supabase
-# alert_log written by the pg_cron watcher (live) — no polling script needed
-
-# Run prediction for next 48 hours
-python -m src.api.predict
+```text
+features/forecast/
+  page.py              Flask feature handlers and forecast persistence policy
+  live_dashboard.py    Live inputs and forecast composition
+  src/collectors/      Research and data collection utilities
+  src/models/          Training, scoring, and model comparison utilities
+  data/                Committed data and model artifacts
+  protocols/           Earlier frozen scoring protocols
+  requirements-rain.txt  Optional rainfall research dependencies
 ```
 
 ## Swapping a part (weather model, weights, gauge, basins, live corrections)

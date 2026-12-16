@@ -66,7 +66,7 @@ from train_v2 import (  # noqa: E402  — shared formulas, kept in lockstep
 )
 from csd_labels import APP_BASINS, build_daily_labels, load_events  # noqa: E402
 from impact import compose, smooth_table  # noqa: E402
-from rain_features import GAUGE_OUTAGE_RULE, GAUGE_OUTAGE_V2, INPUT_RULES_LIVE, mask_gauge_outages, masks_outages  # noqa: E402
+from rain_features import GAUGE_OUTAGE_RULE, GAUGE_OUTAGE_V2, GAUGE_OUTAGE_V3, INPUT_RULES_LIVE, mask_gauge_outages, masks_outages  # noqa: E402
 from shared.outfalls import FEED_NAME_TO_OUTFALLS, OUTFALLS  # noqa: E402
 from shared.stations import STATIONS  # noqa: E402
 from shared.zones import ZONES  # noqa: E402
@@ -105,6 +105,11 @@ HOURLY_WIND_CSV = RAW_DIR / "openmeteo_wind_hourly.csv"
 # mrms-daily, Oct 2020 on): what gauge_outage_v2 fills a dead gauge's days with. Refresh it with the gauges.
 MRMS_DAILY_CSV = RAW_DIR / "rain_grids" / "mrms_daily.csv.gz"
 MRMS_CELL_OF_GAUGE = {"SF Downtown": "downtown_gauge", "SF Oceanside": "oceanside_gauge"}
+# SFPUC's own daily total for the Oceanside plant gauge, from its monthly SMRs (collectors/csd_ciwqs/smr_rain.py), Jan 2018
+# on. NOAA's "SF Oceanside" station is this gauge; the NOAA feed drops it for weeks at a time. What gauge_outage_v3 fills
+# those days with, before MRMS.
+SMR_OSP_CSV = RAW_DIR / "sfpuc_osp_daily.csv"
+SMR_GAUGE = "SF Oceanside"
 
 
 def mrms_at_gauges() -> pd.DataFrame:
@@ -126,13 +131,28 @@ def fill_from_mrms(rp: pd.DataFrame, cols: list) -> tuple:
     return out, n
 
 
+def fill_from_smr(rp: pd.DataFrame, cols: list) -> tuple:
+    """(rp with every missing SF Oceanside day read from SFPUC's SMR total for the same gauge where the file has the day,
+    the number filled). Days before Jan 2018 (and any the reports lack) stay missing for the fills after it."""
+    if SMR_GAUGE not in cols:
+        return rp, 0
+    s = pd.read_csv(SMR_OSP_CSV, parse_dates=["date"]).set_index("date")["precip_inches"].reindex(rp.index)
+    out = rp.copy()
+    take = out[SMR_GAUGE].isna() & s.notna()
+    out.loc[take, SMR_GAUGE] = s[take]
+    return out, int(take.sum())
+
+
 def rain_series(source: str, input_rules: list | None = None, older_rain: bool = False) -> tuple:
     """Daily rain (inches) for `source` + fill note. ``input_rules`` may name
     "gauge_outage_v1" (rain_features.GAUGE_OUTAGE_RULE): a dead gauge's
     0.00 run becomes missing before any averaging or filling, so the other
     gauge stands in. "gauge_outage_v2" (GAUGE_OUTAGE_V2): the same runs, read
     from MRMS at the dead gauge's cell where MRMS has the day (fill_from_mrms),
-    the other gauge before. None = the raw record, as v4 was trained.
+    the other gauge before. "gauge_outage_v3" (GAUGE_OUTAGE_V3): the same runs,
+    SF Oceanside's read from SFPUC's own SMR total for that gauge first
+    (fill_from_smr, Jan 2018 on), MRMS second, the other gauge last. None = the
+    raw record, as v4 was trained.
 
     `source` is 'avg' (mean of the two NOAA gauges), a NOAA gauge name
     ('SF Downtown' / 'SF Oceanside'; a missing day takes the other gauge),
@@ -159,6 +179,9 @@ def rain_series(source: str, input_rules: list | None = None, older_rain: bool =
     if older_rain:
         rp, extra["older_rain"] = _with_older_rain(rp, cols)
     if input_rules and GAUGE_OUTAGE_V2["name"] in input_rules:     # the masked days (and missing ones) from MRMS first
+        rp, extra["filled_from_mrms"] = fill_from_mrms(rp, cols)
+    if input_rules and GAUGE_OUTAGE_V3["name"] in input_rules:     # the masked days from the gauge's own SMR total, then MRMS
+        rp, extra["filled_from_smr"] = fill_from_smr(rp, cols)
         rp, extra["filled_from_mrms"] = fill_from_mrms(rp, cols)
     avg = rp[cols].mean(axis=1)
     if source == "avg":
