@@ -1681,6 +1681,8 @@ ALTER TABLE public.alert_pending ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.alert_status_day ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE public.feed_sample_dates ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.feed_station_days ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.forecast_changes ENABLE ROW LEVEL SECURITY;

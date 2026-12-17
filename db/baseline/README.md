@@ -14,6 +14,15 @@ dependencies. This baseline consolidates the 30 repository migrations through
 20 application tables, two views, 27 functions, three triggers, indexes, row
 security and service-role access. It includes no production data or credentials.
 
+All 20 application tables have row-level security enabled. The generator
+adds the production RLS setting omitted by migration 018. For a staging
+branch already initialized from the earlier baseline, the entire correction
+is the following statement. Apply it only to that branch after approval.
+
+```sql
+alter table public.feed_sample_dates enable row level security;
+```
+
 ## Before using it
 
 1. Verify the target is a disposable, data-less **staging branch** by its

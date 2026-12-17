@@ -87,6 +87,8 @@ async function generate(db) {
     const sql = read(name).replace(extensions, '').replace(/^select public\.bwtf_shadow_tick\(\);$/gm, '')
     await db.exec(sql)
   }
+  // Match production. Migration 018 revoked client grants but omitted RLS.
+  await db.exec('alter table public.feed_sample_dates enable row level security;')
   const shape = (await db.query(observationShape)).rows[0].fingerprint
   const schema = await dump(db)
   // All statements for an already-applied observation table are skipped together.
@@ -168,6 +170,9 @@ async function verify(schema, expected, partial) {
       const i = [...actual].findIndex((ch,i) => ch !== expected[i])
       throw Error(`Schema mismatch at ${i}: ${actual.slice(i,i+85)} vs ${expected.slice(i,i+85)}`)
     }
+    const unprotected = await db.query(`select relname from pg_class
+      where relnamespace='public'::regnamespace and relkind in ('r','p') and not relrowsecurity`)
+    assert.deepEqual(unprotected.rows, [], 'Every staging application table must have RLS enabled')
     assert.equal((await db.query('select count(*) from public.subscribers')).rows[0].count, 0)
     assert.equal((await db.query('select count(*) from cron.job')).rows[0].count, 0)
     const config = Object.fromEntries((await db.query('select key, value from watcher_config')).rows.map(r => [r.key,r.value]))
