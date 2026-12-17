@@ -3,15 +3,15 @@
 *Brian, 2026-12-04. Branch `design/sfpuc-osp-fill`. Companion to `SFPUC_GAUGES_PLAN.md` (the survey of SFPUC's
 SMR rain tables and why the rest of that plan stops here) and `RAIN_SOURCES.md` (the earlier grading of rain
 sources, which introduced the MRMS fill). Every number below is printed by
-`venv/bin/python features/forecast/src/models/osp_fill_report.py` from committed files.*
+`venv/bin/python features/forecast/src/models/osp_fill_report.py` from committed files; §7's by
+`osp_promotion_case.py`, which also rebuilds the candidate's day rows.*
 
 ## What this is
 
-The forecast's rain is the two NOAA gauges, SF Downtown and SF Oceanside. The Westside and Southeast overflow
-models are trained on their mean. The Oceanside station goes quiet for weeks at a time, reporting exactly 0.00
+The forecast's rain is the two NOAA gauges, SF Downtown and SF Oceanside. The Westside overflow model (and the
+citywide one) is trained on their mean; the North Shore, Central and Southeast models read Downtown alone. The Oceanside station goes quiet for weeks at a time, reporting exactly 0.00
 through storms; the record has eight such runs since 2018, 341 days. The served set is trained on the raw record:
-through those runs the record says Oceanside had 0.00, and the Westside and Southeast models are fed the mean of
-the two gauges, so on Jan 6 2019 (a 39 MG discharge) the model was fed 0.64 in where the mean should have been
+through those runs the record says Oceanside had 0.00, and the Westside model is fed the mean of the two gauges, so on Jan 6 2019 (a 39 MG discharge) the model was fed 0.64 in where the mean should have been
 1.36, roughly half. Ten of the 65 Westside discharge days since 2018 fall in a dead run: seven of the 51 in the
 training window (through Oct 2025) were learned on half their rain, and the other three are Feb 2026 scoring
 days. They are mid-sized days, 15% of the days and 8% of the volume; the period's three largest (Dec 31 2022,
@@ -62,7 +62,9 @@ Downtown stand-in is in the day-by-day pattern, not the season sum. Feb 2018 is 
 
 ## 3. The discharge days the served set learned with half their rain
 
-The served set trains on the raw record (no input rule). On a dead-run day the two-gauge mean is Downtown over 2.
+The served set trains on the raw record (no input rule). On a dead-run day the Westside model's rain, the two-gauge
+mean, is Downtown over 2. (The Southeast model reads Downtown alone, so its one discharge day inside a run,
+2019-01-16, was trained with its full rain; it is not in this table.)
 
 | day | outfalls | MG | Downtown | NOAA Oceanside | report | mean as trained | mean with the report |
 |---|---|---|---|---|---|---|---|
@@ -77,7 +79,7 @@ The served set trains on the raw record (no input rule). On a dead-run day the t
 | 2026-02-17 | 1 | 0.12 | 0.84 | 0.00 | 0.61 | 0.42 | 0.72 |
 | 2026-02-19 | 3 | 48.10 | 0.77 | 0.00 | 0.79 | 0.39 | 0.78 |
 
-Ten of 65 Westside discharge days since 2018, and one of 21 Southeast days (2019-01-16). Seven of the ten are in
+Ten of 65 Westside discharge days since 2018. Seven of the ten are in
 the served set's training window (through 2025-10-31): 7 of its 51 Westside discharge days, 14%, learned with
 0.2 to 0.6 in where the gauge had 0.3 to 1.5. The three largest in the list (Feb 19 2026, Jan 6 2019, Feb 16
 2026; 48, 39 and 37 MG) are mid-sized for the period, whose largest days (Dec 31 2022, 491 MG; Jan 8 2018, 245;
@@ -143,8 +145,10 @@ Bold: the interval excludes zero. Reading it:
   the North Shore or Central changes, as nothing was changed there.
 - **The post-training window does not move.** Nov 2025 – Aug 2026 holds one dead run (Feb 2026), MRMS and the
   report agree closely on it (4.81 against 4.39 in), and the window's model was in any case trained before it.
-  East is worse one day ahead there (+0.34), the same number the MRMS-fill set showed, from the Southeast model
-  having learned more rain on the shared dead-run days.
+  East is worse one day ahead there (+0.34), the same number the MRMS-fill set showed. The fill never touches the
+  East's rain (its basins read Downtown alone); what differs is that under any input rule Downtown's own four short
+  runs (Mar 2020, Oct 2021, Nov 2024, Apr 2026; 37 days, no discharge day) are read from MRMS or the other gauge
+  where the raw record the served set trained on has 0.00.
 - **Nearly the MRMS-fill result, with the gauge instead of radar.** Part B 40 reported −0.64 and −0.67 for the
   public number one day ahead on the same two windows; this set reads −0.55 and −0.60, with the Westside S2 gain
   on the holdout the same (−0.64 both). The difference is in what fills the days: the gauge's own reading back
@@ -181,13 +185,79 @@ run in progress; `promote.py` refuses the set until then. The other two linger-t
   training record (2016 on) is after Jan 2018 and is covered. The older 2011–2015 rain file, read only by the
   older-reports training path, has its own Oceanside outages in scanned reports; not done.
 
-## 7. Files
+## 7. The promotion case: what would have changed on the page
+
+Protocol §9 wants, beyond the scores, a per-zone shadow-run Δ report the owner has seen (criterion 4; P11, never
+built for any promotion). `osp_promotion_case.py` is that report for this candidate: on every zone-day the stages
+build scored both sets (20,537: the public number, rain known and one day ahead, nothing excluded), the
+probability each would have shown, the risk level at the page's fixed edges, and the outcome. One day ahead is
+scored where an archived forecast exists, Jan 20 2024 on; rain known from Oct 2016. Merged to main as PR 58
+(2026-12-06), the candidate is an option in the Model check's stage builder; nothing served changed.
+
+**Where the five criteria stand** (the build's own statement, `scores.json` → `promotion`): 1 not met (S2 pooled
+on the nine seasons is −0.08, interval through 0: the fill touches 7 of 51 Westside training discharge days and
+no other basin's rain), 2 met (non-inferior post-training, rain known and one day ahead), 3 met (calibration),
+4 is this section, 5 is Chase's. The served set was promoted on 2026-10-07 at the same 2 of 5, with the build's
+per-zone paired table standing in for criterion 4 (STAGES_DESIGN.md item 37).
+
+**What the fill changed in the model.** The served Westside model learned seven of its 51 discharge days with
+half their rain, so it learned that a Westside discharge can follow a 0.6-inch day. With the gauge's own readings
+back, those days read 1.3 to 1.4 inches, and the refit model wants more rain before it raises the number. On the
+page that is a lower probability on wet days that did not discharge, and a slightly lower one on days that did:
+
+| one day ahead | days | discharge days | Δ Brier ×1000 (90% CI) | from quiet days | from discharge days | mean p on discharge days |
+|---|---|---|---|---|---|---|
+| nine seasons, all zones | 1,977 | 77 | −0.55 [−0.90, −0.21] better | −0.64 | +0.09 | 0.681 → 0.675 |
+| nine seasons, Ocean Beach | 506 | 15 | −0.94 [−2.10, +0.22] | −1.13 | +0.19 | 0.661 → 0.645 |
+| holdout, all zones | 2,463 | 85 | −0.60 [−1.01, −0.23] better | −0.87 | +0.27 | 0.651 → 0.641 |
+| holdout, Ocean Beach | 629 | 15 | −1.33 [−2.51, −0.36] better | −2.22 | +0.89 | 0.690 → 0.642 |
+| post-training, all zones | 984 | 41 | +0.06 [−0.20, +0.31] | −0.11 | +0.17 | 0.541 → 0.538 |
+| post-training, Ocean Beach | 248 | 9 | −0.22 [−0.70, +0.29] | −0.45 | +0.23 | 0.496 → 0.491 |
+
+The gain is all on the quiet days (fewer false alarms); the discharge days cost a little back. Baker & China
+moves with Ocean Beach (both fed by the Westside model: −0.51 and −0.66, both clear); North and East barely
+move, as their basins read Downtown alone.
+
+**What a reader of the page would have seen differently.** Risk levels, one day ahead, on the two development
+windows together (the same 2024–25 days are scored in both, with weights refit two ways): 30 zone-days read a
+different level, 16 of them in the outcome's direction. 16 quiet zone-days dropped a level (a false alarm
+removed), 5 rose, 9 discharge zone-days dropped a level and none rose. The nine that dropped are the Jan 31 –
+Feb 5 2024 storm at Ocean Beach and Baker & China (Extreme → High on Jan 31 at 0.94 → 0.75; High → Medium on
+Feb 1, 2 and 5, with the served set itself at 0.51–0.63), one East day at the Medium edge (0.213 → 0.201) and
+one North day at the High edge (0.509 → 0.495). Post-training,
+four days moved, all toward the outcome. The largest single moves are all Ocean Beach quiet days lowered
+(Jan 22 2024: 0.71 → 0.42; Dec 13 2024: 0.52 → 0.31; Mar 29 2024: 0.57 → 0.41).
+
+**The dead-run discharge days themselves barely move at scoring time** (§3's ten days: Ocean Beach Jan 6 2019
+0.75 → 0.82, Nov 18 2023 0.24 → 0.28, Feb 2026 within 0.05): both sets are scored with nearly the full rain
+(the served set reads Downtown through a dead run under `gauge_outage_v1`), so what differs is only what each
+learned. The fill's effect is in the weights, spread over every wet day, not in those ten days' forecasts.
+
+**Two caveats.** (1) The candidate is scored with the gauge's SMR reading through the Feb 2026 run, which the
+live page would not have had (it reads Downtown until the report arrives, as `gauge_outage_v1` does; v3 is v1 on
+a live day). The difference on those days is at most 0.05 of probability (§7 table 7 of the report), so the
+post-training verdicts stand. (2) East one day ahead post-training reads "worse" (+0.34 [+0.06, +0.67]). It is
+four quiet days in Nov–Dec 2025 where the East number rose by 0.01–0.02 from an already high 0.3–0.7, and a
+discharge day lowered by 0.01; the fill never touches the East's rain, and the East weights differ only because
+Downtown's own four short dead runs (37 days, no discharge day) are read from MRMS or the other gauge under any
+input rule where the raw record has 0.00. The MRMS-fill set showed the same +0.34.
+
+**Reading.** The candidate is the served design with one input corrected at its source, and it is better where
+that input matters and flat elsewhere. The protocol's two confirmatory criteria are met, and criterion 1 fails
+for a structural reason (the pooled S2 primary averages the Westside's clear gain, −0.37 and −0.64, over three
+basins the fill cannot touch), the same reason the MRMS fill failed it. The cost is one storm (Jan 31 – Feb 5 2024)
+whose Ocean Beach and Baker & China days would have read one level lower, all still Medium or above, against
+sixteen quiet zone-days that would have read a level lower. Promotion is Chase's call (§9.5): `promote.py iconsmr-t9wind3h-osplit-lt2more-bflags --line 0.25`,
+then the goldens, explorers, the fidelity rescore and a deploy, as `promote.py`'s docstring lists.
+
+## 8. Files
 
 | file | what |
 |---|---|
 | `src/collectors/csd_ciwqs/smr_rain.py` | reads the Westside summary pages → `data/raw/sfpuc_osp_daily.csv` (date, inches, source file, page, attachment id, method) |
 | `data/csd/smr_rain_hand_read.csv` | the scanned months read by eye, with the page cited |
-| `src/models/osp_fill_report.py` | every table above |
+| `src/models/osp_fill_report.py` | every table in §1–4 |
+| `src/models/osp_promotion_case.py` | §7: the per-zone, day-by-day shadow comparison against the served set (rebuilds the candidate's rows in-process, or reads them with `--rows`) |
 | `src/models/rain_features.py`, `train_v4.py`, `stages_entries.py`, `stages_build.py`, `train_terms.py`, `shared/lineup.py` | the rule, its fill, its stage-build inputs, its set names |
 | `tests/test_gauge_outage_v3.py` | the file is the gauge's record; the rule fills from it first; the lineup names it |
 | `data/models/candidates/iconsmr-*` and `data/models/stages/iconsmr-*` | the candidate and its scores |
