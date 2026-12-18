@@ -17,6 +17,9 @@ Open: http://localhost:8091
 """
 
 import json
+import logging
+import random
+from email.utils import parsedate_to_datetime
 import os
 import re
 import pickle
@@ -136,6 +139,47 @@ METEO_PARAMS = {
     "timezone": "America/Los_Angeles",
     "models": "icon_seamless",
 }
+
+
+def _retry_after_seconds(value):
+    """Retry-After is either a delay in seconds or an HTTP date."""
+    if not value:
+        return 0
+    value = value.strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        return max(0, (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def fetch_hourly_weather(params):
+    """Keep the same provider and model on a single, time-budgeted retry."""
+    model = params["models"]
+    deadline = time.monotonic() + 20  # leave time for observations, inference and publication
+    for attempt in (1, 2):
+        start = time.monotonic()
+        try:
+            response = requests.get(OPEN_METEO_URL, params=params, timeout=min(15, max(1, deadline - start)))
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            retryable = isinstance(exc, (requests.ConnectionError, requests.Timeout)) or status in (429, 502, 503, 504)
+            header = exc.response.headers.get("Retry-After") if exc.response is not None else None
+            delay = max(_retry_after_seconds(header), 2 if status == 429 else 0.5) + random.uniform(0, 0.5)
+            retry = retryable and attempt == 1 and delay <= 6 and time.monotonic() + delay + 2 <= deadline
+            logging.getLogger(__name__).warning(
+                "open_meteo model=%s attempt=%d status=%s elapsed_ms=%d retry_in_s=%s",
+                model, attempt, status or type(exc).__name__, (time.monotonic() - start) * 1000,
+                round(delay, 2) if retry else "none")
+            if not retry:
+                raise
+            time.sleep(delay)
+        else:
+            print(f"open_meteo model={model} attempt={attempt} status=200 elapsed_ms={int((time.monotonic()-start)*1000)}")
+            return response.json()
+
 
 # Observed rain for past hours: NWS hourly gauge observations at SFO (KSFO —
 # the nearest ASOS gauge to the city; there is none downtown). Weather-model
@@ -552,21 +596,7 @@ class LiveData:
 
     def _fetch_open_meteo(self) -> pd.DataFrame:
         """Fetch hourly precipitation from Open-Meteo (past 7 days + next 6 days)"""
-        # One bounded retry for transient provider failures; keep the served
-        # weather model unchanged rather than silently changing model inputs.
-        for attempt in range(2):
-            try:
-                r = requests.get(OPEN_METEO_URL, params=METEO_PARAMS, timeout=15)
-                r.raise_for_status()
-                break
-            except requests.RequestException as exc:
-                status = exc.response.status_code if exc.response is not None else None
-                transient = isinstance(exc, (requests.ConnectionError, requests.Timeout)) or status in (502, 503, 504)
-                if attempt or not transient:
-                    raise
-                time.sleep(0.5)
-        data = r.json()
-
+        data = fetch_hourly_weather(METEO_PARAMS)
         hourly = data.get("hourly", {})
         times = hourly.get("time", [])
         precip = hourly.get("precipitation", [])

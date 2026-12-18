@@ -191,7 +191,10 @@ def test_migration_preserves_official_grades_and_schedules_candidates_separately
     assert "from public.forecast_model_checkpoints where was_promoted" in sql
     assert "where excluded.generated_at < fc.generated_at" in sql
     assert "generated always as (id = 1)" in sql
-    assert "cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *'" in sql
+    assert "cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *'" in sql
+    staging = (ROOT / "db/staging.sql").read_text()
+    assert "cron.schedule('bwtf-forecast-refresh', '5,35 * * * *'" in staging
+    assert "cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *'" in staging
     assert "where enabled and not promoted" in sql and "net.http_post" in sql
     assert "bwtf_record_forecast_change" not in sql and "bwtf-forecast-refresh'" not in sql
     assert "security_invoker = true" in sql
@@ -228,6 +231,32 @@ def test_incomplete_inputs_and_shared_artifact_drift_fail_closed():
             raise AssertionError("empty forecast was accepted")
         except RuntimeError:
             pass
+
+
+def test_ecmwf_rounding_only_corrects_trace_negative_rain():
+    times = alt.pd.date_range("2026-12-10", periods=312, freq="h")
+    rain = [0.] * len(times)
+    rain[178:184] = [0.03, -0.03, -0.03, -0.03, -0.05, 1.]
+    hourly = {"time": times, "precipitation": rain, "temperature_2m": [-1.] * len(times),
+              "wind_speed_10m": [1.] * len(times), "wind_direction_10m": [180.] * len(times)}
+    engine = alt.CandidateForecast(ECMWF_ID)
+    with patch.object(alt.ld, "_now_local", return_value=times[168]), \
+         patch.object(alt.ld, "fetch_hourly_weather", return_value={"hourly": hourly}):
+        frame = engine._fetch_open_meteo()
+        assert frame.precip_mm.iloc[178:184].tolist() == [0.03, 0., 0., 0., 0., 1.]
+        assert frame.precip_inches.iloc[179:183].eq(0).all()
+        for model, key, bad in [(ECMWF_ID, "precipitation", -0.051),
+                                (ECMWF_ID, "wind_speed_10m", -0.01),
+                                (GFS_ID, "precipitation", -0.03)]:
+            prior = hourly[key][0]
+            hourly[key][0] = bad
+            try:
+                alt.CandidateForecast(model)._fetch_open_meteo()
+                raise AssertionError("invalid weather was accepted")
+            except ValueError as exc:
+                assert "invalid" in str(exc)
+            finally:
+                hourly[key][0] = prior
 
 
 def test_browser_loader_regressions():

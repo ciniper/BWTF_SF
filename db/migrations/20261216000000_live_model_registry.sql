@@ -148,6 +148,6 @@ begin
 end $$;
 revoke all on function public.bwtf_refresh_alternatives() from public, anon, authenticated;
 grant execute on function public.bwtf_refresh_alternatives() to service_role;
-select cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *', 'select public.bwtf_refresh_alternatives()');
+select cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *', 'select public.bwtf_refresh_alternatives()');
 
 commit;

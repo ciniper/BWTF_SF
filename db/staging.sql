@@ -58,7 +58,7 @@ begin
   if preview_origin is not null then
     perform cron.schedule('bwtf-forecast-refresh', '5,35 * * * *',
                           'select public.bwtf_forecast_refresh()');
-    perform cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *',
+    perform cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *',
                           'select public.bwtf_refresh_alternatives()');
   end if;
 end $$;

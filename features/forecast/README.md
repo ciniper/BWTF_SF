@@ -218,12 +218,21 @@ recovery behavior. Without the registry migration only the official model appear
 
 The existing official job and feed-triggered refresh still run through
 `/forecast/api/refresh`. Only these official publications write the change log,
-mirror samples or poll deliveries. A separate Supabase job at :05 and :35
+mirror samples or poll deliveries. The official schedule stays at :05 and :35.
+A separate Supabase job at :10 and :40
 dispatches one POST per enabled alternative to `/forecast/api/refresh-alternative`.
 Each request has a single-use UUID in its body, claimable for three minutes.
 The production handler claims that model's row before loading the engine.
 A stale worker cannot publish over a newer claim. Failed runs leave the last
 successful snapshot and timestamp intact. No additional Vercel cron is needed.
+
+Both paths log Open-Meteo request timing and retry at most once on 429,
+502–504, timeout or connection failure. The retry waits for jittered backoff
+and respects Retry-After. A wait over six seconds or insufficient remaining
+request budget leaves the next attempt to a later refresh. For the ECMWF
+alternative only, hourly precipitation from −0.05 mm up to zero is logged
+and set to zero before conversion to inches. Larger negatives and negative
+wind speeds still reject the alternative snapshot.
 
 The migration seeds ECMWF. To register another supported model, insert a row
 with its packaged candidate's exact `model_id` and `lineup` JSON and set

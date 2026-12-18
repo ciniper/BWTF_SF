@@ -1,5 +1,6 @@
 """Isolated scheduled candidate engine. Shared artifacts are pinned across promotions."""
 import hashlib
+import logging
 
 import numpy as np
 import pandas as pd
@@ -44,9 +45,7 @@ class CandidateForecast(ld.LiveData):
     def _fetch_open_meteo(self):
         # A new dict per request: never change ICON's module-level parameters.
         params = {**ld.METEO_PARAMS, "models": self.lineup["s1"]}
-        response = ld.requests.get(ld.OPEN_METEO_URL, params=params, timeout=15)
-        response.raise_for_status()
-        hourly = response.json()["hourly"]
+        hourly = ld.fetch_hourly_weather(params)["hourly"]
         frame = pd.DataFrame({
             "timestamp": pd.to_datetime(hourly["time"]),
             "precip_mm": hourly["precipitation"], "temp_c": hourly["temperature_2m"],
@@ -60,8 +59,21 @@ class CandidateForecast(ld.LiveData):
         expected = pd.date_range(today - pd.Timedelta(days=7), today + pd.Timedelta(days=6), freq="h", inclusive="left")
         if not expected.difference(frame.timestamp).empty:
             raise ValueError("Alternative weather inputs do not cover the complete forecast window")
-        if (frame[["precip_mm", "wind_speed_kmh"]] < 0).any().any():
-            raise ValueError("Alternative weather inputs contain negative rain or wind speed")
+        # ECMWF accumulated rain can round down between GRIB steps. On
+        # Dec 17 a -0.1 mm three-hour difference became three -0.03 mm hours.
+        model = params["models"]
+        floor = -0.05 if model == "ecmwf_ifs025" else 0
+        for field, minimum in (("precip_mm", floor), ("wind_speed_kmh", 0)):
+            invalid = frame[field] < minimum
+            if invalid.any():
+                row = frame.loc[invalid].iloc[0]
+                raise ValueError(f"{model} invalid {field}={row[field]} at {row.timestamp}")
+        negative = frame.precip_mm < 0
+        if negative.any():
+            logging.getLogger(__name__).warning(
+                "open_meteo model=%s corrected_rain_mm=%s", model,
+                [(str(t), v) for t, v in zip(frame.timestamp[negative], frame.precip_mm[negative])])
+            frame.loc[negative, "precip_mm"] = 0.0
         frame["precip_inches"] = frame.precip_mm / 25.4
         return frame
 
