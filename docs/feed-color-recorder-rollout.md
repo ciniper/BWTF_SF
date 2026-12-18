@@ -1,9 +1,9 @@
-# Independent 30-minute map-color collector — prepared, not deployed
+# Independent 30-minute map-color collector — staging rollout
 
 This replaces the earlier, unapplied watcher-hook draft. It does **not** modify
 or call the alert watcher, its runtime/configuration, alert classification,
 dispatch, forecast refresh, or existing schedules. No production changes have
-been made. The prepared migration is still unapplied and can be revised in place.
+been made. Staging has applied this migration. Use a new migration for any schema changes.
 
 ## How it runs
 
@@ -42,9 +42,10 @@ changes between half-hour checks can be missed. Solid runs do not establish
 continuous monitoring; use saved checkpoints to display that uncertainty.
 
 No retroactive backfill or deletion/pruning of retained observations is installed.
-The existing preview still uses archived forecast snapshots. A later reader
-update should prefer the new checkpointed history after collection begins and
-retain snapshot fallback before that date, without inventing observations.
+The map layer reads feed_color_reads and groups consecutive confirmations.
+Earlier dates use forecast_changes, which also serves as fallback if the collector
+archive is unavailable. Gaps after collection starts stay visible. Posting times
+continue to come from alert_log.
 
 ## Separation and permissions
 

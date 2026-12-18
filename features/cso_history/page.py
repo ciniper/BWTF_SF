@@ -570,7 +570,7 @@ def handle_events(query, body):
     samples = build_sample_days(sample_rows, feed, now, csv_rows)
     known = {s["station_id"] for s in stations}
     extra = [{"station_id": sid, "station_name": _NAME_OF_SFPUC.get(sid, sid), "current_status": None, "windows": []}
-             for sid in samples if sid not in known]
+             for sid in (samples.keys() | _NAME_OF_SFPUC.keys()) if sid not in known]
     if extra:   # eventful stations stay on top; the quiet ones re-sort alphabetically
         eventful = [s for s in stations if s["windows"]]
         quiet = sorted([s for s in stations if not s["windows"]] + extra, key=lambda s: s["station_name"].lower())

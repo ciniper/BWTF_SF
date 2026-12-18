@@ -62,7 +62,7 @@ def test_overlapping_confirmation_does_not_cover_next_state():
 
 def test_api_is_bounded_read_only_and_uses_pacific_day():
     now=datetime(2026,11,18,20,tzinfo=timezone.utc)
-    with patch.object(C.sb,'is_configured',return_value=True),patch.object(C,'fetch_snapshots',return_value=[]) as fetch:
+    with patch.object(C.sb,'is_configured',return_value=True),patch.object(C,'fetch_reads',return_value=[]),patch.object(C,'fetch_snapshots',return_value=[]) as fetch:
         payload,status=C.payload({'start':['2026-11-01'],'end':['2026-11-01']},now)
         assert status==200
         start,end=fetch.call_args.args
@@ -77,7 +77,7 @@ def test_api_is_bounded_read_only_and_uses_pacific_day():
 def test_api_unavailability_is_explicit():
     with patch.object(C.sb,'is_configured',return_value=False):
         assert C.payload({})[1]==503
-    with patch.object(C.sb,'is_configured',return_value=True),patch.object(C,'fetch_snapshots',side_effect=C.RequestException('offline')):
+    with patch.object(C.sb,'is_configured',return_value=True),patch.object(C,'fetch_reads',return_value=[]),patch.object(C,'fetch_snapshots',side_effect=C.RequestException('offline')):
         assert C.payload({})[1]==503
 
 
@@ -89,3 +89,57 @@ def test_fetch_reads_projected_fields_and_boundary_snapshots():
             assert call.args[0]=='forecast_changes'
             assert 'beach_status:snapshot->beach_status' in call.args[1]['select']
             assert 'snapshot,' not in call.args[1]['select']
+
+
+def read(when, color=None, **flags):
+    sid = C.BY_NAME['Fort Funston']
+    return {'observed_at': C.iso(at(when)), 'states': {
+        sid: {'state': {'present': True, 's_color': color, **flags}}}}
+
+
+def history(reads, snapshots):
+    with patch.object(C.sb, 'is_configured', return_value=True), \
+         patch.object(C, 'fetch_reads', return_value=reads), \
+         patch.object(C, 'fetch_snapshots', return_value=snapshots):
+        result, status = C.payload({}, at('14:00'))
+    assert status == 200
+    return result, next(t['spans'] for t in result['tracks'] if t['name'] == 'Fort Funston')
+
+
+def test_collector_handover_and_missed_checks():
+    result, track = history([read('10:30', 'W'), read('11:00', 'W'), read('12:00', 'W'),
+                             read('12:30'), read('13:00', present=False), read('13:30', 'R')],
+                            [row('09:00', '10:00', 'safe'), row('10:30', '14:00', 'cso')])
+    assert result['source'] == 'mixed' and len(result['checkpoints']) == 6
+    observed = [s for s in track if s['kind'] == 'observed']
+    assert [s['state'] for s in observed] == ['safe', 'not_sampled', 'not_sampled', 'safe', 'posted']
+    assert observed[1]['refreshes'] == 2 and observed[1]['source'] == 'feed_color_reads'
+    assert any(s['kind'] == 'uncertain' and s['start'] == C.iso(at('11:00'))
+               and s['end'] == C.iso(at('12:00')) for s in track)
+
+
+def test_map_precedence_and_unknown_codes():
+    assert C.map_state({'s_color':'W','posted':'x','p_color':'R'}, None) == 'posted'
+    assert C.map_state({'s_color':'Y','posted':'x','p_color':'R'}, None) == 'not_sampled'
+    assert C.map_state({'s_color':'R'}, 'discharge') == 'cso'
+    assert C.map_state({'s_color':'unexpected'}, None) == 'unknown'
+    assert C.map_state({}, None) == 'unknown'
+
+
+def test_archive_failure_does_not_erase_available_history():
+    with patch.object(C.sb, 'is_configured', return_value=True):
+        with patch.object(C,'fetch_reads',side_effect=C.sb.SupabaseError('missing table')), \
+             patch.object(C,'fetch_snapshots',return_value=[row('09:00','10:00','safe')]):
+            assert C.payload({}, at('14:00'))[0]['source'] == 'forecast_changes'
+        with patch.object(C,'fetch_reads',return_value=[read('11:30')]), \
+             patch.object(C,'fetch_snapshots',side_effect=C.RequestException('offline')):
+            assert C.payload({}, at('14:00'))[0]['source'] == 'feed_color_reads'
+
+
+def test_collector_paging_and_adjacent_checks():
+    page = [read('11:00')] * 500
+    with patch.object(C.sb, 'select', side_effect=[[read('09:30')], page, [read('12:30')], [read('13:30')]]) as select:
+        reads = C.fetch_reads(at('10:00'), at('13:00'))
+        assert len(reads) == 503
+        assert select.call_args_list[2].args[1]['offset'] == '500'
+        assert reads[0] == read('09:30') and reads[-1] == read('13:30')

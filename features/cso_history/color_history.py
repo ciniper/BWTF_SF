@@ -1,8 +1,5 @@
-"""Observed map states from retained forecasts, with explicit observation gaps.
-
-This is read-only. Forecast snapshots retain classified beach states, not the
-raw SFPUC color fields or the precise instant a source changed between polls.
-"""
+"""Map observations from the color collector and earlier forecast snapshots."""
+from shared.cso_mapping import effective_cso
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -49,14 +46,79 @@ def fetch_snapshots(start, end):
     return before + rows + after
 
 
-def build_tracks(rows, start, end):
+def fetch_reads(start, end):
+    """Include adjacent checkpoints to bound changes at either edge."""
+    fields = {'select': 'observed_at,states'}
+    rows = sb.select('feed_color_reads', {**fields, 'observed_at': 'lt.' + iso(start),
+                                         'order': 'observed_at.desc,response_id.desc', 'limit': '1'})
+    offset = 0
+    while True:
+        page = sb.select('feed_color_reads', {
+            **fields, 'and': f'(observed_at.gte.{iso(start)},observed_at.lt.{iso(end)})',
+            'order': 'observed_at.asc,response_id.asc', 'offset': str(offset), 'limit': '500'})
+        rows.extend(page)
+        if len(page) < 500:
+            break
+        offset += len(page)
+    return rows + sb.select('feed_color_reads', {**fields, 'observed_at': 'gte.' + iso(end),
+                                                'order': 'observed_at.asc,response_id.asc', 'limit': '1'})
+
+
+def map_state(raw, cso):
+    # Follow the public map's precedence. A present, unflagged station with
+    # explicit null sample color is the normal green case in the live feed.
+    if cso:
+        return 'cso'
+    color = (raw.get('s_color') or '').upper()
+    if color == 'R':
+        return 'posted'
+    if color == 'Y':
+        return 'not_sampled'
+    if raw.get('posted') and (raw.get('p_color') or '').upper() in ('R', 'G'):
+        return 'posted'
+    if color == 'W':
+        return 'not_sampled'
+    if 's_color' in raw and color in ('', 'G') and not raw.get('posted'):
+        return 'safe'
+    return 'unknown'
+
+
+def add_reads(by_station, reads):
+    for read in reads:
+        at = timestamp(read['observed_at'])
+        stations = {sid: item['state'] for sid, item in read['states'].items()
+                    if item.get('state', {}).get('present') is True}
+        payload = [dict(raw, stationid=sid) for sid, raw in stations.items()]
+        for sid, observations in by_station.items():
+            raw = stations.get(sid)
+            state = None
+            if raw is not None:
+                state = map_state(raw, effective_cso(dict(raw, stationid=sid), payload))
+            prior = observations[-1] if observations else None
+            if (prior and prior['source'] == 'feed_color_reads' and prior['state'] == state
+                    and prior['raw'] == raw and at - prior['last'] <= timedelta(minutes=45)):
+                prior['last'] = at
+                prior['refreshes'] += 1
+            else:
+                observations.append(dict(first=at, last=at, state=state, raw=raw,
+                                         source='feed_color_reads', refreshes=1))
+
+
+def build_tracks(rows, start, end, reads=()):
     """Do not carry a color across a gap, before first sighting, or past last confirmation."""
+    cutoff = timestamp(reads[0]["observed_at"]) if reads else None
     by_station = {sid: [] for sid in NAMES}
     for row in sorted(rows, key=lambda r: (timestamp(r.get('first_at')) or datetime.min.replace(tzinfo=timezone.utc), r.get('id', 0))):
         first = timestamp(row.get('first_at'))
         last = timestamp(row.get('last_confirmed_at'))
         if first is None or last is None or last < first:
             continue
+        if cutoff and first >= cutoff:
+            continue
+        # A confirmation after handover cannot establish the state just before it.
+        crosses = cutoff is not None and last >= cutoff
+        if crosses:
+            last = first
         # Empty snapshots still break continuity; absence is not a green observation.
         states = {}
         for beach in row.get('beach_status') or []:
@@ -66,7 +128,9 @@ def build_tracks(rows, start, end):
                 states[sid] = value if value in STATES else 'unknown'
         for sid in by_station:
             by_station[sid].append({'first': first, 'last': last, 'state': states.get(sid),
-                                   'refreshes': row.get('refreshes', 1)})
+                                   'source': 'forecast_changes',
+                                   'refreshes': 1 if crosses else row.get('refreshes', 1)})
+    add_reads(by_station, reads)
     tracks = []
     for sid, observations in by_station.items():
         spans = []
@@ -95,7 +159,8 @@ def build_tracks(rows, start, end):
             a, b = max(first, start), min(last, end)
             if a <= b and state is not None:
                 spans.append({'kind': 'observed', 'start': iso(a), 'end': iso(b),
-                              'state': state, 'first_observed': iso(first),
+                              'state': state, 'source': observation['source'],
+                              'first_observed': iso(first),
                               'last_confirmed': iso(last), 'refreshes': observation['refreshes']})
             elif a < b:
                 gap(a, b)
@@ -121,8 +186,20 @@ def payload(query, now=None):
     start = datetime.combine(first, time.min, PACIFIC)
     end = min(datetime.combine(last+timedelta(days=1), time.min, PACIFIC), now)
     try:
-        rows = fetch_snapshots(start, end)
+        reads = fetch_reads(start, end)
     except (sb.SupabaseError, RequestException):
-        return {'error': 'Timestamped map history is temporarily unavailable.'}, 503
-    return {'start': iso(start), 'end': iso(end), 'source': 'forecast_changes',
-            'tracks': build_tracks(rows, start, end)}, 200
+        reads = []
+    cutoff = timestamp(reads[0]['observed_at']) if reads else end
+    rows = []
+    if cutoff > start:
+        try:
+            rows = fetch_snapshots(start, min(cutoff, end))
+        except (sb.SupabaseError, RequestException):
+            if not any(start <= timestamp(r['observed_at']) < end for r in reads):
+                return {'error': 'Timestamped map history is temporarily unavailable.'}, 503
+    tracks = build_tracks(rows, start, end, reads)
+    sources = sorted({span['source'] for track in tracks for span in track['spans']
+                      if span['kind'] == 'observed'})
+    return {'start': iso(start), 'end': iso(end), 'tracks': tracks,
+            'source': 'mixed' if len(sources) > 1 else next(iter(sources), None),
+            'checkpoints': [r['observed_at'] for r in reads if start <= timestamp(r['observed_at']) < end]}, 200
