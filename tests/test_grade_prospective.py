@@ -137,6 +137,29 @@ def test_the_export_reads_the_start_of_day_checkpoint():
     assert len(df) == 6 * len(ZONES) and set(df["generated_at"]) == {"2026-10-05T07:05:00+00:00"}
 
 
+def test_comparison_export_separates_models_and_preserves_role_at_issue():
+    import export_live_checkpoints as compare
+    from unittest.mock import patch
+    issue = GP.t0_start()
+    ids = ["ecmwf-t9wind3h-osplit-lt2more-bflags", "icon-t9wind3h-osplit-lt2more-bflags"]
+    records = []
+    for i, model in enumerate(ids):
+        snap = _snapshot(issue)
+        snap["model"]["name"] = model
+        records.append({"forecast_date": issue.isoformat(), "model_id": model, "was_promoted": bool(i),
+                        "generated_at": "2026-10-05T13:05:00Z", "snapshot": snap})
+    with tempfile.TemporaryDirectory() as tmp, patch.object(compare.sb, "is_configured", return_value=True), \
+         patch.object(compare.sb, "select", return_value=records) as read:
+        dest = compare.export(Path(tmp), 6)
+        table, filters = read.call_args.args
+        assert table == "forecast_model_checkpoints" and filters["slot_hour"] == "eq.6"
+        for model in ids:
+            df = GP.rows(dest / (model + ".csv"))
+            assert set(df["model"]) == {model} and len(df) == 6 * len(ZONES)
+        with (dest / "_roles.csv").open() as f:
+            assert [r["was_promoted"] for r in csv.DictReader(f)] == ["False", "True"]
+
+
 if __name__ == "__main__":
     import traceback
     failed = 0

@@ -146,13 +146,13 @@ def test_engine_keeps_the_live_samples_and_the_refresh_writes_only_after_storing
     import os
     os.environ.pop("FORECAST_CACHE_WRITE", None); os.environ.pop("VERCEL_ENV", None)
     try:
-        page._store_snapshot = lambda snap, now: True
+        page._store_snapshot = lambda snap, now, *, registry: True
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == []                                   # not the production host → no store, no side jobs at all
         os.environ["FORECAST_CACHE_WRITE"] = "1"            # the cache tests' override: now we are "production"
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == expected
-        page._store_snapshot = lambda snap, now: False      # store failed → nothing recorded
+        page._store_snapshot = lambda snap, now, *, registry: False      # store failed → nothing recorded
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == expected
         page._compute_and_store(None, now)                  # no cache row (Supabase-less host) → nothing recorded
