@@ -11,8 +11,9 @@ history cannot reliably build the application from scratch.
 
 1. Preserve independent evidence, including the 30-minute color collector's reads,
    runs and current pointers. Keep daily summaries and fixed forecast checkpoints.
-2. Confirm whether a second emergency sender is still required. The documented
-   Python fallback expects a table that no longer exists.
+2. **Decided, implementation pending.** Retire the Python alert daemon and keep
+   PostgreSQL as the sole automated subscriber alert sender. The next open
+   decision concerns who may receive simulation messages.
 3. Agree on a reproducible, disabled-by-default database bootstrap before changing
    schedules or retiring compatibility code.
 4. Set freshness limits for each feed consumer and retention periods for operational
@@ -403,12 +404,53 @@ over the consolidated snapshot or edit the live ledger to force agreement.
 5. Rebuild from scratch a second time. Compare resulting catalogs and document
    rollback and recovery separately from any proposed production transition.
 
+## Decision 1 · Retire the Python alert daemon
+
+**Accepted for future implementation.** Remove the opt-in background poller,
+its automatic send and observe modes, and the obsolete watcher_state access.
+Recover the PostgreSQL watcher on failure instead of starting a second sender.
+This document changes no running service.
+
+The production audit found eight pg_live simulated events in the preceding
+90 days and no watcher, thread_shadow or manual events. These are log entries,
+not delivery counts or proof that no external process exists. The Python thread
+is already disabled on Vercel. Retiring it removes opt-in local automatic
+dispatch and observation, including for file-backed simulations.
+
+Before removing startup wiring, inventory external users and document recovery.
+Preserve the dashboard, simulation storage and overlays, both CSO and posting
+tests, targeted PostgreSQL TEST delivery, historical email simulator and rendering.
+Move classify() before removing its module. CSO history and #30 depend on it,
+and an import failure can silently return an empty station roster. Migrate
+/api/watcher from process-local get_last_run() to safe PostgreSQL health
+metadata and verify existing consumers. Test real transitions during a simulation,
+clearing, recipient filtering and a single sender using synthetic data and mocked
+transports.
+
+## Decision 2 · Simulation recipient safety
+
+**Open for review.** The [dashboard](../features/alerts/page.py) currently
+treats no checked recipients as every eligible subscriber at the selected sites.
+PostgreSQL filters targeted tests by subscriber. The separate manual CSO endpoint
+and [standalone script](../run_subscription_alerts.py) use a
+[station-based dispatcher](../features/alerts/cso_alerts.py) without the saved
+recipient restriction. The script also treats station IDs as CSOs regardless of
+simulation kind. Removing the daemon does not change these independent paths.
+The audit identified a possible unintended send, not evidence of one.
+
+**Proposal.** Make an empty selection preview-only. Require explicit recipients
+for outbound TEST messages. Missing or invalid targeting must never broaden the
+audience. Keep manual and standalone senders from sending simulated events unless
+they enforce the same restrictions. Preserve real alerts independently. Validate
+with overlapping subscriptions, unselected stations, mixed real and test events,
+both simulation kinds and email/SMS combinations before any rollout.
+
 ## Retirement decisions
 
 | Candidate | Evidence and confidence | Gate before retirement |
 |---|---|---|
 | bwtf_keepalive | High. Migration 013 removed the hourly schedule. No active job or identified internal caller | Check external schedulers, operational scripts and invocation telemetry |
-| Python daemon and watcher_state access | High for obsolete database path. [Migration 012](../db/migrations/012_history_tables.sql) dropped the table | Confirm emergency sender ownership, isolate helpers, prove no duplicate sender |
+| Python daemon and watcher_state access | High for obsolete database path. [Migration 012](../db/migrations/012_history_tables.sql) dropped the table | Decision 1 accepted. Isolate helpers and verify recovery and single-sender behavior |
 | Four-argument bwtf_render_alert | Medium. Delegates to the five-argument form used by [Python](../features/alerts/render.py) | Inspect old clients and RPC signatures, preserve rendering fallback and parity |
 | Older CSO history fallback, phase setup and comparison scripts | Uncertain. Useful for incomplete environments or diagnostics | Inventory manual use and archive recovery instructions first |
 | Old watcher_state and forecast_history tables | Already absent in both environments | No deletion needed. Preserve valid historical references and exports |
@@ -427,7 +469,7 @@ removal follows from accepting this document.
 
 | Priority | Work and owner by subsystem | Risk | Evidence required to proceed |
 |---|---|---|---|
-| 1 | Alert operations · document the live sender, inventory external callers, investigate fetch/harvest errors and decide fallback ownership | High if sender behavior changes | One sender, synthetic transition and recovery tests, no outbound requests |
+| 1 | Alert operations · document the live sender, inventory external callers, investigate fetch/harvest errors and document PostgreSQL recovery | High if sender behavior changes | One sender, synthetic transition and recovery tests, no outbound requests |
 | 1 | Database provisioning · establish the canonical baseline and migration order | High | Repeatable clean builds and catalog comparison above |
 | 1 | Application access · inventory service-role grants and sensitive retention | High | Caller-by-caller authorization tests and reviewed retention scope |
 | 2 | Forecast and delivery · decouple reconciliation and sample recovery | Medium–high | Forced forecast failure with mocked providers, no duplicate events |
@@ -435,7 +477,7 @@ removal follows from accepting this document.
 | 2 | Database operations · bound cron history | Medium | Approved windows, diagnostics preserved and staged volume check |
 | 3 | Maintenance · retire confirmed dead paths and review indexes | Low to high by object | External-use review, representative plans and reversible changes |
 
-**Open questions.** Who owns external import schedules and emergency sending?
+**Open questions.** Who owns external import schedules and watcher recovery?
 What age is acceptable for each live reader? Which recipient and email fields
 must remain recoverable, and for how long? What should grading show on same-slot
 promotion? Resolve these before implementing the relevant change.
