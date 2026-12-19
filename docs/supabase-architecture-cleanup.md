@@ -12,11 +12,12 @@ history cannot reliably build the application from scratch.
 1. Preserve independent evidence, including the 30-minute color collector's reads,
    runs and current pointers. Keep daily summaries and fixed forecast checkpoints.
 2. **Decided, implementation pending.** Retire the Python alert daemon and keep
-   PostgreSQL as the sole automated subscriber alert sender. The next open
-   decision concerns who may receive simulation messages.
-3. Agree on a reproducible, disabled-by-default database bootstrap before changing
+   PostgreSQL as the sole automated subscriber alert sender.
+3. **Decided, implementation pending.** Only explicitly selected recipients may
+   receive TEST alerts. An empty selection means preview only.
+4. Agree on a reproducible, disabled-by-default database bootstrap before changing
    schedules or retiring compatibility code.
-4. Set freshness limits for each feed consumer and retention periods for operational
+5. Set freshness limits for each feed consumer and retention periods for operational
    and personal data. Proposed values below are for review.
 
 ## Evidence and boundaries
@@ -429,7 +430,12 @@ transports.
 
 ## Decision 2 · Simulation recipient safety
 
-**Open for review.** The [dashboard](../features/alerts/page.py) currently
+**Accepted for future implementation · Option A.** No recipients selected means
+preview only. Operators must select each intended recipient individually. There
+is no broadcast option. This applies to both posting and CSO simulations across
+automatic, manual and standalone delivery paths. Real alerts remain independent.
+
+**Current behavior until implementation.** The [dashboard](../features/alerts/page.py) currently
 treats no checked recipients as every eligible subscriber at the selected sites.
 PostgreSQL filters targeted tests by subscriber. The separate manual CSO endpoint
 and [standalone script](../run_subscription_alerts.py) use a
@@ -438,10 +444,10 @@ recipient restriction. The script also treats station IDs as CSOs regardless of
 simulation kind. Removing the daemon does not change these independent paths.
 The audit identified a possible unintended send, not evidence of one.
 
-**Proposal.** Make an empty selection preview-only. Require explicit recipients
-for outbound TEST messages. Missing or invalid targeting must never broaden the
-audience. Keep manual and standalone senders from sending simulated events unless
-they enforce the same restrictions. Preserve real alerts independently. Validate
+**Acceptance criteria.** An empty selection must produce zero outbound TEST
+messages on every channel, including on later watcher ticks. Missing or invalid
+targeting must never broaden the audience. Keep manual and standalone senders
+from sending simulated events unless they enforce the same restrictions. Validate
 with overlapping subscriptions, unselected stations, mixed real and test events,
 both simulation kinds and email/SMS combinations before any rollout.
 
