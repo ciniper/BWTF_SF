@@ -516,6 +516,10 @@ def create_app():
     # Which build is this? Every template gets `build` (footers show it); /api/build returns it as JSON.
     app.context_processor(lambda: {"build": build_info()})
     app.add_url_rule("/api/build", "build", lambda: Response(json.dumps(build_info()), mimetype="application/json"), methods=["GET"])
+    if (os.environ.get("VERCEL_ENV") == "preview"
+            and os.environ.get("VERCEL_GIT_COMMIT_REF") == "design/pr65-sfpuc-diagnostic"):
+        from app.sfpuc_probe import probe
+        app.add_url_rule("/api/diagnostics/sfpuc", "sfpuc_probe", probe)
 
     # Alert signup — deliberately UNGATED, including its POST: this is the one
     # alerts surface meant for the public (zone subscribe, email only; the
