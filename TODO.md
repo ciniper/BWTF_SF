@@ -40,6 +40,11 @@ Production, warm: home page 2.0–2.6 s to first byte, Source Comparison 1.7–2
 `/analysis/api/summary` 5.0 s cold then 0.9 s; most other pages 0.3–0.5 s. Every response is sent
 `cache-control: public, max-age=0` and Vercel's edge reports `x-vercel-cache: MISS`, so each visit rebuilds the page.
 Order: the no-tradeoff wins first, then caching once Chase has made its calls.
+- [ ] **Possible TODO — share Today's live fallback across Vercel instances.** Revisit if watcher outages
+  produce duplicate `getBeaches` requests, conflicting beach statuses, or avoidable unavailable pages after
+  cold starts. Compare request counts and check times first. If needed, store the last validated fallback
+  and coordinate retries in a separate Supabase cache per environment. Keep the original check timestamp,
+  three-minute refresh and 15-minute cutoff. Leave watcher history and alert delivery untouched.
 - [x] **Build the home page's slow lookups at the same time** (branch `perf/easy-wins`): `landing.board_context` used to
   fetch SFPUC's feed (~0.9 s), then the hub cards' live facts (≤ 2.5 s budget, ~1 s), then NWS rain (~0.6 s), then NOAA
   tides (~0.6 s); now the four run together. Same content; 2.7–3.3 s → 0.9–1.0 s per build, measured from SF.
