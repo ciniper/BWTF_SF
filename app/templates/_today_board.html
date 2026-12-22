@@ -1013,6 +1013,9 @@ function initLayers() {
   tog.addEventListener("click", () => openLayers(!fold.classList.contains("open")));
   new MutationObserver(count).observe(fold, {subtree: true, attributes: true, attributeFilter: ["class"]});
   const q = new URLSearchParams(location.search), want = new Set((q.get("layers") || "").split(",").filter(Boolean));
+  // Alert links such as /today?zone=east open the same view as a zone tile.
+  const zone = q.get("zone");
+  if (zone && Object.hasOwn(MARKERS, zone)) focusZone(zone);
   if (q.get("surfrider") === "1") want.add("bwtf");        // Surfrider is off by default (Chase, 2026-09-30); ?layers=bwtf or ?surfrider=1 turns it on
   if (q.get("city") === "0" && city) { city.checked = false; setCity(false); }
   for (const key of want) { const btn = key === "bwtf" ? bw : document.querySelector('.layer[data-layer="' + key + '"]'); if (btn && LAYER[key]) setLayer(key, true, btn); }
