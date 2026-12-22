@@ -97,6 +97,24 @@ zone with the forecast's overflow risk and a dot per station, and its sources li
 rain and tide pills that sat under it moved to Admin's UI overflow tab for the beta (2026-11-04). The top bar
 has no Main tab; its logo goes to `/`. Status colours mean the same thing everywhere: safe, caution, posted, discharge, unknown.
 
+**Today beach statuses.** Each page load reads the latest complete set of 20 `getBeaches`
+rows from `feed_station_days.raw_last`. The check time is the watcher's `last_seen_at`
+when it processed the response, typically one minute after the request. A newer
+successful direct check takes precedence. Reading a stored result never changes its time.
+
+- Under three minutes, serve the result without contacting SFPUC.
+- From three minutes until fifteen, show the last result and time without a warning.
+  The browser calls `POST /api/today/refresh` in the background. The server rechecks
+  the watcher before attempting SFPUC. The browser retries every minute on failure.
+- At fifteen minutes, or with no usable result, try SFPUC during page load with a
+  three-second request timeout. Show unavailable if neither source is usable.
+  Forecast, lab results, and replay remain independent.
+
+Each running Python process keeps its own last good result and allows one direct
+attempt per 30 seconds. Different processes may retry independently or briefly
+show different checks. A cold start loses the local copy. This path never writes
+to Supabase or sends alerts. The separate `getCSV` collector is unchanged.
+
 | Route | Page | What it shows | Data behind it |
 |---|---|---|---|
 | `/` and `/today` | Today (the home page) | The same page at both addresses (`app/landing.py` `PAGE_ALIASES`; the tabs treat `/today` as `/`). The board, first tab of the Today & alerts hub, with a **Layers** strip above it (`features/today/page.py`): **Rain, 3 days** (`/api/today/rain`: the three newest daily totals at the forecast's two NOAA gauges via ACIS, drawn as gauge circles, each zone tile reading its own gauge); **Outfalls** (`/api/today/outfalls`: the 34 outfalls as same-size filled dots drawn above the stations, each popup giving its trailing twelve months of reported discharges from the Discharge Ledger's record, popup naming the beaches SFPUC posts); **Risk view** (zones and stations recoloured by today's overflow probability, client-side from the board's tile data); **Surfrider results** (`/api/today/surfrider`: the volunteers' latest Enterococcus result per site as diamonds); and a **Past week** control under the zone tiles, beside Today's forecast, which opens a day strip (one dot per day in that day's worst status, tap a day to redraw the board; `/api/today/replay`: what SFPUC's map showed at the last check of each recorded day, from `feed_station_days`, in the feed's own vocabulary — posted / discharge / not posted / not recorded). Above the board, two boxes: **Sources** (City stations on, Surfrider results off) and **Layers** (the four chips); on phones the Layers box folds behind a Layers button in the Sources box that counts the layers switched on, and opens itself for a layer link. The chosen zone gets a brand ring and the other zones dim; the map legend sits under the map on phones, where it covered the north shore. `?layers=rain,outfalls,bwtf&risk=1&replay=2` deep-links. Board markup/JS in `app/templates/_today_board.html`. **Below the board, the page directory** that was the Main page's: three hub cards — Today & alerts (signup button, CSO Forecast, Sewage Alert System), The water record (Site Report Card, Samples, Graphs, Source Comparison), Postings & discharges (Discharge Ledger, Beach Postings, Online Postings Timeline) — each row carrying a live fact when its source answers within 2.5 s (`app/landing.py` HUBS / `_live_facts`; no row for Today itself) | SFPUC feed, forecast cache, ACIS, CIWQS record, Supabase (forecast snapshot, samples mirror, alert_log, feed_station_days), BWTF GraphQL |
@@ -128,7 +146,7 @@ Every date range on the site offers the same presets, smallest first — Last 3 
 
 | Source | What it gives us | Coverage / cadence | Code | Stored | Used by |
 |---|---|---|---|---|---|
-| **SFPUC LIMS feed** `infrastructure.sfwater.org/lims.asmx/getBeaches` (the API behind SFPUC's beach map) | Per station right now: posted flag, active CSO flag, latest sample colour/date | Live; polled every minute by the watcher | `shared/sfpuc_api.py`, `db/migrations/002+` | Transitions in Supabase `alert_log` (since Aug 2026) | Watcher/alerts, landing banner, alerts page, forecast's observed-CSO override, CSO Event Timeline |
+| **SFPUC LIMS feed** `infrastructure.sfwater.org/lims.asmx/getBeaches` (the API behind SFPUC's beach map) | Per station right now: posted flag, active CSO flag, latest sample colour/date | Polled every minute by the watcher. Today reads its stored statuses first, with a live fallback. | `shared/sfpuc_api.py`, `features/today/feed.py`, `db/migrations/002+` | Transitions in Supabase `alert_log` (since Aug 2026) | Watcher/alerts, landing banner, alerts page, forecast's observed-CSO override, CSO Event Timeline |
 | **DataSF beach lab dataset** `v3fv-x3ux` (data.sf.gov; legacy `data.sfgov.org` host now 403s `$select` queries) | SFPUC's lab results: Enterococcus, E. coli/fecal and total coliform per station and sample date | 20 stations, roughly weekly, **Jul 2020 → today**, 1–2 day lag | `shared/datasf.py`, `features/forecast/src/collectors/historical.py` | `features/forecast/data/raw/historical_bacteria.csv` (training copy) | Site Report Card, Source Comparison, alerts page, forecast "elevated" labels and impact table |
 | **Poo Bot archive** (John Brandon's `Beach_Poo_Bot`, 552 snapshots of SFPUC's `getCSV` feed) | Samples Dec 2015 → Jan 2017, plus each snapshot's POSTED stations and active CSO structures | **Mar 2016 → Jan 2017** | `collectors/poobot_archive.py` | `features/forecast/data/poobot/` (`samples.csv`, `feed_status.csv`, `discharge_onsets.csv`) | Forecast labels for 2016–17 (Westside stage 1 excludes them after ablation); the evidence behind the outfall → station mapping |
 | **CIWQS self-monitoring reports** (SFPUC's monthly SMRs to the Regional Water Board, PDF attachments) | The official discharge record: outfall, date, start time, duration, volume (MG) per event | **Bayside Oct 2016 →, Westside Jan 2018 →** (continuous); refreshed quarterly; 1,104 events at 2026-09-24 | `collectors/csd_ciwqs/` (offline pipeline), `collectors/csd_labels.py` | `features/forecast/data/csd/sf_csd_events.csv`, coverage grid, legacy Bayside 2013–16 | Forecast training labels and scorecard "discharge" label, Discharge Ledger |
