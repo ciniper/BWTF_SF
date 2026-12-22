@@ -141,7 +141,8 @@ class SFPUCRealTimeAPI:
     SFPUC_MAP_URL = "https://webapps.sfpuc.org/sapps/beachesandbay.html"
     BEACH_HOTLINE = "1-877-SFBEACH (1-877-732-3224)"
     
-    def __init__(self):
+    def __init__(self, *, timeout=30):
+        self.timeout = timeout
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
@@ -240,7 +241,7 @@ class SFPUCRealTimeAPI:
             List of SFPUCStation objects with current status
         """
         try:
-            response = self.session.get(self.API_URL, timeout=30)
+            response = self.session.get(self.API_URL, timeout=self.timeout)
             response.raise_for_status()
             
             # Parse XML response - the data is JSON wrapped in XML

@@ -281,7 +281,7 @@ def render_page(ctx: dict, *, city_email_preview: bool = False) -> str:
 
 
 def handle_page(query, body, *, city_email_preview: bool = False):
-    sfpuc = SFPUCRealTimeAPI()
+    sfpuc = SFPUCRealTimeAPI(timeout=3)
     try:   # no weather or tides (their pills moved to UI overflow), and only the facts the board reads
         ctx = board_context(sfpuc, None, fact_keys=BOARD_FACTS)
     except Exception as e:  # noqa: BLE001 — never blank the page on a flaky upstream
