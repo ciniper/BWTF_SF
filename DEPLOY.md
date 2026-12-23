@@ -137,8 +137,10 @@ and Vercel's HTML snippet is the documented way in. **Switch both on in the Verc
 push anything): Project → **Analytics** → Enable, and Project → **Speed Insights** → Enable. Until they are enabled
 the two script addresses 404 quietly and nothing is collected.
 
-- **Web Analytics**: page views, referrers, countries, devices; cookieless. A self-reload (the Today board and the
-  alerts dashboard refresh every five minutes) is not counted as a visit.
+- **Web Analytics** reports page views, referrers, countries and devices without cookies. A self-reload
+  does not count as a visit. Today can reload after a fresh
+  status check or on a five-minute fallback. When comparing [front-page performance](docs/performance/2026-12-22-pr66/README.md),
+  count page invocations separately from `POST /api/today/refresh`. Repeat loads can come from the same visitor.
 - **Speed Insights**: real visitors' load times and Core Web Vitals per page — the cold-start question in TODO A3.
 - **Privacy**: URLs are sent without their query string or fragment, and `/manage` and `/unsubscribe` (whose links
   carry a subscriber's private token) load neither script. `tests/test_vercel_insights.py` pins all three.

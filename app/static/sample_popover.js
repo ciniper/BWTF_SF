@@ -56,7 +56,16 @@
     el.querySelector("#sp-next").addEventListener("click", function () { step(1); });
     return el;
   }
-  function close() { if (!el) return; clearTimeout(REFRESH); REQUEST++; el.classList.remove("open"); el.querySelector(".sp-box").style.minHeight = ""; charts.forEach(function (c) { c.destroy(); }); charts = []; }
+  function close() {
+    if (!el || !el.classList.contains("open")) return;
+    clearTimeout(REFRESH); REQUEST++; el.classList.remove("open");
+    el.querySelector(".sp-box").style.minHeight = "";
+    charts.forEach(function (c) { c.destroy(); }); charts = [];
+    // A caller can replace the sample in the same turn. Only signal a settled close.
+    queueMicrotask(function () {
+      if (!el.classList.contains("open")) document.dispatchEvent(new Event("sample-popover-close"));
+    });
+  }
   /* ‹ › step through every day the site was sampled (/api/sample-dates, fetched once per site).
      Chase, 2026-09-29: "select a left arrow to go to the previous sample and right arrow to go to the next (if you're not on the latest)". */
   var CUR = null, DATES = {}, DATES_AT = {}, PENDING = {}, REQUEST = 0, REFRESH = null;
