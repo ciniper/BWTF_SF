@@ -414,9 +414,22 @@ function followZoomLimits() {
 // browser have it, and a phone scrolls the page even when the swipe starts on the map. A pinch still zooms in, a tap still
 // opens a station, and once zoomed in the map drags again (Chase, 2026-11-08).
 function dragOnlyZoomedIn() { if (MAP.getZoom() > MAP.getMinZoom()) MAP.dragging.enable(); else MAP.dragging.disable(); }
-function fitAll(animate = true) { const v = cityView(); if (v) MAP.setView(v.center, v.zoom, {animate}); }
-function focusZone(key) {
+function fitAll(animate = true) {
+  const v = cityView(); if (!v) return;
+  // Clamp the initial view to the fractional phone minimum before Leaflet snaps it.
+  // Otherwise setMinZoom starts a second zoom that can swallow the linked zone.
+  if (!animate) MAP.options.minZoom = v.zoom;
+  MAP.setView(v.center, v.zoom, {animate});
+}
+function focusZone(key, {initial = false} = {}) {
   ACTIVE = ACTIVE === key ? null : key;
+  if (!initial) {
+    // Keep the five-minute refresh on the view the reader chose.
+    const url = new URL(location.href);
+    if (ACTIVE) url.searchParams.set("zone", ACTIVE);
+    else url.searchParams.delete("zone");
+    history.replaceState(history.state, "", url);
+  }
   document.querySelectorAll(".zone").forEach(b => { const on = b.dataset.zone === ACTIVE; b.classList.toggle("focus", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   document.getElementById("zones").classList.toggle("has-focus", !!ACTIVE);   // the others dim while one is chosen
   // only the chosen zone's stations stay on the map (Chase, 2026-09-29: "if you click a zone, it only shows those sites"); re-added in rank order
@@ -427,7 +440,7 @@ function focusZone(key) {
   refreshLabels();
   if (!ACTIVE) return fitAll();
   const z = zoneView(ACTIVE);
-  MAP.setView(z.center, z.zoom);
+  MAP.setView(z.center, z.zoom, {animate: !initial});
 }
 // the chips stay hidden until a zone is chosen, then show that zone's stations and Surfrider sites (Chase, 2026-09-29)
 function filterSites() { const box = document.getElementById("zone-sites"); if (box) box.hidden = !ACTIVE; document.querySelectorAll("#zone-sites .site").forEach(c => { c.hidden = (!c.classList.contains("bwtf") && !CITY_ON) || (!!ACTIVE && c.dataset.zone !== ACTIVE); }); }
@@ -480,9 +493,29 @@ function initMap() {
   // Roboto arrives after the first labels are placed (the page asks for it with display=swap), and the labels were measured in
   // the fallback font: placed again once it is in, so the first view matches every later one (Chase, 2026-11-14)
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => refreshLabels());
-  document.getElementById("zones").addEventListener("click", e => { const b = e.target.closest(".zone"); if (b) focusZone(b.dataset.zone); });
+  document.getElementById("zones").addEventListener("click", e => {
+    const tile = e.target.closest(".zone");
+    if (!tile) return;
+    focusZone(tile.dataset.zone);
+    if (ACTIVE && window.matchMedia("(max-width: 980px)").matches) {
+      revealZoneMap(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+    }
+  });
   document.getElementById("map-reset").addEventListener("click", () => focusZone(ACTIVE));
   initLayers();
+  // Only position fresh links. Leave reloads and history navigation to browser scroll restoration.
+  if (ACTIVE && performance.getEntriesByType("navigation")[0]?.type === "navigate" && !window.scrollY) {
+    revealZoneMap("instant");
+  }
+}
+function revealZoneMap(behavior) {
+  const map = MAP.getContainer().getBoundingClientRect();
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  if (map.bottom <= height) return;
+  // Keep the tiles above the map when possible. Never pull someone back up the page.
+  const zones = document.getElementById("zones").getBoundingClientRect();
+  const offset = Math.min(map.top - 20, Math.max(zones.top - 20, map.bottom - height + 20));
+  if (offset > 0) window.scrollBy({top: offset, behavior});
 }
 // ── Layers (the /today page only; Main has no #layers strip) ───────────────────────────────
 // Each chip fetches its data once, draws a Leaflet group, and adds itself to the legend. Risk view and
@@ -1013,6 +1046,9 @@ function initLayers() {
   tog.addEventListener("click", () => openLayers(!fold.classList.contains("open")));
   new MutationObserver(count).observe(fold, {subtree: true, attributes: true, attributeFilter: ["class"]});
   const q = new URLSearchParams(location.search), want = new Set((q.get("layers") || "").split(",").filter(Boolean));
+  // Alert links such as /today?zone=east open the same view as a zone tile.
+  const zone = q.get("zone");
+  if (zone && Object.hasOwn(MARKERS, zone)) focusZone(zone, {initial: true});
   if (q.get("surfrider") === "1") want.add("bwtf");        // Surfrider is off by default (Chase, 2026-09-30); ?layers=bwtf or ?surfrider=1 turns it on
   if (q.get("city") === "0" && city) { city.checked = false; setCity(false); }
   for (const key of want) { const btn = key === "bwtf" ? bw : document.querySelector('.layer[data-layer="' + key + '"]'); if (btn && LAYER[key]) setLayer(key, true, btn); }
