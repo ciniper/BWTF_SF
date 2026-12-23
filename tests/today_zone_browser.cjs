@@ -19,9 +19,29 @@ async function checkWidth(browser, width) {
   const page = await browser.newPage({viewport: {width, height: 800}});
   const open = zone => page.goto(new URL('/today?zone=' + zone, process.argv[2]).href,
     {waitUntil: 'domcontentloaded'});
+  const scroll = () => page.evaluate(() => window.scrollY);
+  await open('invalid');
+  assert.equal(await scroll(), 0);
   for (const zone of ['baker_china', 'east', 'north', 'ocean']) {
     await open(zone);
     await checkView(page, zone);
+    const map = await page.locator('#today-map').boundingBox();
+    assert.ok(map.y >= 0 && map.y + map.height <= 800, 'linked map fits in viewport');
+    if (width === 1200) assert.equal(await scroll(), 0);
+  }
+  if (width === 390) {
+    await page.evaluate(() => window.scrollTo(0, 230));
+    await page.reload();
+    await checkView(page, 'ocean');
+    assert.equal(await scroll(), 230);
+    await page.goto(new URL('/today', process.argv[2]).href);
+    assert.equal(await scroll(), 0);
+    await page.locator('.zone[data-zone="east"]').click();
+    await checkView(page, 'east');
+    assert.equal(await scroll(), 0);
+    await page.goBack();
+    await checkView(page, 'ocean');
+    assert.equal(await scroll(), 230);
   }
   await open('east&layers=labels#map');
   await page.locator('#map-reset').click();
