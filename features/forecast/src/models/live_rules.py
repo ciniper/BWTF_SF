@@ -21,8 +21,7 @@ Stage 1 (per basin-day, before composition — ``adjust_stage1``):
                           Westside's recall is unmeasured. Only while the
                           watcher is live and healthy — absence of a flag is
                           evidence only if someone was watching.
-  large_when_flag_persists  a flag up for ≥ 2 days means a large event: the
-                          onset day's volume is raised to the large curve
+  Advisory duration does not change the estimated discharge volume.
 
 Stage 2 (per group-day, after composition — ``adjust_groups``):
   sample_elevated_floor   an elevated sample in a discharge tail floors the
@@ -45,8 +44,8 @@ Stage 2 (per group-day, after composition — ``adjust_groups``):
                           floor the risk at the dry-weather repeat rate — every
                           zone's is under 0.5, so today this rule is off (the
                           rates stay in SAMPLE_RATES for the record)
-  flag_hold               while the feed's CSO flag stays up after the onset,
-                          the group's risk holds at the large-event curve
+  Continuing advisories are displayed without imposing a risk floor.
+  The former duration rules remain available for explicit historical replays.
 
 Serving evidence: the watcher's bacteria postings supply positive evidence
 only. ``sample_evidence`` merges current getCSV results with DataSF per
@@ -68,6 +67,9 @@ import copy
 from datetime import date, timedelta
 
 VERSION = "live_v2"
+# A model family can span multiple serving policies. Keep the revision on
+# checkpoints so grading can distinguish the old duration rules.
+ADVISORY_POLICY = "no_duration_v1"
 
 # Zone-level next-sample transition rates from the scorecard's sample record
 # (pairs of sampled days ≤ 3 days apart; "tail" = a discharge in the zone within
@@ -91,9 +93,11 @@ RULES = {
     "cso": {
         "onset_p": 1.0,
         "anchor_prev_day": {"min_p": 0.25, "min_rain_in": 0.25},
-        "large_when_flag_persists_days": 2,
+        # Posting duration can reflect advisory policy alone. Keep the original
+        # volume estimate and let the normal persistence curve run.
+        "large_when_flag_persists_days": None,
         "large_volume_mg": 1e6,        # far above any group's median → the large curve
-        "hold_while_flagged": True,
+        "hold_while_flagged": False,
         "hold_max_days": 7,
     },
     "downgrade": {
@@ -152,10 +156,9 @@ def adjust_stage1(probs: list, vols: list, dates: list, onsets: dict, flags_acti
             if b in onsets.get(d, ()):
                 probs2[j][b] = cso["onset_p"]
                 note(d, b, "cso_onset", p, cso["onset_p"])
-                run = 0
-                while b in flags_active.get(d + timedelta(days=run), ()):
-                    run += 1
-                if run >= cso["large_when_flag_persists_days"] and vols2[j].get(b, 0.0) < cso["large_volume_mg"]:
+                threshold = cso["large_when_flag_persists_days"]
+                if (threshold and vols2[j].get(b, 0.0) < cso["large_volume_mg"]
+                        and all(b in flags_active.get(d + timedelta(days=k), ()) for k in range(threshold))):
                     vols2[j][b] = cso["large_volume_mg"]
                     notes.setdefault(str(d), {}).setdefault("_volume", {})[b] = "large_when_flag_persists"
                 continue

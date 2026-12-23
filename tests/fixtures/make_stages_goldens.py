@@ -465,8 +465,7 @@ def _risks(live: dict) -> dict:
 
 
 def check_live_inputs_bite(live: dict) -> None:
-    """Each fixed observation source must move a zone or group risk, or the live
-    case pins nothing about it (a count in sample_sources is not a risk)."""
+    """Onsets and lab evidence must move risk. Continuing flags must not."""
     base, g = _risks(live), globals()
     # Feed-only clean reductions were retired. These fixture postings occur
     # in groups with no elevated floor, so feed need not move a risk; the
@@ -474,7 +473,11 @@ def check_live_inputs_bite(live: dict) -> None:
     for name in ("LIVE_ONSETS", "LIVE_FLAGS", "LIVE_DATASF"):
         saved, g[name] = g[name], {}
         try:
-            assert _risks(live_payloads()["live"]) != base, f"{name} moves no zone or group risk, so it pins nothing"
+            changed = _risks(live_payloads()["live"]) != base
+            if name == "LIVE_FLAGS":
+                assert not changed, "advisory duration changed risk without a new onset"
+            else:
+                assert changed, f"{name} moves no zone or group risk, so it pins nothing"
         finally:
             g[name] = saved
     assert any(LIVE_FEED.get(k, v) != v for k, v in LIVE_DATASF.items()), \

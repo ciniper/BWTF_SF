@@ -57,11 +57,10 @@ a single clean bottle is weak evidence of recovery there. On the Westside an ele
   a flag first seen on day D most likely means a discharge on D−1. Proposal: on onset, set p(D−1) = 1 as well
   when the model had p(D−1) ≥ 0.25 or ≥ 0.25" fell on D−1; otherwise leave D−1 alone. The replay (§5) decides
   whether this helps.
-- **Continuing flag days are not new discharges.** Do not set p = 1 again on D+1, D+2 while the flag stays up
-  (that would compose several phantom events). Treat a persisting flag as stage 2 evidence instead: hold the
-  group's risk at no less than the large-event curve's value for that day-since-onset while the flag is up.
-- **Size.** The feed carries no volume. Use the volume head's prediction; if the flag persists two days or
-  more, use the large-event curve (large events post longer).
+- **Continuing advisories.** Show the active advisory separately. Its duration alone cannot establish a new
+  discharge, a larger original event, or a minimum water quality score. Keep the estimated event volume
+  and let the usual persistence curve and each day's modeled discharge risk determine the score.
+  Historical replays can opt into the former volume and floor rules explicitly.
 
 ## 3. Downgrade when an expected CSO did not appear
 
@@ -123,7 +122,7 @@ primary ruler (discharge days + samples) and on postings:
 | (b) + CSO upgrade | onset day p = 1, as served (and the D−1 anchor as a sub-variant) |
 | (c) + downgrade | §3 posterior on unflagged expected days, bayside only |
 | (d) + samples | §4 floors and caps |
-| (e) + persisting flag | §2 hold while the flag stays up |
+| (e) + persisting flag | Historical comparison only. Both duration adjustments are off by default. |
 
 Eras with flag data: **Mar 2016 → Jan 2017** (the archive: 55 active-CSO snapshots, 153 with posted stations)
 and **Aug 2026 →** (the watcher's alert_log). BeachWatch postings and the samples cover both. Report per zone:

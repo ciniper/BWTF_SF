@@ -105,6 +105,21 @@ class RecordedBatchTests(unittest.TestCase):
         snap['beach_status'][0].update(has_cso=False, status='unknown')
         self.assertEqual(ocean(E.overlay_snapshot(snap, early, NOW))['zones']['ocean'], .784)
 
+    def test_continued_advisory_vetoes_a_cap_without_imposing_a_floor(self):
+        snap = snapshot()
+        model = ocean(snap)['sample_model']
+        model['flags'] = {'2026-11-20': ['westside']}
+        model['flag_groups'] = {'2026-11-20': ['Ocean Beach']}
+        model['onsets'] = {'2026-11-19': ['westside']}
+        model['large_curves']['Ocean Beach']['1'] = .95
+        snap['beach_status'][0]['has_cso'] = True
+        partial = passing()
+        partial['records'].pop()
+        for batch in (passing(), partial, {'state': 'unavailable', 'records': []}):
+            result = ocean(E.overlay_snapshot(snap, batch, NOW))
+            self.assertEqual(result['zones']['ocean'], .784)
+            self.assertNotIn('Ocean Beach', result['live_corrections']['groups'])
+
     def test_absent_or_older_station_and_new_pending_sample_block_cap(self):
         for mode in ('absent', 'older', 'pending'):
             snap, early = snapshot(), passing()
