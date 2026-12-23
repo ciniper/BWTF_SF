@@ -12,14 +12,14 @@ sys.path.insert(0, str(ROOT))
 from app import landing as L  # noqa: E402
 
 FEATURE_PAGES = {"/", "/signup", "/forecast", "/samples", "/graphs", "/compare", "/cso-history", "/analysis", "/discharges", "/postings",
-                 "/learn", "/learn/collect"}   # the Lab SOP is an Admin tab since 2026-11-04, not a hub row
+                 "/learn", "/learn/collect", "/learn/record"}   # the Lab SOP is an Admin tab since 2026-11-04, not a hub row
 
 
 def test_every_feature_page_sits_in_exactly_one_hub_and_every_link_resolves():
     hrefs = [h["primary"][0] for h in L.HUBS if h["primary"]] + [r[0] for h in L.HUBS for r in h["rows"]]
     subs = [r[4][0] for h in L.HUBS for r in h["rows"] if len(r) > 4]
     assert subs == []             # Source Comparison is a row like the others (Chase, 2026-09-29)
-    assert sorted(hrefs) == sorted(FEATURE_PAGES) and len(hrefs) == len(set(hrefs)) == 12   # Admin is a footer link (2026-11-04)
+    assert sorted(hrefs) == sorted(FEATURE_PAGES) and len(hrefs) == len(set(hrefs)) == 13   # Admin is a footer link (2026-11-04)
     assert [h["title"] for h in L.HUBS] == ["Today & alerts", "The water record", "Discharges & postings", "Learn"]   # discharges first (2026-11-04)
     assert [h["key"] for h in L.hubs_with_facts({})] == ["today", "water", "record"]   # Learn has its tab and Today's Learn bar, not a hub card
     assert L.HUBS[2]["sub"] == "What the city reported, and when"
@@ -154,7 +154,7 @@ def test_today_board_leads_with_the_answer_and_one_tile_per_zone():
     nav = L.nav_model()
     assert [h["key"] for h in nav] == ["today", "forecast", "data", "learn"] and [h["href"] for h in nav] == ["/", "/forecast", "/data", "/learn"]   # one row, each tab a real page (design/nav, 2026-11-06)
     assert [h["title"] for h in nav] == ["Today", "Forecast", "Data", "Learn"] and [h["switcher"] for h in nav] == [False, False, True, True]   # only a section with several pages gets the switcher
-    assert [p["title"] for g in nav[3]["groups"] for p in g["pages"]] == ["How it works", "Collect a sample"]
+    assert [p["title"] for g in nav[3]["groups"] for p in g["pages"]] == ["How it works", "Collect a sample", "Record"]
     assert not any("/alerts" in h["paths"] for h in nav) and L.GATED == {"/alerts"}   # Admin (the Sewage Alert System, renamed) is in no hub: a footer link (2026-11-04)
     assert {L.canonical_path(u) for u in ("/alerts", "/alerts/costs", "/alerts/lab-sop", "/alerts/ui-overflow")} == {"/alerts", "/alerts/costs", "/alerts/lab-sop", "/alerts/ui-overflow"}
     assert [(g["label"], [p["title"] for p in g["pages"]]) for g in nav[2]["groups"]] == [
