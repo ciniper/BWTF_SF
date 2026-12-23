@@ -239,8 +239,12 @@ class SFPUCRealTimeAPI:
         Returns:
             List of SFPUCStation objects with current status
         """
+        return self.stations_from_items(self.fetch_items())
+
+    def fetch_items(self, timeout=30) -> list[dict]:
+        """Read the raw getBeaches station array, for live and cached consumers."""
         try:
-            response = self.session.get(self.API_URL, timeout=30)
+            response = self.session.get(self.API_URL, timeout=timeout)
             response.raise_for_status()
             
             # Parse XML response - the data is JSON wrapped in XML
@@ -251,7 +255,7 @@ class SFPUCRealTimeAPI:
                 print("No data in API response")
                 return []
             
-            data = json.loads(json_str)
+            return json.loads(json_str)
             
         except requests.RequestException as e:
             print(f"Error fetching SFPUC data: {e}")
@@ -260,6 +264,7 @@ class SFPUCRealTimeAPI:
             print(f"Error parsing SFPUC response: {e}")
             return []
         
+    def stations_from_items(self, data: list[dict]) -> List[SFPUCStation]:
         stations = []
         dogpatch = dogpatch_active(data)
         for item in data:

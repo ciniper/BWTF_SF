@@ -164,7 +164,9 @@ through public image routes. Unavailable images leave readable fallback text.
 
 All email responses use `no-store`. The popup has one vertical email scroller,
 keeps Close/history controls visible, locks the background, and restores focus
-and page position on close. Today’s refresh pauses while the popup is open.
+and page position on close. Today continues checking statuses in the background
+while the email is open. A [pending page reload](OVERVIEW.md#today-beach-statuses)
+can run as soon as the reader closes if the map has been idle for 30 seconds.
 The private preview is noindex and omits analytics/timed refresh.
 
 ## Validation status

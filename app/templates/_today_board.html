@@ -241,7 +241,7 @@
   <section class="board tone-{{ board.tone }}" aria-labelledby="today-h">
     <div class="grid">
       <div class="left">
-        <div class="eyebrow">Beach status · {{ board.date }} · {% if board.feed_ok %}SFPUC map checked {{ board.checked }}{% else %}SFPUC map unreachable{% endif %}</div>
+        <div class="eyebrow">Beach status · {{ board.date }} · {% if board.checked %}SFPUC map last checked {{ board.checked }}{% else %}SFPUC map unavailable{% endif %}</div>
         <h1 id="today-h">{{ board.headline_html|safe }}</h1>
         <p class="lead"><span class="lead-text">{% if board.status_details is defined %}{% for detail in board.status_details %}<span class="status-detail {{ detail.tone }}"><strong>{{ detail.label }}</strong> {{ detail.text }}</span>{% endfor %}{% if board.posted %}<span class="posting-note">SFPUC posts warnings at beaches with bacteria levels above state standards or as a precaution.</span>{% endif %}{% else %}{{ board.lead }}{% endif %}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
         {% if board.facts or city_emails %}<dl class="facts">
