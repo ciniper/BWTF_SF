@@ -15,7 +15,7 @@
  "family": "gb",
  "spec_version": "2e03a1eae7",
  "protocol": "stages_v3@22a2695e2e950188d37b753928932c6f6f2dc83296482a4fddf5a373ce86df3f",
- "built_at": "2026-12-23T08:44:31+00:00",
+ "built_at": "2026-12-23T17:01:00+00:00",
  "windows": {
   "holdout_start": "2023-07-01",
   "post_start": "2025-11-01",
@@ -68,8 +68,8 @@
  },
  "inputs": {
   "features/forecast/STAGES_PROTOCOL.md": "a75d6e6b1779819f66cab2c2d43e64fc753c44530526a2d308225e856751aa23",
-  "features/forecast/live_dashboard.py": "e3d6079e1b7c0620079804db3107558d1a679c89201e0ec2c243852a83ac024b",
-  "features/forecast/data/models/stages/_s1/s1_scores.json": "643ed7f7eb420add452bcfaca1ebf4adafa938f6be145489daf2de1698747009",
+  "features/forecast/live_dashboard.py": "7de6fc53b3cad857bc798637f274d37bf1f8035d2cc9051e8647defba8f56e3b",
+  "features/forecast/data/models/stages/_s1/s1_scores.json": "afbade1f76fe46889174ca4a150feb767f967e7c6281889fd5c83689a8251d95",
   "features/forecast/data/models/stages/_s1/icon_seamless.csv.gz": "77df2c795f8eb5edca83694198dcc236af4da9ec42098ba307e103ebf40600bb",
   "features/forecast/data/raw/historical_rain.csv": "c4742eb23766ee048bd91a035a769270e207e21d0e39adf140c8b4153afdc7ed",
   "features/forecast/data/raw/hourly_rain_openmeteo.csv": "52b80a86463925937e5fc603b651fd66da4b505c39eb1a045bff70e9a061c256",

@@ -234,6 +234,8 @@ alternative only, hourly precipitation from −0.05 mm up to zero is logged
 and set to zero before conversion to inches. Larger negatives and negative
 wind speeds still reject the alternative snapshot.
 
+For the [Open-Meteo usage audit and 429 diagnostics](../../docs/open-meteo-usage.md), see the caller inventory and matched staging and production refreshes.
+
 The migration seeds ECMWF. To register another supported model, insert a row
 with its packaged candidate's exact `model_id` and `lineup` JSON and set
 `enabled` to true. Leave the numeric ID to the database. For example,

@@ -19,7 +19,6 @@ Open: http://localhost:8091
 import json
 import logging
 import random
-from email.utils import parsedate_to_datetime
 import os
 import re
 import pickle
@@ -47,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shared.stations import SFPUC_TO_SFGOV_SOURCES, STATION_BASINS, STATION_NAMES, STATIONS  # noqa: E402
+from shared.open_meteo import limit_fields, log_limit, retry_after_seconds  # noqa: E402
 from shared.zones import ZONES, ZONE_OF_SOURCE, ZONE_OF_STATION  # noqa: E402
 from shared.outfalls import FEED_NAME_TO_OUTFALLS, OUTFALLS  # noqa: E402
 from shared.datasf import BEACH_SAMPLES_URL  # noqa: E402
@@ -143,15 +143,8 @@ METEO_PARAMS = {
 
 def _retry_after_seconds(value):
     """Retry-After is either a delay in seconds or an HTTP date."""
-    if not value:
-        return 0
-    value = value.strip()
-    if value.isascii() and value.isdigit():
-        return float(value)
-    try:
-        return max(0, (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds())
-    except (ValueError, TypeError, OverflowError):
-        return 0
+    seconds = retry_after_seconds(value)
+    return seconds if isinstance(seconds, (int, float)) else 0
 
 
 def fetch_hourly_weather(params):
@@ -170,9 +163,10 @@ def fetch_hourly_weather(params):
             delay = max(_retry_after_seconds(header), 2 if status == 429 else 0.5) + random.uniform(0, 0.5)
             retry = retryable and attempt == 1 and delay <= 6 and time.monotonic() + delay + 2 <= deadline
             logging.getLogger(__name__).warning(
-                "open_meteo model=%s attempt=%d status=%s elapsed_ms=%d retry_in_s=%s",
+                "open_meteo model=%s attempt=%d status=%s elapsed_ms=%d retry_in_s=%s%s",
                 model, attempt, status or type(exc).__name__, (time.monotonic() - start) * 1000,
-                round(delay, 2) if retry else "none")
+                round(delay, 2) if retry else "none",
+                limit_fields(exc.response, "live") if status == 429 else "")
             if not retry:
                 raise
             time.sleep(delay)
@@ -592,7 +586,9 @@ class LiveData:
                 self.error = ("Weather data is temporarily unavailable. Please try again shortly."
                               if isinstance(e, requests.RequestException) else
                               "The forecast could not be updated. Please try again shortly.")
-            traceback.print_exc()
+            # The HTTPError traceback includes the full URL. The 429 already has safe diagnostics.
+            if not (isinstance(e, requests.HTTPError) and e.response is not None and e.response.status_code == 429):
+                traceback.print_exc()
 
     def _fetch_open_meteo(self) -> pd.DataFrame:
         """Fetch hourly precipitation from Open-Meteo (past 7 days + next 6 days)"""
@@ -1173,10 +1169,11 @@ class LiveData:
                 del params["start_date"]
                 del params["end_date"]
             r = requests.get(url, params=params, timeout=30)
+            log_limit(r, "historical", params.get("models", "archive"))
             r.raise_for_status()
             data = r.json()
-        except Exception as e:
-            return {"error": f"Failed to fetch weather data: {e}"}
+        except Exception:
+            return {"error": "Failed to fetch weather data. Please try again later."}
 
         hourly = data.get("hourly", {})
         times, precip = hourly.get("time", []), hourly.get("precipitation", [])
