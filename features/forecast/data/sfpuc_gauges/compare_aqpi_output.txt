@@ -1,0 +1,95 @@
+parsed 3013 rows; gauge-days with both pages: 1004, disagreeing: 1
+      date    gauge  csd  flow
+2025-12-21 RG10_OSP  0.0  0.22
+Central #1 vs #2 SEP column disagreements: 0
+
+gauge-days per gauge: {'RG10_OSP': 335, 'RG12_Legion': 31, 'RG13_SeaCliff': 303, 'RG20_SEP1': 335, 'RG21_GFS': 335, 'RG35_NSS': 335}
+missing days per gauge inside Oct 1 – Aug 31: {'RG10_OSP': 0, 'RG12_Legion': 304, 'RG13_SeaCliff': 32, 'RG20_SEP1': 0, 'RG21_GFS': 0, 'RG35_NSS': 0}
+
+common day set: 239 days (all AQPI regions present, NOAA Oceanside dead run excluded)
+
+=== daily comparison, Oct 2025 – Aug 2026 (ratio = source total / gauge total; csi (n days gauge ≥ threshold)) ===
+        gauge               source  days  ratio    r  mae_wet  miss  false    csi0.1    csi0.5   csi1.0                where
+     RG10_OSP aqpi_oceanside_gauge   239   1.21 0.89     0.30  0.17   0.00 0.76 (30) 0.47 (13) 0.67 (4)           exact cell
+     RG10_OSP        aqpi_westside   239   1.05 0.88     0.24  0.17   0.00 0.75 (30) 0.60 (13) 0.67 (4)        westside rect
+RG13_SeaCliff        aqpi_westside   222   0.89 0.88     0.28  0.14   0.00 0.74 (29) 0.79 (14) 0.43 (4)        westside rect
+     RG35_NSS     aqpi_north_shore   239   1.01 0.85     0.29  0.15   0.00 0.70 (27) 0.67 (13) 0.33 (5)     north shore rect
+    RG20_SEP1         aqpi_central   239   1.16 0.89     0.24  0.14   0.00 0.71 (29) 0.69 (11) 0.12 (2)         central rect
+    RG20_SEP1  aqpi_downtown_gauge   239   1.25 0.87     0.29  0.14   0.00 0.71 (29) 0.60 (11) 0.12 (2)        downtown cell
+     RG21_GFS       aqpi_southeast   239   1.28 0.87     0.25  0.17   0.00 0.72 (29) 0.57 (10) 0.14 (2)       southeast rect
+     RG10_OSP         SF Oceanside   239   1.00 1.00     0.00  0.00   0.00 1.00 (30) 1.00 (13) 1.00 (4) NOAA same instrument
+RG13_SeaCliff         SF Oceanside   222   0.84 0.93     0.19  0.07   0.02 0.76 (29) 0.59 (14) 0.60 (4)                 NOAA
+     RG35_NSS          SF Downtown   239   0.98 0.97     0.12  0.00   0.00 0.84 (27) 0.73 (13) 0.60 (5)                 NOAA
+    RG20_SEP1          SF Downtown   239   1.15 0.97     0.12  0.00   0.00 0.84 (29) 0.71 (11) 0.67 (2)                 NOAA
+     RG21_GFS          SF Downtown   239   1.28 0.97     0.13  0.00   0.00 0.79 (29) 0.64 (10) 0.67 (2)                 NOAA
+RG13_SeaCliff          SF Downtown   222   0.86 0.93     0.20  0.03   0.01 0.81 (29) 0.69 (14) 0.75 (4)                 NOAA
+RG13_SeaCliff             NOAA avg   222   0.85 0.96     0.16  0.03   0.01 0.84 (29) 0.67 (14) 0.75 (4)       NOAA pair mean
+     RG35_NSS             NOAA avg   239   0.97 0.95     0.15  0.00   0.00 0.81 (27) 0.71 (13) 0.60 (5)       NOAA pair mean
+    RG20_SEP1             NOAA avg   239   1.13 0.98     0.08  0.00   0.00 0.87 (29) 0.83 (11) 0.67 (2)       NOAA pair mean
+     RG21_GFS             NOAA avg   239   1.26 0.96     0.12  0.00   0.00 0.81 (29) 0.75 (10) 0.67 (2)       NOAA pair mean
+  SF Downtown  aqpi_downtown_gauge   239   1.09 0.84     0.30  0.20   0.00 0.64 (30) 0.62 (13) 0.25 (3)           exact cell
+ SF Oceanside aqpi_oceanside_gauge   239   1.21 0.89     0.30  0.17   0.00 0.76 (30) 0.47 (13) 0.67 (4)           exact cell
+
+=== monthly totals (inches) ===
+            RG13_SeaCliff  RG10_OSP  SF Oceanside  RG35_NSS  RG20_SEP1  RG21_GFS  SF Downtown  aqpi_oceanside_gauge  aqpi_westside  aqpi_north_shore  aqpi_central  aqpi_southeast  aqpi_downtown_gauge
+date                                                                                                                                                                                                   
+2025-10-01           1.23      0.83          0.82      0.93       0.96      0.92         1.01                  1.84           1.93              1.88          1.93            2.04                 1.83
+2025-11-01           3.23      2.62          2.62      3.00       2.46      1.97         2.52                  3.92           3.64              3.68          3.44            3.31                 3.84
+2025-12-01           6.39      5.36          5.36      5.69       4.74      4.07         5.40                  7.45           5.49              5.04          5.07            5.03                 5.39
+2026-01-01           3.70      2.74          2.74      3.30       2.62      2.55         2.78                  3.23           2.69              2.36          2.36            2.30                 2.81
+2026-02-01           4.42      4.39          0.00      4.01       4.38      3.85         4.37                  4.73           4.99              5.07          5.27            5.45                 5.14
+2026-03-01           0.07      0.22          0.22      0.11       0.14      0.11         0.15                  0.16           0.13              0.18          0.18            0.19                 0.17
+2026-04-01           3.32      3.61          3.61      3.15       2.84      2.60         3.65                  1.88           2.20              2.89          2.75            2.63                 2.83
+2026-05-01           0.48      0.51          0.51      0.37       0.50      0.56         0.74                  0.67           0.62              0.66          0.70            0.70                 0.78
+2026-06-01           0.00      0.05          0.05      0.00       0.01      0.00         0.09                  0.00           0.00              0.01          0.01            0.00                 0.00
+2026-07-01           0.00      0.00          0.00      0.00       0.00      0.00         0.00                  0.01           0.00              0.01          0.01            0.00                 0.01
+2026-08-01            NaN      0.02          0.00      0.01       0.00      0.01         0.02                  0.00           0.00              0.01          0.01            0.00                 0.00
+
+season totals:
+RG13_SeaCliff           22.84
+RG10_OSP                20.35
+SF Oceanside            15.93
+RG35_NSS                20.57
+RG20_SEP1               18.65
+RG21_GFS                16.64
+SF Downtown             20.73
+aqpi_oceanside_gauge    23.88
+aqpi_westside           21.70
+aqpi_north_shore        21.77
+aqpi_central            21.71
+aqpi_southeast          21.65
+aqpi_downtown_gauge     22.80
+
+=== SFPUC gauges against each other (season ratio to Downtown NOAA, daily r) ===
+RG13_SeaCliff  ratio 1.13  r 0.937  wet days(≥0.1) 36
+RG10_OSP       ratio 0.98  r 0.907  wet days(≥0.1) 39
+RG35_NSS       ratio 0.99  r 0.972  wet days(≥0.1) 36
+RG20_SEP1      ratio 0.90  r 0.962  wet days(≥0.1) 38
+RG21_GFS       ratio 0.80  r 0.963  wet days(≥0.1) 38
+
+=== storm days (any SFPUC gauge ≥ 0.5 in): gauges and AQPI side by side ===
+            RG13_SeaCliff  RG10_OSP  RG35_NSS  RG20_SEP1  RG21_GFS  SF Downtown  aqpi_oceanside_gauge  aqpi_westside  aqpi_north_shore  aqpi_central  aqpi_southeast
+date                                                                                                                                                                
+2025-10-13           0.85      0.62      0.69       0.69      0.74         0.75                  1.63           1.74              1.69          1.64            1.74
+2025-11-13           1.73      1.58      1.48       1.39      1.12         1.28                  1.38           1.19              1.12          1.09            1.08
+2025-11-16           0.53      0.40      0.32       0.28      0.21         0.20                  0.77           0.68              0.54          0.50            0.52
+2025-11-17           0.56      0.31      0.78       0.41      0.34         0.67                  0.88           0.96              1.27          1.07            0.91
+2025-12-19           0.51      0.29      0.32       0.29      0.24         0.39                  0.03           0.02              0.01          0.02            0.01
+2025-12-22           1.29      0.96      1.94       1.34      1.37         1.82                  0.96           0.84              0.86          0.87            0.87
+2025-12-24           1.15      1.14      0.81       0.72      0.68         0.73                  1.87           1.29              1.46          1.34            1.21
+2025-12-25           0.85      1.05      0.75       0.98      0.48         0.68                  1.60           1.21              1.10          1.15            1.20
+2025-12-26           0.91      0.23      0.60       0.11      0.09         0.43                  0.46           0.39              0.36          0.37            0.28
+2025-12-31           0.74      0.87      0.57       0.57      0.67         0.54                  1.78           1.24              0.92          0.92            1.03
+2026-01-01           0.91      0.58      0.76       0.63      0.62         0.71                  0.42           0.34              0.34          0.34            0.35
+2026-01-04            NaN      0.37      1.06       0.58      0.53         0.48                  0.40           0.39              0.48          0.32            0.31
+2026-01-05           1.87      1.33      1.07       0.99      0.87         1.07                  1.99           1.61              1.21          1.42            1.35
+2026-02-11           0.32      0.51      0.31       0.18      0.15         0.22                  0.32           0.27              0.22          0.23            0.21
+2026-02-15           0.54      0.34      0.34       0.27      0.18         0.38                  0.62           0.69              0.75          0.70            0.61
+2026-02-16           1.19      1.23      1.04       1.25      1.36         1.07                   NaN            NaN               NaN           NaN             NaN
+2026-02-17           0.95      0.61      0.84       1.22      0.77         0.84                  1.46           1.63              1.84          1.92            2.06
+2026-02-19           0.70      0.79      0.73       0.73      0.61         0.77                  1.21           1.28              1.25          1.33            1.35
+2026-04-10           0.36      0.67      0.28       0.29      0.29         0.54                  0.20           0.28              0.32          0.30            0.30
+2026-04-11           0.76      0.68      0.76       0.70      0.63         0.73                  0.50           0.63              0.70          0.73            0.79
+2026-04-13           0.00      0.61      0.00       0.00      0.00         0.00                  0.00           0.00              0.00          0.00            0.00
+2026-04-20           0.98      0.61      1.12       0.86      0.93         0.93                  0.68           0.69              1.16          1.03            0.87
+2026-04-21           0.38      0.53      0.33       0.32      0.32         0.27                  0.14           0.15              0.23          0.21            0.19

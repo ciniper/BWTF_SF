@@ -69,7 +69,7 @@ def is_configured() -> bool:
 
 
 def _request(method: str, table: str, *, params: Optional[dict] = None,
-             json_body: Any = None, prefer: str = "") -> requests.Response:
+             json_body: Any = None, prefer: str = "", timeout: float = REQUEST_TIMEOUT_SECONDS) -> requests.Response:
     key = _service_key()
     headers = {
         "apikey": key,
@@ -84,16 +84,16 @@ def _request(method: str, table: str, *, params: Optional[dict] = None,
         params=params or {},
         json=json_body,
         headers=headers,
-        timeout=REQUEST_TIMEOUT_SECONDS,
+        timeout=timeout,
     )
     if response.status_code >= 300:
         raise SupabaseError(f"{method} {table} -> {response.status_code}: {response.text[:300]}")
     return response
 
 
-def select(table: str, params: dict) -> list[dict]:
+def select(table: str, params: dict, *, timeout: float = REQUEST_TIMEOUT_SECONDS) -> list[dict]:
     """GET rows. ``params`` are PostgREST filters, e.g. {"select": "*", "active": "eq.true"}."""
-    return _request("GET", table, params=params).json()
+    return _request("GET", table, params=params, timeout=timeout).json()
 
 
 def insert(table: str, rows: list[dict], returning: bool = False) -> list[dict]:

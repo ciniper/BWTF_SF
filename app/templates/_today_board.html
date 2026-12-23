@@ -9,6 +9,7 @@
 
 {% macro board_styles() -%}
 <style>
+  section.board[hidden],.board.replaying .zone-ic,.board.replaying .status-ic{display:none}
   section.board{display:grid;gap:20px;margin:0;padding:0;background:none}
   @media (min-width:981px){section.board{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start}}   /* status at left, the map and its notes at right: the page weighted evenly (2026-11-23) */
   .status-card{position:relative}
@@ -33,14 +34,24 @@
   .flagged .flag b{font-size:19px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
   .flagged .flag-st{font-size:12px;font-weight:700;color:#9a5313}
   .flagged .flag.discharge{border-left-color:var(--discharge);background:#f8dcd6} .flagged .flag.discharge .flag-st{color:var(--discharge)}
-  
+
   .board.replaying .flagged{display:none}   /* a replayed day's beaches are its own; the boxes are today's */
   .board h1 em.posted,.board h1 em.warn{color:var(--posted)}.board h1 em.discharge{color:var(--discharge)}.board h1 em.good{color:var(--safe)}
-  .board .lead{font-size:16px;line-height:1.7;color:var(--ink);margin:0 0 18px}
-  .board .facts{display:grid;gap:5px;margin:0 0 16px}
-  .board .facts div{display:flex;gap:12px;align-items:baseline;font-size:14px;line-height:1.4;color:var(--muted)}
-  .board .facts dt{flex:none;width:156px;font-family:var(--display);font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
+  .board .lead{font-size:15px;line-height:1.25;color:var(--ink);margin:0 0 14px}
+  .board .status-detail{display:block;margin:0 0 1px}
+  .board .status-detail strong{margin-right:5px;color:var(--ink);white-space:nowrap}
+  .board .status-detail strong::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+  .board .status-detail.discharge strong::before{background:var(--discharge)}
+  .board .status-detail.posted strong::before{background:var(--posted)}
+  .board .posting-note{display:inline;font-size:12px;line-height:1.25;color:var(--muted)}
+  .board .left{container-type:inline-size}
+  @container (min-width:540px){.board .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+  .board .facts{display:grid;gap:8px;margin:0 0 16px}
+  .board .facts div{display:flex;flex-direction:column;gap:3px;min-width:0;align-items:flex-start;font-size:14px;line-height:1.4;color:var(--muted)}
+  .board .facts dt{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:none;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
   .board .facts dd{margin:0}
+  .board .facts .sample-recency{display:inline-block;text-transform:none;letter-spacing:normal;color:var(--brand);font-size:11px;font-weight:700}
+  .board .facts .sample-recency[title]{cursor:help}
   .board.replaying .facts{display:none}   /* today's samples are not a past day's */
   .zones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .zone{border:0;border-left:5px solid var(--line);border-radius:var(--r);padding:12px 13px 11px 14px;color:inherit;background:var(--sand);display:block;width:100%;text-align:left;cursor:pointer;font:inherit}
@@ -55,7 +66,7 @@
   .zone .st{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
   .zone.posted .st{color:var(--posted)}.zone.discharge .st{color:var(--discharge)}.zone.unknown .st{color:var(--faint)}
   .zone .nm{font-size:16px;font-weight:900;margin:5px 0 1px;line-height:1.2}
-  .board .lead:empty{display:none}
+  .board .lead:empty,.board .lead:has(>.lead-text:only-child:empty){display:none}
   .forecast-body{margin-top:8px;font-size:13px;color:var(--muted)}
   .forecast-body[hidden]{display:none}
   .forecast-body .risk-lead{color:var(--ink);margin:0 0 6px}
@@ -244,12 +255,16 @@
   </div>
 {%- endmacro %}
 
-{% macro board_section(board, sites=false, controls=false) -%}
+{% macro city_email_trigger() -%}
+<a href="#city-email-dialog" class="city-email-trigger" data-city-email aria-haspopup="dialog" aria-controls="city-email-dialog">See latest SFPUC update.</a>
+{%- endmacro %}
+
+{% macro board_section(board, sites=false, controls=false, city_emails=false) -%}
   <section class="board tone-{{ board.tone }}" aria-labelledby="today-h">
     <div class="card status-card">
-        <img class="status-ic" src="{{ asset('icons/sewage_spill.svg') }}" alt="">   {#- the Surfrider sewage-spill icon, top right (2026-11-23) #}   {#- two cards (2026-11-23): the answer, the warned beaches and the four zones; then the explanation, the tools and the map #}
+        {% if board.feed_ok %}<img class="status-ic" src="{{ asset('icons/sewage_spill.svg') }}" alt="">{% endif %}   {#- the Surfrider sewage-spill icon, top right (2026-11-23) #}   {#- two cards (2026-11-23): the answer, the warned beaches and the four zones; then the explanation, the tools and the map #}
         <h1 id="today-h">{{ board.headline_html|safe }}</h1>
-        <div class="eyebrow">{{ board.date }} · {% if board.feed_ok %}SFPUC Map Checked {{ board.checked }}{% else %}SFPUC Map Unreachable{% endif %}</div>   {#- under the headline, the date first (2026-11-23) #}
+        <div class="eyebrow">Beach status · {{ board.date }} · {% if board.checked %}SFPUC map last checked {{ board.checked }}{% else %}SFPUC map unavailable{% endif %}</div>   {#- under the headline, the date first (2026-11-23) #}
         {%- set flagged = [] %}{% for st in ("discharge", "posted") %}{% for z in board.zones %}{% for s in z.stations if s.status == st %}{% set _ = flagged.append(s) %}{% endfor %}{% endfor %}{% endfor %}
         {%- if flagged %}
         <ul class="flagged" aria-label="Beaches with a warning now">   {#- the posted and discharging beaches, each in its own box, first thing under the count (2026-11-23) #}
@@ -286,8 +301,12 @@
       </div>
     <div class="info-card">   {#- the explanation, the sample ages and the tools, under the map in the same card (2026-11-23) #}
       <div class="left">
-        <p class="lead">{{ board.lead }}</p>
-        {% if board.facts %}<dl class="facts">{% for f in board.facts %}<div><dt>{{ f.label }}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}</dl>{% endif %}
+        <p class="lead"><span class="lead-text">{{ board.lead }}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
+        {% if board.facts or city_emails %}<dl class="facts">
+        {% set ns = namespace(has_city=false) %}
+        {% for f in board.facts %}<div><dt>{% if f.label == 'City samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}{% if board.newest_collection == f.label %}<span class="sample-recency" title="Compares the newest collection date from each source, not every beach.">· Newest</span>{% elif board.newest_collection == 'same' %}<span class="sample-recency">· Same latest date</span>{% endif %}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
+        {% if city_emails and not ns.has_city %}<div><dt>City samples</dt><dd>Sample dates unavailable.</dd></div>{% endif %}
+        </dl>{% endif %}
         {% if board.zones %}
         <div class="zone-tools"><p class="zones-hint">Tap a zone to see it. Tap a map dot to see samples and history.</p>
         {% if controls %}<div class="board-toggles">
@@ -486,7 +505,7 @@ function initMap() {
     const m = L.circleMarker([s.lat, s.lon], {pane: "st" + (RANK[s.status] || 0), radius: dotR(s.status), color: "#fff", weight: 2, fillColor: COL[s.status] || COL.unknown, fillOpacity: .95, bubblingMouseEvents: false}).addTo(MAP);
     m.__s = s; m.__z = z; ALL_ORDERED.push(m);   // the layers recolour markers by zone risk or by a replayed day; focusZone re-adds them in this order
     const sampleDetail = !bad && s.sampled ? " · " + s.sampled_text + " (" + s.sampled + ")" : "";
-    m.bindTooltip(s.full_name + " · " + s.status_text + sampleDetail, {direction: "right", offset: [9, 0], className: "st-label"});   // on hover; posted labels use refreshLabels
+    m.bindTooltip(s.full_name + " · " + s.status_text + sampleDetail + (s.cso_note ? "<br>" + s.cso_note : ""), {direction: "right", offset: [9, 0], className: "st-label"});   // on hover; posted labels use refreshLabels
     m.on("click", () => openSample(s));
     (MARKERS[z.key] = MARKERS[z.key] || []).push(m);
   }
@@ -832,16 +851,18 @@ function renderLegend() {
   refreshLabels();   // the legend's new size, and a new layer's points, move where labels fit
 }
 function tileParts(key) { const b = document.querySelector('.zone[data-zone="' + key + '"]'); return b ? {b, st: b.querySelector(".st"), dots: [...b.querySelectorAll(".stations .status-dot")]} : null; }
+// Replay changes the status sentence without replacing the email link or its listener.
+function boardLead() { return document.querySelector(".board .lead-text") || document.querySelector(".board .lead"); }
 function snapshotBoard() {
   if (ORIG) return;
-  ORIG = {eyebrow: document.querySelector(".board .eyebrow").innerHTML, h1: $("today-h").innerHTML, lead: (document.querySelector(".board .lead") || {}).innerHTML, tone: document.querySelector(".board").className.replace(" show-risk", ""),
+  ORIG = {eyebrow: document.querySelector(".board .eyebrow").innerHTML, h1: $("today-h").innerHTML, lead: (boardLead() || {}).innerHTML, tone: document.querySelector(".board").className.replace(" show-risk", ""),
           tiles: Object.fromEntries(ZONES.map(z => { const t = tileParts(z.key); return [z.key, t ? {cls: t.b.className.replace(" focus", ""), st: t.st.innerHTML, dots: t.dots.map(d => d.className)} : null]; })),
           sites: [...document.querySelectorAll("#zone-sites .site .status-dot")].map(d => [d.parentElement.dataset.station, d.className])};
 }
 function restoreBoard() {
   if (!ORIG) return;
   document.querySelector(".board .eyebrow").innerHTML = ORIG.eyebrow; $("today-h").innerHTML = ORIG.h1;
-  const lead = document.querySelector(".board .lead"); if (lead && ORIG.lead != null) lead.innerHTML = ORIG.lead;
+  const lead = boardLead(); if (lead && ORIG.lead != null) lead.innerHTML = ORIG.lead;
   document.querySelector(".board").className = ORIG.tone; applyRisk();   // the Risk view outlives a replay's snapshot
   for (const z of ZONES) { const t = tileParts(z.key), o = ORIG.tiles[z.key]; if (!t || !o) continue; t.b.className = o.cls + (t.b.classList.contains("focus") ? " focus" : ""); t.b.style.borderColor = ""; t.st.innerHTML = o.st; t.dots.forEach((d, i) => d.className = o.dots[i]); }
   for (const m of allMarkers()) { m.setStyle({fillColor: COL[m.__s.status] || COL.unknown, radius: dotR(m.__s.status)}); placeRank(m, m.__s.status); labelFor(m, m.__s.status); }
@@ -883,7 +904,7 @@ function applyReplay() {
   board.querySelector(".eyebrow").innerHTML = "Replay · " + esc(fmtDay(day)) + " · The SFPUC Map at Its Last Check That Day";
   $("today-h").innerHTML = parts.join(" ");
   refreshLabels();   // a replayed day's posted labels replace the plain names they cover
-  const lead = board.querySelector(".lead"); if (lead) lead.innerHTML = "What the city map showed at its last check on " + esc(fmtDay(day)) + ": posted, discharging, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " with no record that day" : "") + ". Tap Today to see the live board.";
+  const lead = boardLead(); if (lead) lead.innerHTML = "What the city's map showed at its last check on " + esc(fmtDay(day)) + ": posted, discharging, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " not recorded that day" : "") + ". Tap Today for the live board.";
   renderLegend();
 }
 async function fetchJSON(url) { const r = await fetch(url); const j = await r.json(); if (j.ok === false) throw new Error(j.error || "no data"); return j; }

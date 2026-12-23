@@ -3,7 +3,7 @@
 <link rel="icon" href="{{ asset('brand/favicon.ico') }}"><link rel="apple-touch-icon" sizes="144x144" href="{{ asset('brand/bwtf_144x144.png') }}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Email Simulator — Admin · Surfrider SF Blue Water Task Force</title>
+<title>BWTF email analysis — Admin · Surfrider SF Blue Water Task Force</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -61,15 +61,14 @@
 {% include "_icons.html" %}{% from "_frame.html" import topbar, page_head, footer, tabbar with context %}
 {{ topbar() }}
 <div class="wrap">
-  {% call page_head("Email Simulator", "The number of alert emails that one subscriber would get in a past period. It shows the current sender, and the sender with a hold, a window rule and the same-day rule. This page does not change the emails that the site sends.") %}
-    <p><b>Today's Sender</b> sends one email to a subscriber for each minute in which one or more of their stations became worse: clear → posted, clear → discharge, or posted → discharge. It does not send an email when a station becomes clear.</p>
-    <p><b>Hold</b> waits for the set number of minutes after a change. It then sends one email for all the changes in that time. <b>From the First Change</b> keeps the window fixed. Thus, an alert waits for the hold time or less. <b>Restart on Each Change</b> sends when there are no changes for the hold time. This can make the wait longer.</p>
-    <p><b>Each email lists</b>: the email today shows only the stations that just became worse. A <b>running list</b> (an idea that we did not use yet) adds a "Still in effect" section. This section shows the other stations of the subscriber that are still posted or discharging when the email goes out.</p>
-    <p><b>Same-Day Rule</b>: if a station had a discharge flag earlier on the same Pacific day, it does not send a second discharge email that day. If a flag comes back the next day, it sends an email as usual.</p>
-    <p>The history comes from the <a href="/cso-history">Online Postings Timeline</a>. It uses the real (not simulated) changes in the alert log. It merges duplicate detections.</p>
-  {% endcall %}
-
   {{ admin_tabs("email-sim") }}
+  {% call page_head("BWTF email analysis", "How many alert emails one subscriber would have got over a past stretch: from the sender as it works today, and with a hold, a window rule and the same-day rule. Nothing here changes what is sent.") %}
+    <p><b>Today's sender</b> sends a subscriber one email for each minute in which any of their stations got worse: clear → posted, clear → discharge, or posted → discharge. Clears send nothing.</p>
+    <p><b>Hold</b> waits that many minutes after a change and sends one email for everything that changed meanwhile. <b>From the first change</b> keeps the window fixed, so an alert waits at most the hold. <b>Restart on each change</b> sends once things have been quiet for the hold, which can wait longer.</p>
+    <p><b>Each email lists</b>: today's email names only the stations that just got worse. A <b>running list</b> (an idea, held) adds a "Still in effect" section with the subscriber's other stations that are still posted or discharging when it goes out.</p>
+    <p><b>Same-day rule</b>: a station that already had a discharge flag earlier the same Pacific day doesn't email a discharge again that day. A flag that comes back the next day emails as usual.</p>
+    <p>History is the <a href="/cso-history">Online Postings Timeline</a>'s: the alert log's real (not simulated) changes, with duplicate detections merged.</p>
+  {% endcall %}
 
   <form class="panel sim-form" method="get" action="/alerts/email-sim">
     <input type="hidden" name="go" value="1">

@@ -170,7 +170,8 @@ def served_as_candidate(now: str, dry_run: bool, weather: str | None = None) -> 
 def check_servable(manifest: dict) -> None:
     """Refuse a set whose input rule the live page cannot apply (rain_features.INPUT_RULES_SERVABLE): gauge_outage_v2
     reads MRMS, which the live page does not fetch yet (TODO "MRMS on the live board"). Serving it now would score
-    the live days on another rain than the set was built for."""
+    the live days on another rain than the set was built for. gauge_outage_v3 is servable: on the days the live page
+    sees, it is v1 (rain_features.py, INPUT_RULES_SERVABLE)."""
     from rain_features import INPUT_RULES_SERVABLE  # noqa: PLC0415
     bad = [r for r in (manifest.get("input_rules") or []) if r not in INPUT_RULES_SERVABLE]
     if bad:

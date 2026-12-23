@@ -47,9 +47,8 @@
 {% include "_icons.html" %}{% from "_frame.html" import topbar, page_head, footer, tabbar with context %}
 {{ topbar() }}
 <div class="wrap">
-  {{ page_head("UI Overflow", "The parts that we removed from the site for the beta. We keep them here, with no changes, until we find a new location for them: the page directory, Learn bar, and rain and tide pills from Today, and the timeline from Learn. Updated " ~ generated ~ ".") }}
-
   {{ admin_tabs("ui-overflow") }}
+  {{ page_head("UI Overflow", "What came off the site for the beta, kept as it was drawn until it finds a home: Today's page directory, its Learn bar and its rain and tide pills, and the Learn page's timeline. Updated " ~ generated ~ ".") }}
 
   <div class="hubs">
     {% for hub in hubs %}
