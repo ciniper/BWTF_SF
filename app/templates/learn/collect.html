@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <link rel="icon" href="{{ asset('brand/favicon.ico') }}"><link rel="apple-touch-icon" sizes="144x144" href="{{ asset('brand/bwtf_144x144.png') }}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Collect — SF Beach Water · Surfrider SF Blue Water Task Force</title>
+<title>Collect — San Francisco Beach Water Quality · Surfrider SF Blue Water Task Force</title>
 <meta name="robots" content="noindex">   {# with the rest of Learn: out of search until docs/learn_facts_to_check.md is done #}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,10 +12,10 @@
   body{margin:0;background:var(--sand);color:var(--ink);font-family:'Roboto','Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.55;min-height:100vh;display:flex;flex-direction:column}
   .wrap{width:100%;max-width:var(--page-w);margin:0 auto;padding:20px 24px 40px;box-sizing:border-box;flex:1}
   .sec{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg,16px);padding:22px 24px;margin:0 0 16px;scroll-margin-top:20px}
-  .sec h2{font-family:'Bebas Neue',Impact,sans-serif;font-weight:400;font-size:34px;letter-spacing:.02em;line-height:1;margin:0 0 6px}
+  .sec h2{font-family:var(--display);font-weight:700;font-size:32px;letter-spacing:-.02em;line-height:1.1;margin:0 0 8px;color:#000}
   .sec .sub{color:var(--muted);margin:0 0 16px;max-width:90ch}
   .sec .more{margin:14px 0 0;font-size:13.5px;color:var(--muted)} .sec .more a{color:var(--brand);font-weight:700;text-decoration:none}
-  .btn{padding:8px 16px;border-radius:999px;border:2px solid var(--brand);background:var(--brand);color:#fff;font:700 13.5px Roboto,sans-serif;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn{padding:8px 16px;border-radius:0;border:2px solid var(--char);background:var(--char);color:#fff;font:700 14px/1.2 var(--display);letter-spacing:0;text-transform:none;cursor:pointer;text-decoration:none;display:inline-block}
   .btn.ghost{background:#fff;color:var(--brand)}
   .btn:disabled{opacity:.5;cursor:default}
 
@@ -41,13 +41,13 @@
   .site-card .photos figure{margin:0} .site-card .photos figcaption{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.35}
   .site-card .zoom{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:var(--r)} .site-card .zoom:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
   .lightbox{position:fixed;inset:0;z-index:80;background:rgba(20,24,28,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;cursor:zoom-out}
-  .lightbox[hidden]{display:none} .lightbox img{max-width:min(1200px,100%);max-height:82vh;border-radius:12px;display:block}
-  .lightbox p{color:#fff;font-size:14px;margin:12px 0 0;text-align:center;max-width:720px} .lightbox .close{position:absolute;top:14px;right:16px;border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:8px 14px;font:700 14px Roboto,sans-serif;cursor:pointer}
+  .lightbox[hidden]{display:none} .lightbox img{max-width:min(1200px,100%);max-height:82vh;border-radius:0;display:block}
+  .lightbox p{color:#fff;font-size:14px;margin:12px 0 0;text-align:center;max-width:720px} .lightbox .close{position:absolute;top:14px;right:16px;border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:0;padding:8px 14px;font:700 14px Roboto,sans-serif;cursor:pointer}
   .site-card h2{display:flex;gap:10px;align-items:center}
   .site-card .maps{display:inline-flex;align-items:center;gap:6px;margin:8px 0 2px}
   .site-card .maps .ic{width:15px;height:15px}
   .site-card .pin{display:block;font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums}
-  .site-card .park{margin:14px 0 0;font-size:14.5px;color:var(--muted);max-width:60ch} .site-card .park b{color:var(--ink);display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .site-card .park{margin:14px 0 0;font-size:14.5px;color:var(--muted);max-width:60ch} .site-card .park b{color:var(--ink);display:block;font-size:13px;letter-spacing:0;text-transform:none}
 
   /* ── 2. Taking a sample ── */
   .how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px;align-items:center}
@@ -64,14 +64,14 @@
 
   /* ── 3. Conditions for the sheet ── */
   .cx-form{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end;margin:0 0 16px}
-  .cx-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-  .cx-form select,.cx-form input{font:500 15px Roboto,sans-serif;color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:40px}
+  .cx-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
+  .cx-form select,.cx-form input{font:500 15px Roboto,sans-serif;color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:0;background:#fff;min-height:40px}
   .cx-form .btn{min-height:40px;font-size:14px}
   .cx-form #cx-now{margin-left:-6px}
   .cx-when{margin:0 0 10px;font-weight:700}
   .cx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}   /* three across: with the tide tile two wide, eight tiles fill three rows */
   .cx{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:#fff}
-  .cx .k{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .cx .k{font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
   .cx .v{font-size:22px;font-weight:900;line-height:1.2;margin:2px 0}
   .cx .v.na{color:var(--faint);font-size:16px;font-weight:700}
   .cx .d{font-size:12.5px;color:var(--muted);line-height:1.4}
@@ -85,14 +85,14 @@
   .cx .ed:hover,.cx .lnk:hover{text-decoration:underline}
   .cx.edited{border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
   .cx .ctl{display:flex;gap:6px;align-items:center;margin:4px 0 2px;flex-wrap:wrap}
-  .cx .ctl select,.cx .ctl input{font:700 16px Roboto,sans-serif;color:var(--ink);padding:6px 8px;border:1px solid var(--brand);border-radius:8px;background:#fff;min-height:36px;min-width:0}
+  .cx .ctl select,.cx .ctl input{font:700 16px Roboto,sans-serif;color:var(--ink);padding:6px 8px;border:1px solid var(--brand);border-radius:0;background:#fff;min-height:36px;min-width:0}
   .cx .ctl input{width:84px}
   .cx .ctl .unit{font-weight:700;color:var(--muted)}
   .cx .ctl .btn{padding:6px 12px;font-size:12.5px}
   .cx[data-k="tide"]{grid-column:span 2} .cx svg.tide{display:block;width:100%;height:auto;margin:6px 0 2px} .cx svg.tide text{font-family:Roboto,sans-serif}   /* the tide tile is two wide: its curve needs the room */
   .obs{display:flex;flex-direction:column;gap:6px;margin:16px 0 0}
-  .obs span{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-  .obs textarea{font:400 15px/1.45 Roboto,sans-serif;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:10px;resize:vertical;min-height:84px}
+  .obs span{font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
+  .obs textarea{font:400 15px/1.45 Roboto,sans-serif;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:0;resize:vertical;min-height:84px}
 
   @media (max-width:1023px){.how{grid-template-columns:1fr}.diagram{max-width:600px}.picks{grid-template-columns:repeat(2,minmax(0,1fr))}.cx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media (max-width:760px){
@@ -109,33 +109,33 @@
 {% include "_icons.html" %}{% from "_frame.html" import topbar, page_head, footer, tabbar with context %}
 {{ topbar() }}
 <div class="wrap">
-  {{ page_head("Collect", "Pick the site you're at for where to park, the conditions for the field sheet, and a place for your notes.") }}
+  {{ page_head("Collect", "Select your site. This page shows where to park, the conditions for the field sheet, and a space for your notes.") }}
 
   <section class="sec" id="pick">
-    <h2>Your site</h2>
+    <h2>Your Site</h2>
     <div class="picks" role="group" aria-label="Your site">
       {%- for s in sites %}
       <button type="button" class="pick" data-site="{{ s.key }}" aria-pressed="{{ 'true' if s.key == picked else 'false' }}"><span class="n">{{ s.n }}</span><span>{{ s.name }}</span></button>
       {%- endfor %}
     </div>
-    <p class="hint" id="pick-hint"{% if picked %} hidden{% endif %}>Pick your site to see it here.</p>
+    <p class="hint" id="pick-hint"{% if picked %} hidden{% endif %}>Select your site to see it here.</p>
   </section>
 
-  <details class="howto" id="how"><summary class="preset">Taking a sample</summary>
+  <details class="howto" id="how"><summary class="preset">Taking a Sample</summary>
   <section class="sec">
     <p class="sub">The short version.</p>   {#- no Lab SOP link: it is an Admin tab behind the passphrase (Chase, 2026-11-04) #}
     <div class="how">
       <ol class="steps">
         <li>Write the site, date and time on the sample jar.</li>
-        <li>Wade out until the water is about 2 feet deep, around your knees.</li>
-        <li>Face the waves. If it's wavy, sample as a wave comes in.</li>
-        <li>Uncap the jar without touching its rim or the inside of the lid.</li>
-        <li>Push it mouth-down to about 6 inches under the surface, then tip it up to fill, away from your body.</li>
-        <li>Cap it, keep it cold in the cooler, and note the conditions for the sheet.</li>
+        <li>Walk into the water until it is approximately 2 feet deep (to your knees).</li>
+        <li>Face the waves. If there are waves, take the sample when a wave comes in.</li>
+        <li>Remove the cap from the jar. Do not touch the rim of the jar or the inner surface of the cap.</li>
+        <li>Push the jar, open end down, to approximately 6 inches below the surface. Then turn it up to fill it. Point the open end away from your body.</li>
+        <li>Put the cap on the jar. Keep the jar cold in the cooler. Write the conditions on the sheet.</li>
       </ol>
       <figure class="diagram" style="margin:0">
         <svg viewBox="0 20 640 290" role="img" aria-labelledby="dg-t">
-          <title id="dg-t">A volunteer standing in about 2 feet of water, knee-deep, facing an incoming wave, holding the sample jar about 6 inches under the surface; a close-up shows the jar 6 inches down</title>
+          <title id="dg-t">A volunteer stands in water approximately 2 feet deep (to the knees). The volunteer faces an incoming wave and holds the sample jar approximately 6 inches below the surface. A close-up shows the jar 6 inches down.</title>
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#26272a"/></marker>
             <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#005a96"/></marker>
@@ -143,7 +143,7 @@
           </defs>
           <!-- the beach, sloping out to sea; the water's surface at y 200, 28 px to the foot -->
           <path d="M0 160 L533 320 L0 320Z" fill="#e8d7b0"/>
-          <text class="lbl" x="16" y="148" fill="#8a6d3b">shore</text>
+          <text class="lbl" x="16" y="148" fill="#8a6d3b">Shore</text>
           <!-- the volunteer, facing the sea: what is under water is drawn before the water, so it shows through -->
           <g stroke="#26272a" stroke-linecap="round" fill="none">
             <path d="M314 176 L308 256" stroke-width="10"/><path d="M326 176 L334 256" stroke-width="10"/>
@@ -157,14 +157,14 @@
           <circle cx="320" cy="108" r="14" fill="#26272a"/><path d="M328 99 h16 a3.5 3.5 0 0 1 0 7 h-16z" fill="#26272a"/>
           <!-- 2: about 2 ft deep, around the knees -->
           <path d="M290 203 L290 246" stroke="#26272a" stroke-width="2" marker-start="url(#ah)" marker-end="url(#ah)"/>
-          <text class="lbl big" x="280" y="226" fill="#26272a" text-anchor="end">about 2 ft</text>
-          <text class="lbl sm" x="280" y="244" fill="#54576f" text-anchor="end">knee-deep</text>
+          <text class="lbl big" x="280" y="226" fill="#26272a" text-anchor="end">About 2 ft</text>
+          <text class="lbl sm" x="280" y="244" fill="#54576f" text-anchor="end">Knee-Deep</text>
           <g class="step-no"><circle cx="186" cy="220" r="11"/><text x="186" y="224.5">2</text></g>
           <!-- 3: face the waves; sample as one comes in -->
           <g class="wave-in"><path d="M552 200 C566 188 579 167 602 160 C616 156 628 159 636 165 L636 200Z" fill="#0072bc" opacity=".85"/>
             <path d="M602 160 C594 166 591 176 594 186" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>
           <path d="M544 174 L466 174" stroke="#005a96" stroke-width="2.5" marker-end="url(#ahb)"/>
-          <text class="lbl" x="544" y="193" fill="#005a96" text-anchor="end">wave coming in</text>
+          <text class="lbl" x="544" y="193" fill="#005a96" text-anchor="end">Wave Coming In</text>
           <g class="step-no"><circle cx="420" cy="188" r="11"/><text x="420" y="192.5">3</text></g>
           <!-- 5: the jar 6 in under, in close-up -->
           <circle cx="382" cy="214" r="15" fill="none" stroke="#26272a" stroke-width="1.6" stroke-dasharray="4 3"/>
@@ -175,7 +175,7 @@
             <path d="M440 40 L506 116" stroke="#26272a" stroke-width="12" stroke-linecap="round"/>
             <g transform="rotate(60 514 128)"><rect x="500" y="110" width="28" height="38" rx="7" fill="#fff" stroke="#26272a" stroke-width="3"/><rect x="503" y="106" width="22" height="7" rx="2" fill="#dfe9f1" stroke="#26272a" stroke-width="2"/></g>
             <path d="M460 86 L600 86" stroke="#0072bc" stroke-width="3.5"/>
-            <text class="lbl sm" x="590" y="80" fill="#0072bc" text-anchor="end">surface</text>
+            <text class="lbl sm" x="590" y="80" fill="#0072bc" text-anchor="end">Surface</text>
             <path d="M572 89 L572 127" stroke="#26272a" stroke-width="2.2" marker-start="url(#ah)" marker-end="url(#ah)"/>
             <text class="lbl big" x="564" y="114" fill="#26272a" text-anchor="end">6 in</text>
           </g>
@@ -191,7 +191,7 @@
   <section class="sec site-card" data-site="{{ s.key }}"{% if s.key != picked %} hidden{% endif %}>
     <div class="site-top">
       {%- if s.photos %}<div class="photos n{{ s.photos|length }}">{% for file, caption in s.photos %}<figure><button type="button" class="zoom" aria-label="Larger view: {{ caption }}"><img class="photo" src="{{ asset('learn/sites/' ~ file) }}" alt="{{ caption }}" loading="lazy"></button><figcaption>{{ caption }}</figcaption></figure>{% endfor %}</div>
-      {%- else %}<div class="photo slot">Photo of the sampling spot coming soon</div>{% endif %}
+      {%- else %}<div class="photo slot">We will add a photo of the sampling location soon</div>{% endif %}
       <div>
         <h2><span class="n">{{ s.n }}</span>{{ s.name }}</h2>
         <a class="btn ghost maps" href="{{ s.maps }}" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-map-pin"/></svg>Open in Google Maps</a>
@@ -203,13 +203,13 @@
   {%- endfor %}
 
   <section class="sec" id="sheet"{% if not picked %} hidden{% endif %}>
-    <h2>Conditions for the sheet</h2>
-    <p class="sub">The sheet's weather at the time you sampled, from public sources, in the sheet's own choices. Tap Edit on any of them to put in your own reading: your eyes and thermometer win.</p>
+    <h2>Conditions for the Sheet</h2>
+    <p class="sub">The weather at the time of your sample, from public sources. The values use the choices on the sheet. To use your own value, tap Edit. Your own observations and thermometer are more important than these values.</p>
     <form class="cx-form" id="cx-form">
       <label>Date<input type="date" name="date" id="cx-date" value="{{ today }}" min="{{ earliest }}" max="{{ latest }}" required></label>
       <label>Time<input type="time" name="time" id="cx-time" value="{{ now }}" required></label>
-      <button type="button" class="btn ghost" id="cx-now" title="Set the date and time to right now">Now</button>
-      <button class="btn" type="submit" id="cx-go">Get conditions</button>
+      <button type="button" class="btn ghost" id="cx-now" title="Set the date and time to now">Now</button>
+      <button class="btn" type="submit" id="cx-go">Get Conditions</button>
     </form>
     <div id="cx-out" hidden>
       <p class="cx-when" id="cx-when"></p>
@@ -217,9 +217,9 @@
     </div>
     <p class="cx-err" id="cx-err" hidden></p>
     <label class="obs" for="cx-obs"><span>Observations</span>
-      <textarea id="cx-obs" rows="3" placeholder="Birds, swimmers, surfers, debris, odor, water color, anything unusual"></textarea></label>
-    <div class="cx-actions"><button type="button" class="btn ghost" id="cx-copy" disabled>Copy for the sheet</button><button type="button" class="btn" id="cx-save" disabled>Save as image</button><small id="cx-copied" aria-live="polite"></small></div>
-    <p class="more">Tide from NOAA's predictions for the beach, its level in feet above the average lowest low (MLLW); air, sky and wind from Open-Meteo at the site's pin; waves and water temperature from Open-Meteo's ocean model; rain from Open-Meteo's model hours, summed over the 72 hours before the time you picked. Times are Pacific; the sheet covers the last 90 days and the next week. Observations stay on this device, saved with the site and date, until you save the image.</p>
+      <textarea id="cx-obs" rows="3" placeholder="Birds, swimmers, surfers, debris, odor, water color, and other unusual conditions"></textarea></label>
+    <div class="cx-actions"><button type="button" class="btn ghost" id="cx-copy" disabled>Copy for the Sheet</button><button type="button" class="btn" id="cx-save" disabled>Save as Image</button><small id="cx-copied" aria-live="polite"></small></div>
+    <p class="more">Tide: NOAA predictions for the beach, in feet above mean lower low water (MLLW). Air, sky, and wind: Open-Meteo at the site location. Waves and water temperature: the Open-Meteo ocean model. Rain: the Open-Meteo model hours, added for the 72 hours before the time that you selected. Times are Pacific. The sheet includes the last 90 days and the next week. Your observations stay on this device, with the site and date, until you save the image.</p>
   </section>
 </div>
 {{ footer() }}
@@ -325,8 +325,8 @@
       $("cx-when").textContent = j.when;
       render();
       $("cx-out").hidden = false; $("cx-copy").disabled = $("cx-save").disabled = false;
-    } catch (e) { $("cx-err").textContent = "Couldn't get the conditions: " + e.message; $("cx-err").hidden = false; $("cx-out").hidden = true; }
-    finally { $("cx-go").disabled = false; $("cx-go").textContent = "Get conditions"; }
+    } catch (e) { $("cx-err").textContent = "Could not get the conditions: " + e.message; $("cx-err").hidden = false; $("cx-out").hidden = true; }
+    finally { $("cx-go").disabled = false; $("cx-go").textContent = "Get Conditions"; }
   }
   $("cx-form").addEventListener("submit", e => { e.preventDefault(); load(); });
   $("cx-now").addEventListener("click", () => {   // this device's clock, as the date and time inputs read it
@@ -343,7 +343,7 @@
     const obs = $("cx-obs").value.trim();
     const text = last.name + ", " + last.when + "\n" + sheetRows().map(x => x.label + ": " + valueText(x)).join("\n") + (obs ? "\nObservations: " + obs : "");
     try { await navigator.clipboard.writeText(text); $("cx-copied").textContent = "Copied."; }
-    catch (e) { $("cx-copied").textContent = "Couldn't copy: select the values above instead."; }
+    catch (e) { $("cx-copied").textContent = "Could not copy. Select the values above."; }
   });
   if (site) { restore(); load(); }
 
@@ -366,7 +366,7 @@
     const rowsH = []; for (let i = 0; i < cells.length; i += 2) rowsH.push(Math.max(cells[i].h, (cells[i + 1] || cells[i]).h));
     const tide = j.rows.find(x => x.key === "tide"), curve = tide && tide.curve;
     font(400, 22); const obsLines = obs ? wrap(m, obs, W - 2 * P - 36) : ["—"];
-    font(400, 15); const srcLines = wrap(m, "Sources: " + [...new Set(j.rows.map(x => x.source).filter(x => x && x !== "Your entry"))].join(" · ") + (j.rows.some(x => x.source === "Your entry") ? ". Values marked Your entry are the volunteer's own." : ""), W - 2 * P);
+    font(400, 15); const srcLines = wrap(m, "Sources: " + [...new Set(j.rows.map(x => x.source).filter(x => x && x !== "Your entry"))].join(" · ") + (j.rows.some(x => x.source === "Your entry") ? ". Values with the mark Your entry come from the volunteer." : ""), W - 2 * P);
     const H = 112 + 132 + rowsH.reduce((a, b) => a + b + G, 0) + (curve ? 230 + G : 0) + (66 + obsLines.length * 30) + G + srcLines.length * 21 + 70;
     const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
     const ctx = cv.getContext("2d"); ctx.scale(S, S); ctx.textBaseline = "alphabetic";
@@ -430,7 +430,7 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       }
       $("cx-copied").textContent = "Saved.";
-    } catch (e) { $("cx-copied").textContent = "Couldn't save the image: " + e.message; }
+    } catch (e) { $("cx-copied").textContent = "Could not save the image: " + e.message; }
     finally { $("cx-save").disabled = false; }
   });
 })();

@@ -153,7 +153,7 @@ def test_the_page_renders_and_sits_behind_the_passphrase():
         html = E.render_page(storm_week(), settings)
     assert "<h1>BWTF email analysis</h1>" in html and 'href="/alerts/email-sim" class="on" aria-current="page"' in html
     assert '<div class="n">14</div>' in html and '<div class="n">5</div>' in html and html.count('class="skipped"') == 5
-    assert "Ocean Beach at Lincoln Way · sewage discharge: this sewage discharge status was already present earlier that day" in html
+    assert "Ocean Beach at Lincoln Way · sewage discharge: this sewage discharge status was already there earlier that day" in html
     with app.test_client() as c:
         locked = c.get("/alerts/email-sim").data.decode()
         assert 'name="next" value="/alerts/email-sim"' in locked and "<h1>Admin</h1>" in locked

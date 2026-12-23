@@ -17,16 +17,28 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 
 
 .mode-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-.mode-btn { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; padding: 7px 13px; border-radius: 999px; border: 2px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
+.fc-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head nav" "head bar" "head how" "head ."; column-gap: 28px; align-items: start; }
+#riskBanner { background: #fff url("{{ asset('icons/bacteria.svg') }}") no-repeat right 22px center / auto calc(100% - 24px); padding-right: 150px; }   /* a Surfrider icon at the banner's right (2026-11-23): bacteria for the Water Quality Forecast, the sewage spill for SewerCast; a background, since the banner's contents are rewritten by script */
+body[data-fcview="cso"] #riskBanner { background-image: url("{{ asset('icons/sewage_spill.svg') }}"); }
+.fc-top > .secnav { grid-area: nav; justify-self: end; margin: 6px 0 10px; }
+.fc-top > #forecastHead { grid-area: head; min-width: 0; }
+.fc-top > .fc-how { grid-area: how; justify-self: end; color: var(--brand); font-weight: 700; font-size: 13px; text-decoration: none; margin: 0 0 10px; }
+.fc-top > .fc-how::after { content: " ▸"; } .fc-top > .fc-how.open::after { content: " ▾"; }
+.fc-top > .mode-bar { grid-area: bar; justify-content: flex-end; margin-bottom: 10px; }
+#forecastHead details.how > summary { display: none; }
+#forecastHead .page-head .lead { max-width: none; }
+#forecastHead .page-head .ph-main { padding-right: 0; }   /* no action link here: the text uses the full column */   /* the intro runs up to the switcher column, so the header is shorter (2026-11-23) */   /* opened from the link at right; the explanation still opens under the title */
+@media (max-width: 760px) { .fc-top { grid-template-columns: 1fr; grid-template-areas: "nav" "head" "bar" "how"; } #riskBanner { background-size: auto 56px; background-position: right 12px top 12px; padding-right: 76px; } .fc-top > .secnav, .fc-top > .fc-how { justify-self: start; } .fc-top > .mode-bar { justify-content: flex-start; } }
+.mode-btn { display: inline-flex; align-items: center; gap: 6px; font-family: inherit; padding: 7px 13px; border-radius: 0; border: 2px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
 .mode-btn.active { border-color: var(--brand); color: #fff; background: var(--brand); }
 .mode-btn:hover { border-color: var(--sky); }
-.date-picker { font-family: inherit; background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 7px 10px; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.date-picker { font-family: inherit; background: #fff; border: 2px solid var(--line); border-radius: 0; padding: 7px 10px; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .date-picker:focus { border-color: #0072BC; outline: none; }
 .historical-label { color: var(--caution); font-size: 0.85em; font-weight: 600; }
 
 .risk-banner { background: #fff; border: 2px solid var(--line); border-radius: var(--r-lg); padding: 16px 22px 18px; margin-bottom: 16px; color: var(--ink); }   /* the board's card: border by grade, headline in Bebas, facts underneath */
-.risk-banner .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 0 0 4px; }
-.risk-banner h2 { margin: 0; font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: 32px; line-height: 1.05; letter-spacing: .01em; color: var(--ink); }
+.risk-banner .eyebrow { font-family:var(--display); font-size:15px; letter-spacing:0; text-transform:none; color: var(--ink); font-weight:700; margin: 0 0 6px; }   /* Roboto, as written, like the Today board (2026-11-22) */
+.risk-banner h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 32px; line-height: 1.1; letter-spacing: -.02em; color: #000; }
 .risk-banner h2 em { font-style: normal; }
 .risk-banner .sub { margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .risk-banner .sub:empty { display: none; }
@@ -51,7 +63,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .day-rain .amount { color: #0072BC; font-weight: 600; }
 .day-rain .ic { color: #0072BC; }
 .day-prob { font-size: 2em; font-weight: 700; }
-.day-risk { font-size: 0.7em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+.day-risk { font-family: 'Roboto', sans-serif; font-size: 0.7em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
 .day-bar { height: 4px; border-radius: 2px; background: #d9e4e8; margin-top: 8px; overflow: hidden; }
 .day-bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
 .day-source { font-size: 0.82em; color: #8a93a3; margin-top: 6px; }
@@ -60,10 +72,12 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .basins { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
 @media (max-width: 700px) { .basins { grid-template-columns: 1fr; } }
 .basin-card { background: #fff; border-radius: var(--r); padding: 16px; border: 2px solid var(--line); }
-.basin-name { font-size: 0.9em; color: #54576F; margin-bottom: 6px; }
+.basin-name { font-family: 'Roboto', sans-serif; font-weight: 700; font-size: 0.9em; color: #54576F; margin-bottom: 6px; }
+.basin-prob span { font-family: 'Roboto', sans-serif; font-weight: 700 !important; }
+.day-rain .ic, .basin-detail .ic { width: 1.6em; height: 1.6em; vertical-align: -.45em; }   /* the Surfrider rain icon, large enough to read (2026-11-23) */   /* the level word beside the score, bold; its colour stays the level's (2026-11-23) */
 .basin-prob { font-size: 1.8em; font-weight: 700; }
-.basin-bar { height: 6px; border-radius: 3px; background: #d9e4e8; margin-top: 8px; overflow: hidden; }
-.basin-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s; }
+.basin-bar { height: 6px; border-radius: 0; background: #d9e4e8; margin-top: 8px; overflow: hidden; }
+.basin-bar-fill { height: 100%; border-radius: 0; transition: width 0.5s; }
 .basin-detail { font-size: 0.82em; color: #8a93a3; margin-top: 8px; }
 
 /* Beach status */
@@ -75,13 +89,13 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .ground-truth.has-cso { border-color: #b5310a; }
 .ground-truth h2 { color: #26272a; font-size: 1.05em; margin-bottom: 4px; display: flex; align-items: center; gap: 10px; }
 .ground-truth .gt-subtitle { color: #54576F; font-size: 0.85em; margin-bottom: 14px; }
-.ground-truth .gt-verdict { padding: 10px 16px; border-radius: 999px; margin-bottom: 14px; font-weight: 600; font-size: 0.95em; }
+.ground-truth .gt-verdict { padding: 10px 16px; border-radius: 0; margin-bottom: 14px; font-weight: 600; font-size: 0.95em; }
 .gt-verdict.cso-yes { background: #b5310a; color: #fff; }
 .gt-verdict.cso-no { background: #237059; color: #fff; }
 .gt-verdict.no-data { background: #f3f6f9; color: #54576F; border: 1px dashed #d9e4e8; }
 
 .gt-day-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
-.gt-day-tab { padding: 6px 14px; border-radius: 6px; background: #f3f6f9; color: #54576F; cursor: pointer; font-size: 0.82em; border: 1px solid #d9e4e8; transition: all 0.2s; }
+.gt-day-tab { padding: 6px 14px; border-radius: 0; background: #f3f6f9; color: #54576F; cursor: pointer; font-size: 0.82em; border: 1px solid #d9e4e8; transition: all 0.2s; }
 .gt-day-tab:hover { border-color: #b97e00; }
 .gt-day-tab.active { background: #e3eefb; color: #0072BC; border-color: #0072BC; }
 .gt-day-tab .tab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
@@ -90,10 +104,10 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .gt-basin-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid #d9e4e8; }
 .gt-basin-name { font-size: 0.9em; font-weight: 600; color: #26272a; }
 .gt-basin-count { font-size: 0.82em; color: #54576F; }
-.gt-basin-model { font-size: 0.82em; padding: 2px 8px; border-radius: 4px; font-weight: 600; }
+.gt-basin-model { font-size: 0.82em; padding: 2px 8px; border-radius: 0; font-weight: 600; }
 
 .gt-station-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; }
-.gt-station { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: #f3f6f9; font-size: 0.82em; }
+.gt-station { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 0; background: #f3f6f9; font-size: 0.82em; }
 .gt-station-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .gt-station-dot.elevated { background: #b5310a; }
 .gt-station-dot.clean { background: #237059; }
@@ -115,7 +129,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 </style>
 <style></style>
 <style>
-.view-toggle { display: inline-flex; border: 2px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; }
+.view-toggle { display: inline-flex; border: 2px solid var(--line); border-radius: 0; overflow: hidden; background: #fff; }
 .view-toggle button { font-family: inherit; border: 0; background: transparent; padding: 7px 14px; color: var(--muted); cursor: pointer; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; }
 .view-toggle button.active { background: var(--brand); color: #fff; }
 .zone-stations { font-size: 0.82em; color: #8a93a3; margin-top: 6px; line-height: 1.45; }
@@ -130,7 +144,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .subhead { font-size: 0.8em; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #54576F; margin: 16px 0 8px; display: flex; align-items: center; gap: 6px; }
 .subhead:first-child { margin-top: 0; }
 .scorecard { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
-.score { background: #f3f6f9; border-radius: 12px; padding: 12px 14px; font-size: 0.85em; }
+.score { background: #f3f6f9; border-radius: 0; padding: 12px 14px; font-size: 0.85em; }
 .score b { display: block; font-size: 1.05em; color: #26272a; margin-bottom: 4px; }
 .score .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: #54576F; padding: 2px 0; }
 .score .row > span:first-child { flex: 1 1 auto; }
@@ -181,7 +195,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-slot + .sb-slot::before { content: "→"; position: absolute; left: -15px; top: 36px; color: var(--muted); font-weight: 700; font-size: 15px; line-height: 1; }
 .sb-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 0 0 7px; cursor: help; }
 .sb-head b { color: var(--brand); }
-.sb-live { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--brand); border-radius: 999px; padding: 1px 7px; line-height: 1.5; }
+.sb-live { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--brand); border-radius: 0; padding: 1px 7px; line-height: 1.5; }
 .sb-head .sb-live { margin-left: auto; }
 .sb-body { display: flex; flex-direction: column; gap: 8px; }
 .sb-body select { width: 100%; min-width: 0; padding: 6px 8px; }
@@ -190,8 +204,8 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-val b { font-size: 19px; color: var(--ink); }
 .sb-val .ci { font-size: 12px; }
 .sb-pr { font-weight: 700; color: var(--muted); cursor: help; }
-.sb-bar { position: relative; height: 8px; border-radius: 4px; background: #e6edf2; }
-.sb-bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--brand); }
+.sb-bar { position: relative; height: 8px; border-radius: 0; background: #e6edf2; }
+.sb-bar i { position: absolute; top: 0; bottom: 0; border-radius: 0; background: var(--brand); }
 .sb-bar s { position: absolute; top: 3px; height: 2px; background: rgba(38, 39, 42, .5); text-decoration: none; }
 .sb-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); text-decoration: none; }
 .sb-bar u.draw { width: 4px; margin-left: -2px; top: 1px; bottom: 1px; border-radius: 2px; background: var(--muted); }
@@ -201,7 +215,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-feed { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
 .sb-cell.lp .sb-val, .sb-cell.lp .sb-bar { opacity: .5; }
 .sb-none { font-size: 13px; color: var(--faint); font-style: italic; }
-.sb-opener { display: flex; flex-direction: column; gap: 5px; cursor: pointer; border-radius: 8px; margin: -5px; padding: 5px; }
+.sb-opener { display: flex; flex-direction: column; gap: 5px; cursor: pointer; border-radius: 0; margin: -5px; padding: 5px; }
 .sb-opener:hover, .sb-opener:focus-visible { background: #eef4f8; outline: none; }
 .sb-by { font-size: 11.5px; font-weight: 700; color: var(--brand); }
 .sb-units { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -221,7 +235,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-scored { font-size: 12px; font-weight: 700; color: var(--safe); }
 .sb-scored.no { color: var(--faint); }
 .sb-out-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted); }
-.sb-chip { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; text-align: left; }
+.sb-chip { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); background: #fff; border: 2px solid var(--line); border-radius: 0; padding: 4px 11px; cursor: pointer; text-align: left; }
 .sb-chip:hover { border-color: var(--sky); }
 .sb-link { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--brand); background: none; border: 0; padding: 2px 0; cursor: pointer; }
 .sb-how { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
@@ -231,7 +245,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-how ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; max-width: 100ch; }
 .sb-how li { margin: 0 0 5px; }
 .day-fold { margin: 0 0 14px; }
-.day-fold-btn { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font: inherit; font-size: 14px; font-weight: 700; color: var(--brand); background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; text-align: left; }
+.day-fold-btn { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font: inherit; font-size: 14px; font-weight: 700; color: var(--brand); background: #fff; border: 2px solid var(--line); border-radius: 0; padding: 8px 16px; cursor: pointer; text-align: left; }
 .day-fold-btn::before { content: "▸"; } .day-fold-btn[aria-expanded="true"]::before { content: "▾"; }
 .day-fold-btn:hover { border-color: var(--sky); }
 .day-fold-btn small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
@@ -245,7 +259,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 @media (max-width: 560px) {
     .sb { padding: 14px 12px; }
     .sb-body, .sb-out { grid-template-columns: minmax(0, 1fr); }
-    .sb .seg-toggle { display: grid; grid-template-columns: 1fr 1fr; border-radius: 14px; }
+    .sb .seg-toggle { display: grid; grid-template-columns: 1fr 1fr; border-radius: 0; }
     .sb .seg-btn { padding: 7px 8px; white-space: normal; }   /* in this two-column grid a long label still wraps (brand.css keeps a toggle's labels on one line) */
 }
 </style>
@@ -254,6 +268,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 {% include "_icons.html" %}{% from "_frame.html" import topbar, page_head, footer, tabbar with context %}
 {{ topbar() }}
 <div class="container">
+<div class="fc-top">   {#- the page switcher, "How This Forecast Works" and the live toggle at right, beside the title (2026-11-23) #}
 <nav class="secnav" aria-label="Forecast pages">
     <div class="grp"><div class="pills">
         <a id="btnLive" class="on" aria-current="page" href="/forecast" onclick="setMode('live'); return false">Water Quality Forecast</a>
@@ -262,20 +277,21 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
     </div></div>
 </nav>
 <div id="forecastHead">
-{% call page_head("Water Quality Forecast", "What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?<span class='forecast-intro-note'>Effects from earlier discharges can linger. Other bacteria sources are outside scope. Risk levels summarize a model score, not measured bacteria or a calibrated chance of contamination.</span>", "today", "How this forecast works") %}
-<p><b>Two forecasts, different questions.</b> SewerCast shows same-day discharge impact risk by beach zone, using the model’s historical outfall mapping. Water Quality Forecast assigns a modeled risk level to each beach zone using same-day discharge likelihood and lingering effects from earlier discharges. Both update every 30 minutes. Its percentage is a model score used to assign a risk level, not a calibrated probability of contamination, a bacteria concentration or a measurement of the water.</p>
-<p><b>Stage 1: how much rain?</b> Daily rainfall comes from NOAA's Downtown and Oceanside gauges; recent hourly observations and ICON weather forecasts supply the live forecast's inputs.</p>
-<p><b>Stage 2: will the combined sewer system discharge?</b> The current model uses daily rain, recent rain totals, the three-hour rain peak and south wind during rain to estimate discharge likelihood by basin. It was trained on the city's filed discharge records, including older reports from 2011. These basin probabilities feed the Stage 3 mapping shown in SewerCast.</p>
-<p><b>Stage 3: which beaches?</b> The model maps a basin's discharge chance to beach groups using the outfalls that post those beaches and the historical share of discharge days on which those outfalls discharged, grouped by estimated event size. This is a statistical mapping, not a simulation of currents or a direct observation at the beach.</p>
-<p><b>Stage 4: for how long?</b> Bacteria samples after past discharges inform how risk may linger, by beach group, event size and days since discharge. The beach forecast combines the same-day mapped discharge chance with lingering effects from the previous seven days. A discharge day counts as affected in this forecast; the percentage is not the probability of a particular lab result.</p>
-<p><b>Stage 5: live corrections.</b> Available SFPUC discharge flags and sample results can adjust the model's numbers. A discharge flag can confirm an event; a flag still up can hold risk up; clean or elevated samples can lower or raise lingering risk where a correction rule applies. The toggle shows the model with or without these corrections.</p>
-<p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Current default rules do not raise risk for elevated dry-weather samples without a recent discharge. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
-<p><b>Reading the number.</b> SewerCast shows same-day mapped discharge impact scores; Water Quality Forecast also includes lingering effects. Both use a model risk scale, not a calibrated probability of contamination. The word with each percentage is a fixed risk level, the same on every page: {% for l in RISK_LEVELS.levels %}{{ l.label }} {{ l.lo }}–{{ l.hi }}%{{ ', ' if not loop.last else '.' }}{% endfor %} No alert reads this number: alerts follow what the city's beach map shows.</p>
-<p><b>Observed records.</b> Model check → Day by day → What happened keeps gauge rainfall, reported discharge volumes and sources, watcher postings and station sample links together, including days without model predictions.</p>
-<p><b>Is it any good?</b> The Model check tab builds a forecast from its five stages: pick a part for each and see how good it is on its own, and what the parts make together. Day by day, it grades every past day against the city's filed discharges and its samples, zone by zone, at each risk level. Two plain reports go deeper: <a href="/reports/2026-10_forecast_stages.html">the forecast, stage by stage</a> (how good each part is) and <a href="/reports/2026-09_forecast_how_it_works.html">how the forecast works</a> (what each part does). <a href="/reports/">Every report</a>, current and archived, is listed in one place.</p>
+{% call page_head("Water Quality Forecast", "What is the risk of high bacteria at the beach from current or recent combined sewer discharges?<span class='forecast-intro-note'>The effects of earlier discharges can continue. The forecast does not include other sources of bacteria. Risk levels show a model score. They do not show measured bacteria or a calibrated probability of contamination.</span>", "today", "How This Forecast Works") %}
+<p><b>Two forecasts for two different questions.</b> SewerCast shows the risk of a discharge effect today for each beach zone. It uses the historical outfall map of the model. Water Quality Forecast gives a risk level to each beach zone. It uses the probability of a discharge today and the effects of earlier discharges that continue. The two forecasts update every 30 minutes. The percentage is a model score. The model uses it to set a risk level. It is not a calibrated probability of contamination. It is not a bacteria concentration or a measurement of the water.</p>
+<p><b>Stage 1: How much rain?</b> The daily rain data comes from the NOAA Downtown and Oceanside gauges. The live forecast uses recent hourly observations and ICON weather forecasts as its inputs.</p>
+<p><b>Stage 2: Will the combined sewer system discharge?</b> The current model uses these inputs to estimate the probability of a discharge in each basin: daily rain, recent rain totals, the highest three-hour rain total, and south wind during rain. We trained the model on the discharge records from the city. These records include older reports from 2011. Stage 3 uses these basin probabilities. SewerCast shows the Stage 3 result.</p>
+<p><b>Stage 3: Which beaches?</b> The model connects the discharge probability of a basin to beach groups. It uses the outfalls that cause postings at those beaches. It also uses the historical percentage of discharge days on which those outfalls discharged. The model sorts these days by the estimated size of the event. This is a statistical calculation. It is not a simulation of currents. It is not a direct observation at the beach.</p>
+<p><b>Stage 4: For how long?</b> Bacteria samples after past discharges show how long the risk can continue. The model uses the beach group, the event size, and the number of days after the discharge. The beach forecast adds the discharge probability for today to the effects that continue from the last seven days. In this forecast, a discharge day is an affected day. The percentage is not the probability of a specific lab result.</p>
+<p><b>Stage 5: Live corrections.</b> SFPUC discharge flags and sample results can change the numbers of the model. A discharge flag can confirm an event. If the flag stays on, the risk stays high. When a correction rule applies, clean samples can decrease the risk that continues. High samples can increase it. The toggle shows the model with these corrections or without them.</p>
+<p><b>What does the model not include?</b> The public beach-risk calculation does not include a separate value for background bacteria or runoff. It does not predict other sources of pollution. It does not tell why a sample is high. If there is no recent discharge, the current default rules do not increase the risk for high samples in dry weather. Lab measurements and SFPUC postings are separate observations. Posted signs and official advisories are more important than this forecast.</p>
+<p><b>How to read the number.</b> SewerCast shows the discharge effect scores for today. Water Quality Forecast also includes the effects that continue after a discharge. The two forecasts use a model risk scale. This scale is not a calibrated probability of contamination. The word with each percentage is a fixed risk level. It is the same on all pages: {% for l in RISK_LEVELS.levels %}{{ l.label }} {{ l.lo }}–{{ l.hi }}%{{ ', ' if not loop.last else '.' }}{% endfor %} The alerts do not use this number. The alerts use only the data on the city beach map.</p>
+<p><b>Observed records.</b> Go to Model check → Day by day → What happened. This view shows gauge rain data, reported discharge volumes and sources, postings, and links to station samples. It also shows the days that have no model prediction.</p>
+<p><b>How accurate is it?</b> The Model check tab makes a forecast from its five stages. Select a part for each stage. Then see how accurate each part is alone, and how accurate the parts are together. The Day by day view compares each past day with the discharges and samples that the city reported. It does this for each zone and each risk level. Two reports give more information: <a href="/reports/2026-10_forecast_stages.html">the forecast, stage by stage</a> (the accuracy of each part) and <a href="/reports/2026-09_forecast_how_it_works.html">how the forecast works</a> (the function of each part). <a href="/reports/">All reports</a>, current and old, are on one page.</p>
 {% endcall %}
 </div>
 
+<a class="fc-how" href="#" onclick="var d=document.querySelector('#forecastHead details.how'); d.open=!d.open; this.classList.toggle('open', d.open); return false">How This Forecast Works</a>
 <div class="mode-bar">
     <span id="datePickerWrap" style="display:none; align-items:center; gap:8px;">
         <input type="date" class="date-picker" id="datePicker" min="{{ min_date }}" max="{{ max_date }}" value="{{ default_date }}">
@@ -284,23 +300,24 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
         <button id="viewZones" class="active" onclick="setView('zones')"><svg class="ic"><use href="#i-map-pin"/></svg> Zones</button>
         <button id="viewBasins" onclick="setView('basins')"><svg class="ic"><use href="#i-building-2"/></svg> Basins</button>
     </span>
-    <span class="view-toggle" id="liveToggle" style="display:none" title="Live corrections use SFPUC discharge flags and available sample results to adjust modeled discharge and lingering beach risk where a rule applies. Off shows the model without these observation-based corrections; neither view is a lab measurement.">
-        <button id="liveBtn" class="active" onclick="toggleLiveCorrections()"><svg class="ic"><use href="#i-satellite-dish"/></svg> Live corrections: on</button>
+    <span class="view-toggle" id="liveToggle" style="display:none" title="Live corrections use SFPUC discharge flags and sample results to change the model discharge risk and the beach risk that continues. They apply only where a rule applies. Off shows the model without these corrections. Neither view is a lab measurement.">
+        <button id="liveBtn" class="active" onclick="toggleLiveCorrections()"><svg class="ic"><use href="#i-satellite-dish"/></svg> Live Corrections: On</button>
     </span>
     <span class="historical-label" id="histLabel"></span>
+</div>
 </div>
 
 {# Model check: the stage builder on top; everything below it (date, timeline, zones, scorecard) folds under "Day by day" #}
 <section class="sb" id="builder" hidden aria-label="Stage builder"></section>
 <div class="day-fold" id="dayFold" hidden>
-    <button type="button" class="day-fold-btn" id="dayFoldBtn" aria-expanded="false" aria-controls="dayView" onclick="toggleDayFold()">Day by day <small>compare predictions or browse observed records</small></button>
+    <button type="button" class="day-fold-btn" id="dayFoldBtn" aria-expanded="false" aria-controls="dayView" onclick="toggleDayFold()">Day by day <small>compare predictions or see observed records</small></button>
 </div>
 
 <div id="dayView">
 <div class="mode-bar day-controls" id="dayControls">
     <span class="view-toggle" id="historyToggle" style="display:none" aria-label="Day by day view">
-        <button id="historyCompare" class="active" onclick="setHistoryView('check')">Predictions vs observations</button>
-        <button id="historyActual" onclick="setHistoryView('actual')">What happened · observed records</button>
+        <button id="historyCompare" class="active" onclick="setHistoryView('check')">Predictions vs Observations</button>
+        <button id="historyActual" onclick="setHistoryView('actual')">What Happened · Observed Records</button>
     </span>
 </div>
 <div class="risk-banner risk-{{ RISK_LEVELS.levels[0].key }}" id="riskBanner"><svg class="ic"><use href="#i-hourglass"/></svg> Loading…</div>
@@ -320,7 +337,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 
 <div class="foot">   {# the page's own source note; the site footer is the frame's #}
     <p><svg class="ic"><use href="#i-info"/></svg> Rain: NOAA gauges (Downtown 047772, Oceanside 047767), KSFO hourly, ICON forecast (Open-Meteo) · Discharges: SFPUC CIWQS reports · Beach status: SFPUC · Bacteria: DataSF</p>
-    <p>Community-science tool, not an official advisory — posted signs and SFPUC or health-department notices take precedence. <a href="/">Back to Today</a> · <a href="/api/build" title="{{ build.message or '' }}">{{ build.label }}</a></p>
+    <p>This is a community-science tool. It is not an official advisory. Posted signs and notices from SFPUC or the health department are more important. <a href="/">Back to Today</a> · <a href="/api/build" title="{{ build.message or '' }}">{{ build.label }}</a></p>
 </div>
 </div>
 
@@ -342,7 +359,16 @@ let SERVED_NAME = {{ served_name | tojson }};   // the served set's stored name 
 
 const ic = name => `<svg class="ic"><use href="#i-${name}"/></svg>`;
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const badge = (kind, icon, label) => `<span class="badge ${kind}">${ic(icon)}${esc(label)}</span>`;
+// Title case for badges and short labels (2026-11-22): the same rule as shared/text.py title_case
+const SMALL_WORDS = new Set('a an the and or nor but for of to in on at by as with from into per via vs off onto over'.split(' '));
+const titleCase = t => { const toks = String(t == null ? '' : t).split(/(\s+|[–—·\/(),:|]+)/), idx = toks.map((w, i) => /[A-Za-z]/.test(w) ? i : -1).filter(i => i >= 0);
+    idx.forEach((i, n) => { const w = toks[i]; if (!/^[a-z][a-z'’-]*$/.test(w)) return;
+        const first = n === 0 ? !toks.slice(0, i).join('').trim() : /[:–—·|(]/.test(toks.slice(idx[n - 1] + 1, i).join(''));
+        const last = n === idx.length - 1 || /[:–—·|)]/.test(toks.slice(i + 1, idx[n + 1]).join(''));
+        if (SMALL_WORDS.has(w) && !first && !last) return;
+        toks[i] = w.split('-').map(p => p.charAt(0).toUpperCase() + p.slice(1)).join('-'); });
+    return toks.join(''); };
+const badge = (kind, icon, label) => `<span class="badge ${kind}">${ic(icon)}${esc(titleCase(label))}</span>`;
 // Live corrections (live_v2, src/models/live_rules.py): how a number moved and why.
 const RULE_BADGE = {
     cso_onset:             a => ['danger', 'octagon-alert', 'discharge observed'],
@@ -401,9 +427,9 @@ const zoneRain = (day, zk) => {
 };
 function rainSourceLabel(day) {
     const src = day.rain_source || (day.is_forecast ? 'forecast' : 'model');
-    return { gauges: ic('gauge') + ' NOAA gauges', observed: ic('gauge') + ' KSFO gauge',
-             mixed: ic('gauge') + ' gauge + ' + ic('satellite-dish') + ' ICON',
-             model: ic('satellite-dish') + ' model hindcast', forecast: ic('satellite-dish') + ' ICON forecast' }[src] || esc(src);
+    return { gauges: ic('gauge') + ' NOAA Gauges', observed: ic('gauge') + ' KSFO Gauge',
+             mixed: ic('gauge') + ' Gauge + ' + ic('satellite-dish') + ' ICON',
+             model: ic('satellite-dish') + ' Model Hindcast', forecast: ic('satellite-dish') + ' ICON Forecast' }[src] || esc(titleCase(src));
 }
 
 // ─── state / mode / view ────────────────────────────────────────────────────
@@ -422,21 +448,21 @@ function renderLiveToggle(info) {
     if (!info || currentMode !== 'live') { wrap.style.display = 'none'; return; }
     wrap.style.display = 'inline-flex';
     const v = (info.version || 'live_v2').replace(/^live_/, '');   // live_v1 → v1
-    if (info.enabled === false) { btn.className = ''; btn.disabled = true; btn.innerHTML = `${ic('satellite-dish')} Live corrections ${esc(v)}: off (${esc(info.source || 'server')})`; return; }
+    if (info.enabled === false) { btn.className = ''; btn.disabled = true; btn.innerHTML = `${ic('satellite-dish')} Live Corrections ${esc(v)}: Off (${esc(titleCase(info.source || 'server'))})`; return; }
     btn.disabled = false; btn.className = showLiveCorrections ? 'active' : '';
-    btn.innerHTML = `${ic('satellite-dish')} Live corrections ${esc(v)}: ${showLiveCorrections ? 'on' : 'off — model alone'}`;
+    btn.innerHTML = `${ic('satellite-dish')} Live Corrections ${esc(v)}: ${showLiveCorrections ? 'On' : 'Off — Model Alone'}`;
 }
 function toggleLiveCorrections() { showLiveCorrections = !showLiveCorrections; if (lastLiveData && currentMode === 'live') renderLive(lastLiveData); }
 
 function renderPageIntro(view) {
     const copy = {
-        live: ['Water Quality Forecast', 'What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?', 'Effects from earlier discharges can linger. Other bacteria sources are outside scope. Risk levels summarize a model score, not measured bacteria or a calibrated chance of contamination.'],
-        cso: ['SewerCast', 'What is the chance of a combined sewer discharge today?', 'Shown by beach zone using historical outfall patterns. Same-day discharges only, without lingering effects. Scores are not calibrated probabilities of contamination.'],
-        check: ['Model Check', 'Learn how the model works and see how its predictions compare with what happened.', 'Choose model parts below to explore their scores. Open Day by day to compare predictions or browse discharge records and measured bacteria.']
+        live: ['Water Quality Forecast', 'What is the risk of high bacteria at the beach from current or recent combined sewer discharges?', 'The effects of earlier discharges can continue. The forecast does not include other sources of bacteria. Risk levels show a model score. They do not show measured bacteria or a calibrated probability of contamination.'],
+        cso: ['SewerCast', 'What is the probability of a combined sewer discharge today?', 'For each beach zone, from historical outfall patterns. Only discharges on the same day. It does not include effects that continue. The scores are not calibrated probabilities of contamination.'],
+        check: ['Model Check', 'Learn how the model works. Compare its predictions with what occurred.', 'Select model parts below to see their scores. Open Day by day to compare predictions, or to see discharge records and measured bacteria.']
     }[view];
     document.querySelector('#forecastHead h1').textContent = copy[0];
     document.querySelector('#forecastHead .lead').innerHTML = esc(copy[1]) + '<span class="forecast-intro-note">' + esc(copy[2]) + '</span>';
-    document.title = copy[0] + ' — SF Beach Water';
+    document.title = copy[0] + ' — San Francisco Beach Water Quality';
 }
 function setHistoryView(mode) {
     dayOpen = true;
@@ -445,6 +471,7 @@ function setHistoryView(mode) {
 }
 function setMode(mode) {
     const isCso = mode === 'cso';
+    document.body.dataset.fcview = isCso ? 'cso' : mode;   // the banner's icon follows the view (2026-11-23)
     if (isCso) mode = 'live';
     if (mode === 'live') currentView = isCso ? 'basins' : 'zones';
     const reviewing = mode !== 'live';
@@ -545,11 +572,11 @@ function showPanels({ check = false, actual = false, beaches = false }) {
 // and a facts line — no advice (Chase, 2026-09-29: "the subtext stays low, no advice about what to do").
 function setBanner(maxRisk, { when = 'today', eyebrow = '', sub = '' } = {}) {
     const banner = document.getElementById('riskBanner');
-    if (maxRisk == null) { banner.className = 'risk-banner'; banner.innerHTML = (eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : '') + '<h2>' + (sub || 'Forecast is being computed.') + '</h2>'; return; }
+    if (maxRisk == null) { banner.className = 'risk-banner'; banner.innerHTML = (eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : '') + '<h2>' + (sub || 'Forecast Is Being Computed.') + '</h2>'; return; }
     const r = riskInfo(maxRisk);
     banner.className = 'risk-banner risk-' + r.cls;
     banner.innerHTML = (eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : '') +
-        '<h2><em>' + esc(r.label) + '</em> ' + (current.mode === 'live' && currentView === 'basins' ? 'same-day discharge impact risk ' : 'modeled beach risk from discharges ') + when + '.</h2><p class="sub" id="bannerSub">' + sub + '</p>';
+        '<h2><em>' + esc(r.label) + '</em> ' + (current.mode === 'live' && currentView === 'basins' ? 'Same-Day Discharge Impact Risk ' : 'Modeled Beach Risk from Discharges ') + when + '.</h2><p class="sub" id="bannerSub">' + sub + '</p>';
 }
 // "today" / "tomorrow" / "on Thu Oct 01"
 function whenWord(day) {
@@ -584,7 +611,7 @@ function stage3Zones(day) {
 }
 function stage3Note(day) {
     const count = Object.keys(stage3Zones(day)).length;
-    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot produced with those scores; reloading this page cannot add them. ') + 'Stage 3 maps the selected day’s combined sewer discharge risk to beach zones using historical outfall patterns. No lingering effects or lab measurements. Model scores, not calibrated contamination probabilities.';
+    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot that has these scores. If you reload this page, it cannot add them. ') + 'Stage 3 connects the combined sewer discharge risk of the selected day to beach zones. It uses historical outfall patterns. It does not include effects that continue or lab measurements. These are model scores, not calibrated contamination probabilities.';
 }
 function forecastRisk(day) {
     if (currentView !== 'basins') return worstZone(day);
@@ -595,7 +622,7 @@ function renderLive(data) {
     const preds = data.predictions || {};
     // forecast only: a cached snapshot from before 2026-09-06 may still carry yesterday
     const days = Object.values(preds).filter(d => d.day_offset >= 0).sort((a, b) => a.day_offset - b.day_offset);
-    if (!days.length) { setBanner(null, { eyebrow: forecastTitle(), sub: 'Forecast is being computed.' }); return; }
+    if (!days.length) { setBanner(null, { eyebrow: forecastTitle(), sub: 'Forecast Is Being Computed.' }); return; }
     const today = days.find(d => d.is_today) || days[0];
     lastLiveData = data;
     if (data.model) SERVED_NAME = data.model.name || SERVED_NAME;   // the served set's descriptor (model stamp): its name for the copy
@@ -622,7 +649,7 @@ function renderLive(data) {
             <div class="day-prob" style="color:${r.color}">${m == null ? '—' : pct(m) + '%'}</div>
             <div class="day-risk" style="color:${r.color}">${m == null ? 'Unavailable' : r.label}</div>
             <div class="day-bar"><div class="day-bar-fill" style="width:${pct(m)}%;background:${r.color}"></div></div>
-            <div class="day-source">${currentView === 'basins' ? 'Same-day impact score' : 'Model risk score'}</div>
+            <div class="day-source">${currentView === 'basins' ? 'Same-Day Impact Score' : 'Model Risk Score'}</div>
             <div class="day-source">${rainSourceLabel(day)}</div>`;
         card.onclick = () => selectDay(day);
         timeline.appendChild(card);
@@ -658,10 +685,10 @@ function renderBanner(day) {
         const bad = Object.entries(zones).filter(([, z]) => z.bad).map(([zk]) => (ZONES.find(z => z.key === zk) || {}).label);
         const allKnown = Object.values(zones).length && Object.values(zones).every(z => z.bad != null);
         banner.className = 'risk-banner ' + (bad.length ? 'st-discharge' : allKnown ? 'st-safe' : 'st-caution');
-        banner.innerHTML = '<div class="eyebrow">What happened · ' + dayTitle(day) + '</div><h2>' + (bad.length
-            ? '<em>' + bad.map(esc).join(', ') + '</em> had a bad day.'
-            : allKnown ? '<em>No discharges</em>, no elevated samples, at any zone.'
-            : 'Partial records for this day.') + '</h2><p class="sub">' + (bad.length ? 'A discharge, a posting or an elevated sample in the zone; the zones below say which.' : allKnown ? '' : 'See the zones below for what is known.') + '</p>';
+        banner.innerHTML = '<div class="eyebrow">What Happened · ' + dayTitle(day) + '</div><h2>' + (bad.length
+            ? '<em>' + bad.map(esc).join(', ') + '</em> Had a Bad Day.'
+            : allKnown ? '<em>No Discharges</em> and No High Samples in All Zones.'
+            : 'The Records for This Day Are Not Complete.') + '</h2><p class="sub">' + (bad.length ? 'A discharge, a posting or a high sample in the zone. The zones below show which.' : allKnown ? '' : 'Refer to the zones below for the known data.') + '</p>';
         return;
     }
     const m = current.mode === 'live' ? forecastRisk(day) : worstZone(day);
@@ -679,7 +706,7 @@ function renderBanner(day) {
     if (currentView === 'basins' && m == null) {
         const banner = document.getElementById('riskBanner');
         banner.className = 'risk-banner';
-        const headline = Object.keys(stage3Zones(day)).length ? 'Some beach-zone scores are unavailable.' : 'Same-day impact scores are unavailable.';
+        const headline = Object.keys(stage3Zones(day)).length ? 'Some Beach-Zone Scores Are Not Available.' : 'Same-Day Effect Scores Are Not Available.';
         banner.innerHTML = '<div class="eyebrow">' + esc(forecastTitle()) + ' · ' + esc(dayTitle(day)) + '</div><h2>' + headline + '</h2><p class="sub">' + stage3Note(day) + '</p>';
         return;
     }
@@ -697,7 +724,7 @@ function renderStage3Cards(day) {
             <div class="basin-name">${ic(ZONE_ICON[key])} ${esc(z.label)}</div>
             <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${r.label}</span></div>
             <div class="basin-bar"><div class="basin-bar-fill" style="width:${p == null ? 0 : pct(p)}%;background:${r.color}"></div></div>
-            <div class="basin-detail">${p == null ? 'No Stage 3 score available for this zone.' : 'Same-day discharge impact score · No lingering effects'}</div>
+            <div class="basin-detail">${p == null ? 'This zone has no Stage 3 score.' : 'Same-day discharge effect score · Does not include effects that continue'}</div>
             <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div></div>`;
     }).join('');
 }
@@ -717,7 +744,7 @@ function renderPredictionCards(day, actual) {
                 <div class="basin-name">${ic(ZONE_ICON[zk])} ${esc(z.label)}</div>
                 <div class="basin-prob" style="color:${r.color}">${pct(p)}% <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${r.label}</span></div>
                 <div class="basin-bar"><div class="basin-bar-fill" style="width:${pct(p)}%;background:${r.color}"></div></div>
-                <div class="basin-detail">Model risk score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
+                <div class="basin-detail">Model Risk Score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} Today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} Gauge</div>
                 <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
                 ${liveBadgesZone(day, zk) ? '<div class="status-line">' + liveBadgesZone(day, zk) + '</div>' : ''}
                 ${actual ? verdictLine(p, actual.zones && actual.zones[zk]) : ''}`;
@@ -753,7 +780,7 @@ function renderBeaches(beaches) {
     // the kit's site chips (brand.css .site-chips/.site), the same as the Today board's: status dot, name, sample date; the whole chip opens the sample popover
     const grid = document.getElementById('beachGrid');
     grid.className = 'site-chips'; grid.innerHTML = '';
-    if (!beaches.length) { grid.innerHTML = '<div class="mute">Unable to fetch beach status</div>'; return; }
+    if (!beaches.length) { grid.innerHTML = '<div class="mute">Could not get the beach status</div>'; return; }
     const order = { cso: 0, posted: 1, safe: 2, not_sampled: 3, unknown: 4 };
     beaches.sort((a, b) => (order[a.status] || 9) - (order[b.status] || 9));
     const DOT = { cso: 'discharge', posted: 'posted', safe: 'safe', not_sampled: 'unknown', unknown: 'unknown' };
@@ -761,7 +788,7 @@ function renderBeaches(beaches) {
         const item = document.createElement(b.source ? 'button' : 'span');
         if (b.source) { item.type = 'button'; item.dataset.sampleStation = b.source; item.dataset.sampleName = b.name; item.dataset.sampleFeedDate = b.sample_date_iso || ''; item.title = 'Latest lab results'; }
         item.className = 'site';
-        item.innerHTML = `<i class="status-dot ${DOT[b.status] || 'unknown'}"></i>${esc(b.name)}<small>${b.sample_date ? 'sampled ' + esc(b.sample_date) : 'no sample date'}</small>`;
+        item.innerHTML = `<i class="status-dot ${DOT[b.status] || 'unknown'}"></i>${esc(b.name)}<small>${b.sample_date ? 'Sampled ' + esc(b.sample_date) : 'No Sample Date'}</small>`;
         grid.appendChild(item);
     });
 }
@@ -835,7 +862,7 @@ function renderActualDetail(day) {
         card.innerHTML = `
             <div class="basin-name">${ic(ZONE_ICON[zk])} ${esc(z.label)}</div>
             <div class="status-line">${st.badges.join('')}</div>
-            <div class="basin-detail">${lines.length ? lines.join('<br>') : '<span class="mute">Nothing recorded for this zone on this day.</span>'}</div>
+            <div class="basin-detail">${lines.length ? lines.join('<br>') : '<span class="mute">There is no record for this zone on this day.</span>'}</div>
             <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>`;
         el.appendChild(card);
     }
@@ -861,7 +888,7 @@ function renderActualDetail(day) {
         html += '<table class="tbl"><tr><th>Station</th><th>Zone</th><th>Analyte</th><th class="num">Result</th><th></th></tr>' +
             rows.map(s => `<tr><td><a class="sample-link" href="#" data-sample-station="${esc(s.station)}" data-sample-name="${esc(s.station_name)}" data-sample-date="${esc(s.date)}" title="This day's lab results as mini graphs">${esc(s.station_name)}</a></td><td class="mute">${esc((ZONES.find(z => z.key === s.zone) || {}).label || '')}</td><td class="mute">${esc(s.analyte)}</td><td class="num" style="${s.exceeds ? 'color:#b5310a;font-weight:700' : ''}">${esc(s.value_raw)}</td><td>${s.exceeds ? badge('danger', 'triangle-alert', 'over standard') : ''}</td></tr>`).join('') + '</table>';
     } else {
-        html += '<div class="mute" style="font-size:.85em">No samples this day (SFPUC samples weekly).</div>';
+        html += '<div class="mute" style="font-size:.85em">No samples on this day (SFPUC takes samples each week).</div>';
     }
     html += `<div class="sources">${esc(current.actual.sources.rain)} · ${esc(current.actual.sources.discharges)} · ${esc(current.actual.sources.bacteria)}</div>`;
     panel.innerHTML = html;
@@ -909,7 +936,7 @@ async function showBuilder() { await loadBuilder(); renderBuilder(); }
 
 // A module opened to its basins (S2) or zones (S3, S4, the public number); it stays open while parts are swapped.
 const sbOpen = { s2: false, s3: false, s4: false, out: false };
-const SB_BY = { s2: 'By basin', s3: 'By zone', s4: 'By zone', out: 'By zone' };
+const SB_BY = { s2: 'By Basin', s3: 'By Zone', s4: 'By Zone', out: 'By Zone' };
 function sbToggle(k) {
     sbOpen[k] = !sbOpen[k]; renderBuilder();
     const el = document.querySelector(`#builder [data-open="${k}"]`); if (el) el.focus();
@@ -927,7 +954,7 @@ function sbUnits(cells, units, note) {
     }).join('')}${note ? `<div class="sb-sub">${esc(note)}</div>` : ''}</div>`;
 }
 // S3 splits a basin's discharge between zones; a zone fed by one basin whole has nothing for S3 to score.
-const SB_S3_NOTE = 'A zone not listed takes its basin’s discharge whole, so S3 has nothing to score there.';
+const SB_S3_NOTE = 'A zone that is not in the list gets all the discharge of its basin. Thus, S3 has no score there.';
 
 // Pick a scored chain: its basins and S1–S4; S5 stays when those basins have it (it is scored on its own).
 function sbUse(set, all) {
@@ -988,7 +1015,7 @@ function sbSkillCell(c, units, extra) {
                  `${c.n.toLocaleString()} ${units[0]} · ${c.n_pos.toLocaleString()} ${units[1]}${c.storms != null ? ' · ' + c.storms + ' storms' : ''}`,
                  sbSpan(c.span)].concat(c.low_power ? ['Too few storms to decide'] : [], extra ? [extra] : []).join('\n');
     return `<div class="sb-cell${c.low_power ? ' lp' : ''}" title="${esc(tip)}">
-        <div class="sb-val">skill <b>${sbNum(c.bss, 2)}</b> <span class="ci">${sbRange(c.lo, c.hi, v => sbNum(v, 2))}</span> <span class="sb-pr">PR ${sbNum(c.pr, 2)}</span></div>
+        <div class="sb-val">Skill <b>${sbNum(c.bss, 2)}</b> <span class="ci">${sbRange(c.lo, c.hi, v => sbNum(v, 2))}</span> <span class="sb-pr">PR ${sbNum(c.pr, 2)}</span></div>
         ${sbBar(c.bss, c.lo, c.hi)}${c.bss < 0 ? '<div class="sb-worse">worse than the usual rate</div>' : ''}${c.low_power ? '<div class="sb-sub">few storms</div>' : ''}</div>`;
 }
 // S2's own score is fed rain known, the rain the S1 pick reads: an S1 part that fills a dead gauge's days another way
@@ -1011,10 +1038,10 @@ function sbS1Slot(st, p, win) {
     const c = p.score, f = st.floor, top = Math.max(f.hi, ...st.parts.map(q => q.score.hi)), live = st.parts.find(q => q.live);
     const tip = [`Average miss on wet days, one day ahead: ${sbIn(c.mae)}, 90% range ${sbIn(c.lo)} to ${sbIn(c.hi)}. Lower is better.`,
                  `${c.n} wet days · ${sbSpan(c.span)}`,
-                 `Floor ${sbIn(f.mae)}: ${f.name.replace(' as ', ' as a forecast of ')}, about the best a forecast for one point can do.`]
+                 `Floor ${sbIn(f.mae)}: ${f.name.replace(' as ', ' as a forecast of ')}, approximately the best result that a forecast for one point can get.`]
                  .concat(p.vs_live ? [`Against ${live.name}: ${p.vs_live}`] : []).join('\n');
     return `<div class="sb-cell" title="${esc(tip)}">
-        <div class="sb-val">miss <b>${sbIn(c.mae)}</b> <span class="ci">${sbRange(c.lo, c.hi, sbIn)}</span></div>
+        <div class="sb-val">Miss <b>${sbIn(c.mae)}</b> <span class="ci">${sbRange(c.lo, c.hi, sbIn)}</span></div>
         ${sbBar(c.mae / top, c.lo / top, c.hi / top, [f.mae / top])}
         <div class="sb-sub">floor ${sbIn(f.mae)} · lower is better · ${esc(sbSpan(st.window))}</div>${p.vs_live ? `<div class="sb-sub">vs ${esc(live.name)}: ${esc(p.vs_live)}</div>` : ''}${p.note ? `<div class="sb-sub">${esc(p.note)}</div>` : ''}</div>`;
 }
@@ -1041,12 +1068,12 @@ function sbS5Slot(st, p, win) {
     const x = ((p.scores || {})[sbPick.basins] || {})[sw];
     if (!x || !x.perfect) return sbNone('not scored on this window');
     const pf = x.perfect, r = x.realistic, home = sbChainOf(st.home[sbPick.basins]);
-    if (p.note) return `<div class="sb-cell" title="${esc(p.note.long)}"><div class="sb-val">change <b>${sbSgn(pf.delta, 3)}</b></div><div class="sb-sub">${esc(p.note.short)}</div></div>`;
+    if (p.note) return `<div class="sb-cell" title="${esc(p.note.long)}"><div class="sb-val">Change <b>${sbSgn(pf.delta, 3)}</b></div><div class="sb-sub">${esc(p.note.short)}</div></div>`;
     const vcls = v => v === 'better' ? 'good' : v === 'worse' ? 'bad' : 'even', top = sbS5Top(sw);
     const scored = home ? `\nScored on ${home.name} · ${sbBasinsName(sbPick.basins)}` : '';
     let html = `<div class="sb-cell${pf.low_power ? ' lp' : ''}" title="${esc(`Perfect feed: every filed discharge, on time. Change in error with this rule against no correction, on ${pf.n.toLocaleString()} zone-days after an observation, ${sbSpan(pf.span)}; 90% range ${sbSgn(pf.lo, 3)} to ${sbSgn(pf.hi, 3)}.${scored}`)}">
-        <div class="sb-feed">perfect feed</div>
-        <div class="sb-val"><b>${sbSgn(pf.delta, 3)}</b> <span class="ci">${sbRange(pf.lo, pf.hi, v => sbSgn(v, 3), ' to ')}</span> <span class="sb-verdict ${esc(pf.verdict)}">${esc(pf.verdict)}</span></div>
+        <div class="sb-feed">Perfect Feed</div>
+        <div class="sb-val"><b>${sbSgn(pf.delta, 3)}</b> <span class="ci">${sbRange(pf.lo, pf.hi, v => sbSgn(v, 3), ' to ')}</span> <span class="sb-verdict ${esc(pf.verdict)}">${esc(titleCase(pf.verdict))}</span></div>
         ${sbDiv(pf, top, vcls(pf.verdict))}${pf.low_power ? '<div class="sb-sub">few storms</div>' : ''}</div>`;
     if (r && r.draws.length) {
         const ds = r.draws, m = r.mean, lowest = Math.min(...ds.map(d => d.delta)), highest = Math.max(...ds.map(d => d.delta));
@@ -1054,9 +1081,9 @@ function sbS5Slot(st, p, win) {
         const tip = m ? `The mean of ${m.seeds} realistic feeds (they miss some flags and show others a day late); the range runs from the lowest draw's 90% bound to the highest's. ${m.n.toLocaleString()} zone-days, ${sbSpan(m.span)}.`
                       : `${ds.length} realistic feeds (they miss some flags and show others a day late), one change each; no mean is stored for this rule.`;
         html += `<div class="sb-cell${m && m.low_power ? ' lp' : ''}" title="${esc(tip + scored)}">
-            <div class="sb-feed">realistic feeds</div>
+            <div class="sb-feed">Realistic Feeds</div>
             <div class="sb-val">${m ? `<b>${sbSgn(m.delta, 3)}</b> <span class="ci">${sbRange(m.lo, m.hi, v => sbSgn(v, 3), ' to ')}</span>` : `${ds.length} draws <b>${sbSgn(lowest, 3)}</b> to <b>${sbSgn(highest, 3)}</b>`}</div>
-            ${sbDiv(m, top, cls, ds)}<div class="sb-verdict ${cls === 'bad' ? 'worse' : cls === 'good' ? 'better' : ''}">${esc(sbDrawWords(ds))}</div></div>`;
+            ${sbDiv(m, top, cls, ds)}<div class="sb-verdict ${cls === 'bad' ? 'worse' : cls === 'good' ? 'better' : ''}">${esc(titleCase(sbDrawWords(ds)))}</div></div>`;
     }
     return html + `<div class="sb-sub">lower is better · ${esc(sbSpan(pf.span))}</div>`;
 }
@@ -1065,16 +1092,16 @@ function sbSlot(st, win) {
     const stage = sbStage(st), p = sbPart(st, sbPick[st]), [code, ...rest] = stage.title.split(' · ');
     const body = !p ? sbNone('no part for these basins') : st === 's1' ? sbS1Slot(stage, p, win) : st === 's5' ? sbS5Slot(stage, p, win) : sbSkillSlot(st, sbRainPart(st, p), win);
     return `<div class="sb-slot${p && p.live ? ' live' : ''}" data-stage="${st}">
-        <div class="sb-head" title="${esc(sbStageTip(stage))}"><b>${esc(code)}</b>${esc(rest.join(' · '))}${p && p.live ? '<span class="sb-live" title="The part the live forecast runs">LIVE</span>' : ''}</div>
+        <div class="sb-head" title="${esc(sbStageTip(stage))}"><b>${esc(code)}</b>${esc(titleCase(rest.join(' · ')))}${p && p.live ? '<span class="sb-live" title="The part the live forecast runs">LIVE</span>' : ''}</div>
         <div class="sb-body"><select aria-label="${esc(stage.title)}" onchange="sbSet('${st}', this.value)">${sbParts(st).map(q => `<option value="${esc(q.id)}"${q.id === sbPick[st] ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select>
         <div class="sb-score">${body}</div></div></div>`;
 }
 
 function sbControls(win) {
-    const seg = (items, cur, fn) => `<span class="seg-toggle">${items.map(([k, label]) => `<button type="button" class="seg-btn${k === cur ? ' active' : ''}" onclick="${fn}('${esc(k)}')">${esc(label)}</button>`).join('')}</span>`;
+    const seg = (items, cur, fn) => `<span class="seg-toggle">${items.map(([k, label]) => `<button type="button" class="seg-btn${k === cur ? ' active' : ''}" onclick="${fn}('${esc(k)}')">${esc(titleCase(label))}</button>`).join('')}</span>`;
     let note;
     if (win.key === 'T0') note = win.graded ? `Every day after the rules froze on ${sbDay(win.after)}.`
-        : `Nothing graded yet: the data end ${sbDay(win.data_end)}, before the live season (every day after the rules froze on ${sbDay(win.after)}). It is graded after the next data refresh.`;
+        : `No grades yet. The data stops on ${sbDay(win.data_end)}, before the live season (each day after the rules were frozen on ${sbDay(win.after)}). We will grade it after the next data refresh.`;
     else note = sbSpan(win.span) + ' · ' + ({ T2: `${win.seasons} seasons, each scored by a fit that never saw it`, T1: 'days after every fit’s training data ended',
                                               'T1-holdout': 'development only: this window was used to pick the model' }[win.key] || '');
     return `<div class="sb-top"><div class="sb-ctl"><span class="ctl-label">Basins</span>${seg(SB.basins.map(b => [b.id, b.name]), sbPick.basins, 'sbSetBasins')}</div>
@@ -1087,7 +1114,7 @@ function sbClosest() {
     const same = c => (c.basins === sbPick.basins) + (c.parts.s1 === sbPick.s1) + (c.parts.s2 === sbPick.s2) + (c.parts.s3 === sbPick.s3) + (c.parts.s4 === sbPick.s4);
     return SB.chains.map((c, i) => ({ c, k: same(c), i })).sort((a, b) => b.k - a.k || a.i - b.i).slice(0, 3).map(x => x.c);
 }
-const sbDayLink = key => `<button type="button" class="sb-link" onclick="sbDayByDay('${esc(key)}')" title="Grade this lineup day by day: the scorecard below, on its own stored hindcast">Day by day ▸</button>`;
+const sbDayLink = key => `<button type="button" class="sb-link" onclick="sbDayByDay('${esc(key)}')" title="Grade this lineup day by day: the scorecard below, on its own stored hindcast">Day by Day ▸</button>`;
 function sbDayByDay(key) {
     if (current && current.mode === 'check') setScoreModel(key); else scoreModel = key;
     if (currentMode === 'actual') setHistoryView('check');
@@ -1101,11 +1128,11 @@ function sbChainCard(win) {
         || SB.chains.find(same), lineup = match ? null : SB.lineups.find(same);
     const words = match ? match.name : ['s2', 's3', 's4'].map(st => (sbPart(st, sbPick[st]) || {}).name || '—').join(' · ');
     const rainOf = (sbPart('s1', (match || SB.chains[0]).parts.s1) || {}).name;
-    const tip = `Modeled beach risk from combined sewer discharges and lingering effects, not a lab measurement or an all-causes forecast. Graded on affected beach days (a discharge day, or a sample over the standard in the week after one). It is scored for whole lineups: basins, S2, S3 and S4, with ${rainOf}'s rain one day ahead. S5 is scored on its own and does not enter this number.`;
+    const tip = `The model estimate of beach risk from combined sewer discharges and their effects that continue. It is not a lab measurement. It does not include all causes. Graded on affected beach days (a discharge day, or a sample over the standard in the week after one). It is scored for whole lineups: basins, S2, S3 and S4, with ${rainOf}'s rain one day ahead. S5 is scored on its own and does not enter this number.`;
     const pending = win.key === 'T0' && !win.graded, s = match ? (match.scores[win.key] || {}) : {};
     const has = !!(s.L1 || s.rain);
     const status = pending ? '<span class="sb-scored no">○ not graded yet</span>' : match ? `<span class="sb-scored${has ? '' : ' no'}">${has ? '● scored' : '○ not scored on this window'}</span>` : '<span class="sb-scored no">○ not scored yet</span>';
-    const head = `<div class="sb-out-head"><b title="${esc(tip)}">Modeled beach risk</b>${match && match.live ? '<span class="sb-live">LIVE</span>' : ''}${status}<span>${esc(words)} · ${esc(sbBasinsName(sbPick.basins))}</span></div>`;
+    const head = `<div class="sb-out-head"><b title="${esc(tip)}">Modeled Beach Risk</b>${match && match.live ? '<span class="sb-live">LIVE</span>' : ''}${status}<span>${esc(words)} · ${esc(sbBasinsName(sbPick.basins))}</span></div>`;
     if (!match) {
         return `<div class="sb-out">${head}<div class="sb-out-foot">This lineup has no stage scores yet.${lineup ? ` It has a day-by-day scorecard: ${sbDayLink(lineup.set)}` : ''}</div>
             <div class="sb-out-foot"><span>Closest scored:</span>${sbClosest().map(c => `<button type="button" class="sb-chip" onclick="sbUse('${esc(c.set)}')">${esc(c.name)}${c.basins !== sbPick.basins ? ' · ' + esc(sbBasinsName(c.basins)) : ''}${c.live ? ' <span class="sb-live">LIVE</span>' : ''}</button>`).join('')}</div></div>`;
@@ -1119,21 +1146,21 @@ function sbChainCard(win) {
     const elsewhere = pending || has ? [] : SB.windows.filter(w => (match.scores[w.key] || {}).L1 || (match.scores[w.key] || {}).rain);
     const where = elsewhere.length ? `<div class="sb-out-foot"><span>Scored on:</span>${elsewhere.map(w => `<button type="button" class="sb-chip" onclick="sbSetWin('${esc(w.key)}')">${esc(w.name)}</button>`).join('')}</div>` : '';
     return `<div class="sb-out${match.live ? ' live' : ''}">${head}
-        <div><div class="sb-feed">one day ahead</div>${ahead}</div><div><div class="sb-feed">with rain known</div>${rain}</div>${where}
+        <div><div class="sb-feed">One Day Ahead</div>${ahead}</div><div><div class="sb-feed">With Rain Known</div>${rain}</div>${where}
         ${match.scorecard ? `<div class="sb-out-foot">${sbDayLink(match.live ? '' : match.set)}</div>` : ''}</div>`;
 }
 
 function sbHow() {
     const w = k => SB.windows.find(x => x.key === k) || {}, t2 = w('T2'), t1 = w('T1'), th = w('T1-holdout'), t0 = w('T0');
-    return `<details class="sb-how"${sbHowOpen ? ' open' : ''} ontoggle="sbHowOpen = this.open"><summary>How to read this</summary><ul>
+    return `<details class="sb-how"${sbHowOpen ? ' open' : ''} ontoggle="sbHowOpen = this.open"><summary>How to Read This</summary><ul>
         <li><b>Skill:</b> 1 is perfect; 0 is no better than the usual rate for that place and month; below 0 is worse than that usual rate.</li>
         <li><b>Why skill leads and PR-AUC sits beside it:</b> skill compares model scores with the observed target; PR-AUC measures how well the scores rank affected days above other days. These evaluation metrics do not establish that a displayed beach-risk score is a calibrated probability of contamination.</li>
         <li><b>Ranges</b> hold the middle ${Math.round(SB.bootstrap.level * 100)}% of ${SB.bootstrap.n.toLocaleString()} resamples of whole storms. A faded score rests on too few storms to decide anything.</li>
         <li><b>Windows:</b> nine seasons (${esc(sbSpan(t2.span))}), each season scored by a fit that never saw it; post-training (${esc(sbSpan(t1.span))}), days after the training data ended; the holdout (${esc(sbSpan(th.span))}) is development only, because it was used to pick the model; the live season, every day after the rules froze on ${esc(sbDay(t0.after))}, is graded after the next data refresh.</li>
         <li><b>S1 and S5 are lower-is-better.</b> S1 is the weather model's average miss on wet days one day ahead; the floor is one city gauge as a forecast of the other. S5 is the change in error on the days after an observation, against no correction. Neither is refit season by season, so each keeps its own window.</li>
         <li><b>Modeled beach risk</b> is scored for whole lineups only; pick one with stage scores to see it.</li>
-        <li><b>S3 and S4 come in pairs:</b> each lingering table was fit on its split's beach groups, so picking one moves the other to a pair that exists.</li>
-        <li><b>By basin, by zone:</b> click a score in S2, S3 or S4, or modeled beach risk, to see it for each basin (S2) or zone. A zone has fewer storms than the city, so its range is wider.</li></ul></details>`;
+        <li><b>S3 and S4 Come in Pairs:</b> each lingering table was fit on its split's beach groups, so picking one moves the other to a pair that exists.</li>
+        <li><b>By Basin, by Zone:</b> click a score in S2, S3 or S4, or modeled beach risk, to see it for each basin (S2) or zone. A zone has fewer storms than the city, so its range is wider.</li></ul></details>`;
 }
 
 function renderBuilder() {
@@ -1182,7 +1209,7 @@ function renderCheck(h, a, sc, target) {
     if (!tday) { setBanner(null, { eyebrow: 'Model check · ' + esc(target), sub: 'No hindcast for this day.' }); return; }
     const info = document.getElementById('refreshInfo');
     info.textContent = 'Hindcast: the live models on the rain that fell · alerted at ' + lineName(RISK_THRESHOLD);
-    info.title = 'The live set’s models run now on the rain that actually fell: NOAA gauges for the day totals, the Open-Meteo archive for the hourly peaks.';
+    info.title = 'The models of the live set use the actual rain: NOAA gauges for the day totals, and the Open-Meteo archive for the hourly maximums.';
     showPanels({ check: true });
 
     const timeline = document.getElementById('timeline');
@@ -1214,7 +1241,7 @@ function renderCheckDetail(day) {
     const sc = current.scorecard || {};
     const scDay = (sc.days || {})[day.date];
     const panel = document.getElementById('checkPanel');
-    let html = `<h2>${ic('scales')} Model vs what happened — ${esc(fmtDate(day.date))}</h2>`;
+    let html = `<h2>${ic('scales')} Model vs What Happened — ${esc(fmtDate(day.date))}</h2>`;
     html += '<table class="tbl"><tr><th>Zone</th><th class="num" title="The live set’s models run now on the rain that fell">Live models</th>'
         + '<th class="num" title="The model score kept in the scorecard: holdout = a model that never saw that season; in-sample = days the models trained on (optimistic); post-training = days after their training data ended">Stored hindcast</th>'
         + '<th>Discharge</th><th>Bacteria</th><th title="A discharge that posts a zone’s beach, an SFPUC posting or a sample over the standard makes a bad day">Verdict</th></tr>';
@@ -1234,7 +1261,7 @@ function renderCheckDetail(day) {
         const ce = current.actual.coverage_end || {};
         const through = !ce.bayside && !ce.oceanside ? '?' : ce.bayside === ce.oceanside ? esc(fmtMonth(ce.bayside + '-01'))
             : `${ce.oceanside ? esc(fmtMonth(ce.oceanside + '-01')) : '?'} (Oceanside) / ${ce.bayside ? esc(fmtMonth(ce.bayside + '-01')) : '?'} (Bayside)`;
-        html += `<div class="mute" style="font-size:.8em;margin:-4px 0 8px">No discharge report covers this day for at least one zone: SFPUC's CIWQS filings run through ${through}; the BWTF watcher covers ${esc(new Date((current.actual.watcher_since || '2026-08-20') + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))} onward.</div>`;
+        html += `<div class="mute" style="font-size:.8em;margin:-4px 0 8px">For one or more zones, no discharge report includes this day. The SFPUC CIWQS reports go to ${through}. The BWTF watcher starts on ${esc(new Date((current.actual.watcher_since || '2026-08-20') + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))} onward.</div>`;
     }
     if (scDay && scDay.basins) {
         html += `<div class="subhead" title="The training-time hindcast against what was reported">${ic('chart')} S2 · discharge chance by basin</div><table class="tbl"><tr><th>Basin</th><th class="num">P(discharge)</th><th>Reported</th><th class="num">Volume (MG)</th><th>Label source</th></tr>`;
@@ -1246,7 +1273,7 @@ function renderCheckDetail(day) {
         html += '</table>';
     }
     if (sc.in_span === false) {
-        html += `<div class="mute" style="font-size:.85em;margin-top:10px">Outside the scorecard (${esc((sc.span || []).join(' → '))}): the hindcast above is the live models on archived rain.</div>`;
+        html += `<div class="mute" style="font-size:.85em;margin-top:10px">Outside the scorecard (${esc((sc.span || []).join(' → '))}): the hindcast above shows the live models with archived rain.</div>`;
     }
     html += renderScoreWindow(sc);
     panel.innerHTML = html;
@@ -1395,7 +1422,7 @@ function basinTable(w, sc, keys) {
         html += `<tr><td>${esc(BASIN_META[key].name)}</td><td class="mute">${esc(rs === 'avg' ? 'Downtown + Oceanside mean' : rs)}</td><td class="num">${b.n_days}</td><td class="num">${b.n_events}</td><td class="num">${f3(b.pr_auc)}</td><td class="num">${f3(b.roc_auc)}</td><td class="num">${f3(b.brier)}</td></tr>`;
     }
     html += '</table>';
-    if (keys.some(k => w.basins[k] && w.basins[k].n_days && w.basins[k].pr_auc == null)) html += `<div class="mute" style="font-size:.8em;margin-top:6px">PR-AUC and ROC-AUC need at least one discharge day and one quiet day in the window.</div>`;
+    if (keys.some(k => w.basins[k] && w.basins[k].n_days && w.basins[k].pr_auc == null)) html += `<div class="mute" style="font-size:.8em;margin-top:6px">PR-AUC and ROC-AUC need one or more discharge days and one or more quiet days in the period.</div>`;
     return any ? html : '';
 }
 
@@ -1419,7 +1446,7 @@ function renderScoreWindow(sc) {
             ${models.length > 1 ? `<select class="date-picker" onchange="setScoreModel(this.value)" title="Which lineup's stored hindcast to grade (on measured rain with no live corrections, so S2 · S3 · S4 are what it grades). Only the LIVE one drives the forecast; the others are scored here on the same days and labels.">
                 ${models.map(m => `<option value="${esc(m.key)}"${m.key === (sc.model || '') ? ' selected' : ''}>${esc(lineupWords(m) || m.label)}${m.served ? ' · LIVE' : ''}</option>`).join('')}
             </select>` : ''}
-            <select class="date-picker" onchange="setRiskLine(this.value)" title="A day counts as alerted when its risk reaches this level; hits, misses and false alarms everywhere on this view follow it">
+            <select class="date-picker" onchange="setRiskLine(this.value)" title="A day is an alerted day when its risk gets to this level. All hits, misses and false alarms in this view use this level">
                 ${RISK_LEVELS.edges.map(e => `<option value="${e}"${e === RISK_THRESHOLD ? ' selected' : ''}>alerts at ${esc(lineName(e))}</option>`).join('')}
             </select>
             <select class="date-picker" onchange="setScoreLabel(this.value)" title="What counts as a bad day. Discharge days + samples (primary): a discharge day is bad, a sampled day is what the sample says, an unsampled day in the week after a discharge is not graded. Discharge days only: every day after a discharge is quiet. Beach postings: the State BeachWatch record of signs up for a sewage or rain cause.">
@@ -1448,13 +1475,13 @@ function renderScoreWindow(sc) {
             ${(sc.input_rules_post || []).length && w.n_post ? `<span class="mute" title="Days after the training data ended are scored on rain treated by the serving-side input rules (${esc((sc.input_rules_post || []).join(', '))}): a NOAA gauge stuck at exactly 0.00 for 2+ days while the other gauge recorded real rain is treated as missing and the other gauge stands in.">${w.n_post} post-training day${w.n_post === 1 ? '' : 's'} with the dead-gauge rule</span>` : ''}
         </div>
         <div class="zone-tabs seg-toggle" role="tablist">
-            <button class="seg-btn${scoreZone === 'all' ? ' active' : ''}" role="tab" aria-selected="${scoreZone === 'all'}" onclick="setScoreZone('all')">All zones</button>
+            <button class="seg-btn${scoreZone === 'all' ? ' active' : ''}" role="tab" aria-selected="${scoreZone === 'all'}" onclick="setScoreZone('all')">All Zones</button>
             ${zones.map(zk => `<button class="seg-btn${scoreZone === zk ? ' active' : ''}" role="tab" aria-selected="${scoreZone === zk}" onclick="setScoreZone('${zk}')">${esc(zoneLabel(zk))}</button>`).join('')}
         </div>`;
 
     const rulerNote = useCombined ? `Graded against discharge days + samples: a discharge day is bad, and so is an elevated sample in the week after one (persistence, confirmed); a clean sample is good; an unsampled day in the week after a discharge is not graded (nobody measured the water); an unsampled day with no recent discharge is quiet; an elevated sample with no recent discharge is outside the discharge-linked target — listed, not scored.`
         : usePosted ? `Graded against the signs: a bad day is one SFPUC had a beach in the zone posted for a sewage or rain cause (State BeachWatch record, through ${esc(plab.known_through || '?')}${plab.unknown_days ? `; ${plab.unknown_days} of this window's days fall after it and are not graded` : ''}). Postings for other causes are listed but not scored.`
-        : `"Within ${w.tail_days || 7} days after a real discharge" is the model carrying lingering risk forward, which is not a measurement of the water; "on clean days" are the false alarms the model adds on its own.`;
+        : `"Within ${w.tail_days || 7} days after a real discharge" shows the model risk that continues after a discharge. This is not a measurement of the water. "On clean days" shows the false alarms that the model adds itself.`;
 
     if (scoreZone === 'all') {
         html += `<table class="tbl summary"><tr><th>Zone</th><th class="num">Bad days</th><th class="num">Caught</th><th class="num">Missed</th><th class="num">False alarms</th><th class="num" title="FAR: false alarms ÷ every day alerted">Alerts that were false</th><th class="num">Bacteria: elevated days caught</th></tr>`;
@@ -1465,14 +1492,14 @@ function renderScoreWindow(sc) {
             const split = s.tailN != null ? ` <span class="mute">(${s.tailN} ${useCombined ? 'clean-sample' : usePosted ? 'after a discharge' : 'in the tail'} · ${s.cleanN} ${useCombined ? 'quiet' : usePosted ? 'elsewhere' : 'clean'})</span>` : '';
             html += `<tr class="zone-row" onclick="setScoreZone('${zk}')" title="Open ${esc(zoneLabel(zk))}"><td class="zone">${esc(zoneLabel(zk))}</td><td class="num">${s.posted}</td><td class="num">${s.d.tp} <span class="mute">${fmtShare(s.rec)}</span></td><td class="num">${s.d.fn}</td><td class="num">${s.d.fp}${split}</td><td class="num">${fmtShare(s.far)}</td><td class="num">${s.b.tp} of ${s.b.tp + s.b.fn}</td></tr>`;
         }
-        html += `<tr class="total"><td class="zone">All zones</td><td class="num">${tBad}</td><td class="num">${tTp} <span class="mute">${fmtShare(tBad ? tTp / tBad : null)}</span></td><td class="num">${tFn}</td><td class="num">${tFp}</td><td class="num">${fmtShare(tTp + tFp ? tFp / (tTp + tFp) : null)}</td><td class="num">${tBtp} of ${tBn}</td></tr></table>`;
-        html += `<details class="sb-how"><summary>How these days are graded</summary><ul><li>${rulerNote}</li><li>Open a zone for its full analysis, with every line from 5% to 81%.</li></ul></details>`;
-        html += `<div class="subhead">${ic('gauge')} S2 · discharge model by basin, ${fmtRange(w.start, w.end)}</div>` + basinTable(w, sc, ['westside', 'north_shore', 'central', 'southeast']);
+        html += `<tr class="total"><td class="zone">All Zones</td><td class="num">${tBad}</td><td class="num">${tTp} <span class="mute">${fmtShare(tBad ? tTp / tBad : null)}</span></td><td class="num">${tFn}</td><td class="num">${tFp}</td><td class="num">${fmtShare(tTp + tFp ? tFp / (tTp + tFp) : null)}</td><td class="num">${tBtp} of ${tBn}</td></tr></table>`;
+        html += `<details class="sb-how"><summary>How These Days Are Graded</summary><ul><li>${rulerNote}</li><li>Open a zone for its full analysis, with every line from 5% to 81%.</li></ul></details>`;
+        html += `<div class="subhead">${ic('gauge')} S2 · Discharge Model by Basin, ${fmtRange(w.start, w.end)}</div>` + basinTable(w, sc, ['westside', 'north_shore', 'central', 'southeast']);
     } else {
         const s = stats[scoreZone];
         html += `<div class="zone-analysis">${zoneCard(s, w, thr)}
             <div class="score"><b>Every line, same window</b><div class="grp">${esc(zoneLabel(scoreZone))} · a day alerted from this risk on · ◂ current</div>${linesTable(s, thr, true)}</div></div>`;
-        html += `<details class="sb-how"><summary>How these days are graded</summary><ul><li>${rulerNote}</li></ul></details>`;
+        html += `<details class="sb-how"><summary>How These Days Are Graded</summary><ul><li>${rulerNote}</li></ul></details>`;
         const basinsHtml = basinTable(w, sc, ZONE_BASINS[scoreZone] || []);
         if (basinsHtml) html += `<div class="subhead">${ic('gauge')} S2 · the basin${(ZONE_BASINS[scoreZone] || []).length === 1 ? '' : 's'} behind ${esc(zoneLabel(scoreZone))}, ${fmtRange(w.start, w.end)}</div>` + basinsHtml;
     }
@@ -1482,7 +1509,7 @@ function renderScoreWindow(sc) {
         <a href="/reports/2026-09_forecast_how_it_works.html" title="What each stage does: rain, discharge, which beaches, for how long, live corrections, the number">how it works</a>
         <a href="${scoreModel ? '/reports/2026-09_forecast_' + esc(scoreModel) + '_model_explorer.html' : '/reports/2026-09_forecast_' + esc(SERVED_NAME) + '_model_explorer.html'}" title="The selected set's discharge model opened up: inputs, weights or trees, a what-if editor">inside this model (S2)</a>
         <a href="/reports/2026-09_forecast_stage2_explorer.html" title="How a basin's discharge chance becomes beach risk: which beaches (S3) and for how long (S4), shared by every model set">S3–S4</a>
-        <a href="/reports/" title="Every report in one list, current and archived">all reports</a>
+        <a href="/reports/" title="All reports in one list, current and old">all reports</a>
     </div></div>`;
     return html;
 }

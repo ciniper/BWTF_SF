@@ -16,6 +16,7 @@ from flask import render_template
 from shared.zones import ZONES, ZONE_GRID_ORDER
 from shared.clock import PACIFIC, days_ago_text, now_pacific, now_utc
 from features.today.feed import EXPIRE, REFRESH, RETRY, feed
+from shared.text import title_case
 from shared.risk_levels import LEVELS, level_of, level_of_percent, whole_percent
 
 SURFRIDER_LOGO_URL = "https://f.hubspotusercontent20.net/hubfs/20811975/SF-Horizontal-Logo_RGB_Black_crop_small.png"
@@ -27,53 +28,53 @@ SURFRIDER_LOGO_URL = "https://f.hubspotusercontent20.net/hubfs/20811975/SF-Horiz
 # Icon keys map to the inline SVG sprite in _icons.html.
 HUBS = [
     {
-        "key": "today", "icon": "bell", "title": "Today & alerts",
-        "sub": "Is the water safe, and tell me when it isn't",
-        "primary": ("/signup", "Get beach alerts",
-                    "Pick your beach areas and get an email when the city posts one for bacteria or a sewage discharge. No digest, no marketing."),
+        "key": "today", "icon": "bell", "title": "Today & Alerts",
+        "sub": "Is the water safe? Tell me when it is not safe.",
+        "primary": ("/signup", "Get Beach Alerts",
+                    "Select your beach areas. You get an email when the city posts one of them for bacteria or a sewage discharge. We do not send summaries or marketing."),
         "rows": [
             ("/", "Today",
-             "Every beach's status on the city map, by zone, with layers for rain, outfalls, overflow risk, Surfrider's results and a replay of past days.",
+             "The status of each beach on the city map, for each zone. Layers show rain, outfalls, overflow risk, Surfrider results, and a replay of past days.",
              "the board · layers"),
             ("/forecast", "Water Quality Forecast",
-             "Modeled beach risk from combined sewer discharges and lingering effects, plus SewerCast same-day discharge impact risk by beach zone. Not a lab measurement or an all-causes forecast.",
+             "The model estimate of beach risk from combined sewer discharges and their effects that continue. SewerCast also shows the risk of a discharge effect today for each beach zone. This is not a lab measurement. It does not include all causes.",
              "discharge-linked beach risk · next 5 days"),
             # Admin (/alerts, the Sewage Alert System until 2026-11-04) left this row for a footer link the same day
             # (app/templates/_frame.html), so beta testers never meet a passphrase page in the tabs
         ],
     },
     {
-        "key": "water", "icon": "flask", "title": "The water record",
-        "sub": "What the labs found",
+        "key": "water", "icon": "flask", "title": "The Water Record",
+        "sub": "What the Labs Found",
         "primary": None,
         "rows": [
             ("/analysis", "Site Report Card",
-             "How often each shoreline site fails the state bacteria standard — rankings, storm-season effect, and year-by-year trends from the city's lab data.",
-             "rankings · trends"),
+             "How frequently each shoreline site does not meet the state bacteria standard. It shows rankings, the effect of the storm season, and trends for each year from the city lab data.",
+             "Rankings · Trends"),
             ("/samples", "Samples",
-             "Every published result from the city's lab and Surfrider's volunteers, one row per sample, with the volunteers' field notes.",
+             "All published results from the city lab and the Surfrider volunteers, one row for each sample, with the field notes from the volunteers.",
              "every result · both programs"),
             ("/graphs", "Graphs",
-             "Any site over time: all three indicators on one plot with the state limits drawn in, or the city against Surfrider head to head.",
-             "any site · all indicators"),
+             "A site over time. The graph shows the three indicators and the state limits, or it compares the city and Surfrider.",
+             "Any Site · All Indicators"),
             ("/compare", "Source Comparison",
-             "The six beaches both programs sample, head to head: Surfrider's volunteer lab against the city's, latest result and agreement per site.",
+             "The six beaches that the two programs sample. It compares the Surfrider volunteer lab with the city lab, with the latest result and the agreement for each site.",
              "six dual beaches · head to head"),   # a row like the others, not a sub-row under Graphs (Chase, 2026-09-29)
         ],
     },
     {
-        "key": "record", "icon": "clipboard", "title": "Discharges & postings",   # discharges first (Chase, 2026-11-04)
-        "sub": "What the city reported, and when",
+        "key": "record", "icon": "clipboard", "title": "Discharges & Postings",   # discharges first (Chase, 2026-11-04)
+        "sub": "What the City Reported, and When",
         "primary": None,
         "rows": [
             ("/discharges", "Discharge Ledger",
-             "Every combined-sewer discharge SFPUC reported to regulators since 2011 — outfall, duration, and gallons — by location and year.",
+             "All combined-sewer discharges that SFPUC reported to regulators since 2011: outfall, duration, and gallons, for each location and year.",
              "filed with regulators · since 2011"),
             ("/postings", "Beach Postings",
-             "Every beach advisory San Francisco filed with the State since 1999 — when each beach was posted, for how long, and why — from the State Water Board's BeachWatch record.",
+             "All the beach advisories that San Francisco sent to the State since 1999: when the city posted each beach, for how long, and why. The data comes from the State Water Board BeachWatch record.",
              "filed with the State · since 1999"),
             ("/cso-history", "Online Postings Timeline",
-             "Every posting and sewage-overflow flag the city's online map showed, as our real-time watcher saw it, plotted per station.",
+             "All the postings and sewage-overflow flags that the online city map showed, as our real-time monitor recorded them, for each station.",
              "as the feed showed them · since Aug 2026"),
         ],
     },
@@ -83,7 +84,7 @@ HUBS = [
         "primary": None, "card": False,   # its own top tab (Chase, 2026-10-18); Today links it with the Learn bar, not a hub card
         "rows": [
             ("/learn", "Learn",
-             "How San Francisco's sewers meet the shore, how the lab counts bacteria, and a century and a half of the system.",
+             "How the San Francisco sewers go to the shore, how the lab counts bacteria, and 150 years of the system.",
              "the system · the lab · the record"),
             ("/learn/collect", "Collect", "Where we sample, how to take a sample, and the sheet's conditions.", "four sites · the sheet"),
             ("/learn/record", "Record", "Document a site with photos, access tips, and notes.", "site photos · volunteer notes"),
@@ -100,16 +101,16 @@ NAV_SECTIONS = [
     {"key": "today", "title": "Today", "icon": "waves", "href": "/", "groups": []},
     {"key": "forecast", "title": "Forecast", "icon": "cloud-rain", "href": "/forecast", "groups": []},
     {"key": "data", "title": "Data", "icon": "chart", "href": "/data", "groups": [
-        {"key": "water", "label": "Lab results", "sub": "What the labs found", "icon": "flask", "pages": [
-            ("/analysis", "Report card", ("/analysis/testing",)),
+        {"key": "water", "label": "Lab Results", "sub": "What the Labs Found", "icon": "flask", "pages": [
+            ("/analysis", "Report Card", ("/analysis/testing",)),
             ("/samples", "Samples", ()),
             ("/graphs", "Graphs", ()),
             ("/compare", "Compare", ()),
         ]},
-        {"key": "record", "label": "City records", "sub": "What the city reported, and when", "icon": "clipboard", "pages": [
+        {"key": "record", "label": "City Records", "sub": "What the City Reported, and When", "icon": "clipboard", "pages": [
             ("/discharges", "Discharges", ("/discharges/reporting",)),
             ("/postings", "Postings", ()),
-            ("/cso-history", "Online timeline", ()),
+            ("/cso-history", "Online Timeline", ()),
         ]},
     ]},
     {"key": "learn", "title": "Learn", "icon": "microscope", "href": "/learn", "groups": [
@@ -365,10 +366,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     by_id = {str(getattr(st, "station_id", "")): st for st in stations}   # SFPUC id → live feed row
     # The city's colours say what SFPUC has posted, so the words do too (2026-11-08: "safe" was the one word on the board that
     # claimed the water, and the feed knows only whether a sign is up). "posted" is SFPUC's status word; the cause is not in the feed.
-    status_text = {"safe": "no warning", "posted": "warning posted", "discharge": "sewage discharge", "unknown": "not sampled"}
+    status_text = {"safe": "No Warning", "posted": "Warning Posted", "discharge": "Sewage Discharge", "unknown": "Not Sampled"}   # title case, like every label (2026-11-22)
     tiles, posted, discharging, n_safe, n_graded = [], [], [], 0, 0
-    posted_by_zone: dict[str, list] = {}
-    cso_by_zone: dict[str, list] = {}
     for zk, z in ZONES.items():
         sts = []
         for source, reg in zip(z.source_ids, z.stations):    # every registry station, so the map and the dots stay complete when the feed is short
@@ -383,40 +382,27 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             sts.append({"name": _short(reg.name), "full_name": reg.name, "status": status, "status_text": status_text[status],
                         "cso_note": getattr(st, "cso_note", "") if status == "discharge" else "",
                         "source": source, "lat": reg.lat, "lon": reg.lon, "sampled": d.strftime("%Y-%m-%d") if d else "", "sampled_age_days": age,
-                        "sampled_text": f"sampled {days_ago_text(d.date(), now.date())}" if d else "no sample date",
+                        "sampled_text": title_case(f"sampled {days_ago_text(d.date(), now.date())}") if d else "No Sample Date",
                         "map_sampled": feed_date, "pending": None})
         z_posted = [x["name"] for x in sts if x["status"] == "posted"]
         z_cso = [x["name"] for x in sts if x["status"] == "discharge"]
         z_safe = sum(1 for x in sts if x["status"] == "safe")
         posted += z_posted; discharging += z_cso; n_safe += z_safe; n_graded += z_safe + len(z_posted) + len(z_cso)
-        if z_posted:
-            posted_by_zone[zk] = z_posted
-        if z_cso:
-            cso_by_zone[zk] = z_cso
         status = "discharge" if z_cso else "posted" if z_posted else "safe" if z_safe else "unknown"
-        text = ("Sewage discharge" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
-                else "No warning" if status == "safe" else "Not sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
+        text = ("Sewage Discharge" if status == "discharge" else f"{len(z_posted)} Beach{'es' if len(z_posted) > 1 else ''} Posted" if status == "posted"
+                else "No Warning" if status == "safe" else "Not Sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
         dates = [x["sampled"] for x in sts if x["status"] != "unknown" and x["sampled"]]
         n_pending = sum(1 for x in sts if x["pending"])   # counted, so one waiting station doesn't read as the whole zone
         published_age = f"sampled {days_ago_text(datetime.strptime(max(dates), '%Y-%m-%d').date(), now.date())}" if dates else "no sample date"
         sampled = (f"{n_pending} sample{'s' if n_pending > 1 else ''} unpublished" if n_pending
                    else published_age)
-        meta = (" · ".join(z_cso + z_posted) + f" · {sampled}") if (z_cso or z_posted) else f"{len(sts)} stations · {sampled}"
+        meta = title_case((" · ".join(z_cso + z_posted) + f" · {sampled}") if (z_cso or z_posted) else f"{len(sts)} stations · {sampled}")
         risk = (risks.get("zones") or {}).get(zk)
         tiles.append({"key": zk, "label": z.label, "status": status, "status_text": text, "risk": risk,
                       "level": level_of_percent(risk).key if risk is not None else None,   # the tile's number colour (shared/risk_levels.py)
                       "stations": sts, "meta": meta})
-    # The headline reads like a public notice and keeps one shape at any severity: counts only
-    # (Chase, 2026-09-29: "beaches" and "posted"). The names go first in the subhead, where a whole
-    # zone collapses to "all of <Zone>" and the list stops at three items ("… and N more").
-    def describe(names_by_zone: dict) -> str:
-        items = []
-        for zk, names in names_by_zone.items():
-            if len(names) > 1 and len(names) == len(ZONES[zk].stations):
-                items.append(f"all of {ZONES[zk].label}")
-            else:
-                items.extend(names)
-        return _join(items) if len(items) <= 3 else ", ".join(items[:3]) + f" and {len(items) - 3} more"
+    # The headline reads like a public notice: counts only (Chase, 2026-09-29). The posted and discharging
+    # beaches follow it as bold boxes, each its own name (2026-11-23), so the first thing on the page is which ones.
     n_cso, n_posted = len(discharging), len(posted)
     plural = lambda n, one, many: one if n == 1 else many  # noqa: E731
     # Colour carries the grade: the discharge sentence red, the posted sentence orange, the all-clear green,
@@ -428,16 +414,11 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         parts = [("discharge", f"Sewage discharge at {n_cso} {plural(n_cso, 'beach', 'beaches')}.")]
         if n_posted:
             parts.append(("posted", f"Posted at {n_posted} {plural(n_posted, 'beach', 'beaches')}."))   # parallel to the discharge phrase, so two counts never sit side by side (Chase, 2026-09-30)
-        if n_safe:
-            parts.append(("", f"{n_safe} {plural(n_safe, 'has', 'have')} no warning." if n_posted
-                          else f"{n_safe} other {plural(n_safe, 'beach has', 'beaches have')} no warning."))
     elif n_graded == 0:
         tone, parts = "warn", [("warn", "Beach status is unavailable right now.")]
     elif n_posted:
         tone = "warn"
-        parts = [("posted", f"Posted at {n_posted} {plural(n_posted, 'beach', 'beaches')}.")]
-        if n_safe:
-            parts.append(("", f"{n_safe} {plural(n_safe, 'other has', 'others have')} no warning."))
+        parts = [("posted", f"Posted at {n_posted} {plural(n_posted, 'beach', 'beaches')}.")]   # the count only; the beaches themselves are the boxes under the headline (2026-11-23)
     else:
         tone, parts = "ok", [("", f"<good>No warnings posted</good> at {'the' if n_graded == 1 else 'any of the'} {n_graded} monitored {plural(n_graded, 'beach', 'beaches')}.")]
     headline = " ".join(t for _, t in parts).replace("<good>", "").replace("</good>", "")
@@ -445,13 +426,10 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
                              for cls, t in parts)
     # The subhead stays low: facts only, no advice (Chase, 2026-09-29).
     lead = []
-    status_details = []
     if n_cso:
-        status_details.append({"label": "Discharging", "tone": "discharge", "text": describe(cso_by_zone)})
-        lead.append("Discharging: " + describe(cso_by_zone) + ".")
+        lead.append("SFPUC shows a combined sewer discharge at the boxed beaches in the last 24 to 72 hours.")
     if n_posted:   # the status word is SFPUC's; the reason, in their terms, follows — the feed does not say which applies
-        status_details.append({"label": "Posted", "tone": "posted", "text": describe(posted_by_zone)})
-        lead.append("Posted: " + describe(posted_by_zone) + ". SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution.")
+        lead.append("SFPUC posts a beach when samples show bacteria more than the State standards. Sometimes SFPUC posts a beach as a precaution.")   # the names are the boxes above (2026-11-23)
     zr = risks.get("zones") or {}
     risk_lead = ""   # the forecast's sentence: inside the board's collapsed "Sewer-overflow forecast · Beta" line since 2026-11-08 (in the subhead 2026-11-06; behind the Risk view chip before that, Chase, 2026-10-18)
     if zr:
@@ -498,7 +476,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         if newest_d and not unpublished:
             newest_collection = "City samples" if newest_d > d else "Surfrider samples" if d > newest_d else "same"
         facts.append({"label": "Surfrider samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
-    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "status_details": status_details, "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
+    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
             "tiles": sorted(tiles, key=lambda t: TILE_GRID.index(t["key"])),   # the same tiles, in the grid's map order
             "posted": posted, "discharging": discharging, "n_safe": n_safe, "n_graded": n_graded,
             "date": now.strftime("%a %b %-d"), "checked": now.strftime("%-I:%M %p")}
@@ -513,10 +491,10 @@ def _status_banner(summary: dict) -> tuple[str, str]:
         sites = _esc(", ".join(cso_locs)) if cso_locs else f"{cso} site(s)"
         return ("danger", f'<svg class="ic"><use href="#i-octagon-alert"/></svg> Active combined-sewer-overflow discharge at: {sites}. Avoid water contact.')
     if posted:
-        return ("warn", f'<svg class="ic"><use href="#i-triangle-alert"/></svg> {posted} site(s) posted for elevated bacteria. {safe} site(s) currently meeting standards.')
+        return ("warn", f'<svg class="ic"><use href="#i-triangle-alert"/></svg> {posted} site(s) posted for high bacteria. {safe} site(s) meet the standards now.')
     if safe:
         return ("ok", f'<svg class="ic"><use href="#i-circle-check"/></svg> No active CSO discharge. {safe} site(s) meeting California water-quality standards.')
-    return ("warn", "Status is loading or temporarily unavailable — open the alert page for details.")
+    return ("warn", "The status is loading or is not available now. For more data, open the alert page.")
 
 
 def _rain_line(env_context) -> list[str]:

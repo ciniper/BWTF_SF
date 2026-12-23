@@ -3,7 +3,7 @@
 <link rel="icon" href="{{ asset('brand/favicon.ico') }}"><link rel="apple-touch-icon" sizes="144x144" href="{{ asset('brand/bwtf_144x144.png') }}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>UI overflow — Admin · Surfrider SF Blue Water Task Force</title>
+<title>UI Overflow — Admin · Surfrider SF Blue Water Task Force</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -15,7 +15,7 @@
   .hubs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
   .hub{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 8px;scroll-margin-top:70px}
   .hub-head{display:flex;align-items:center;gap:10px}
-  .hub-icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:var(--sand);color:var(--brand);flex-shrink:0}
+  .hub-icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:0;background:var(--sand);color:var(--brand);flex-shrink:0}
   .hub-icon svg{width:20px;height:20px}
   .hub-title{font-size:17px;font-weight:900;margin:0}
   .hub-q{color:var(--muted);font-size:13px;margin:0}
@@ -26,15 +26,15 @@
   .rows .ic.lock{width:12px;height:12px;color:var(--faint);vertical-align:-1px}
   .rows .fact{color:var(--muted);font-size:13px;text-align:right;max-width:55%}   /* one grey for every fact, live or static (Chase, 2026-09-29) */
   .rows .sub{display:block;padding:0 2px 8px 16px;margin-top:-4px;border-top:0;font-size:13px;color:var(--muted);font-weight:600}
-  .hub .cta{display:block;margin:10px 0 6px;background:var(--brand);color:#fff;text-align:center;border-radius:999px;padding:10px 14px;font-weight:700;font-size:14px;text-decoration:none}
+  .hub .cta{display:block;margin:10px 0 6px;background:var(--brand);color:#fff;text-align:center;border-radius:0;padding:10px 14px;font-weight:700;font-size:14px;text-decoration:none}
   .hub .cta:hover{background:var(--brand-deep)}   /* scoped: a bare .cta also restyled the top bar's Get beach alerts button */
   .learn{display:flex;align-items:center;gap:12px;margin-top:14px;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:var(--r);text-decoration:none;color:var(--ink)}   /* the whole bar is the link */
   .learn:hover{border-color:var(--sky)} .learn:hover .learn-go{background:var(--brand-deep)}
   .learn-text{display:flex;flex-direction:column;min-width:0} .learn-text b{font-size:17px;font-weight:900} .learn-text small{color:var(--muted);font-size:13px}
-  .learn-go{margin-left:auto;flex:none;background:var(--brand);color:#fff;border-radius:999px;padding:8px 16px;font-weight:700;font-size:14px}
+  .learn-go{margin-left:auto;flex:none;background:var(--brand);color:#fff;border-radius:0;padding:8px 16px;font-weight:700;font-size:14px}
   /* the rain and tide pills and the feed's cadence, from the bottom of Today */
   .conds{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
-  .conds span{background:var(--sand2);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+  .conds span{background:var(--sand2);border-radius:0;padding:6px 12px;font-size:13px;color:var(--muted)}
   .conds .ic{color:var(--brand)}
   @media (max-width:560px){.learn-go{display:none}.learn-text b::after{content:" →";color:var(--brand)}}   /* a phone gives the words the room */
   @media (max-width:980px){.hubs{grid-template-columns:1fr}}
@@ -48,7 +48,7 @@
 {{ topbar() }}
 <div class="wrap">
   {{ admin_tabs("ui-overflow") }}
-  {{ page_head("UI overflow", "What came off the site for the beta, kept as it was drawn until it finds a home: Today's page directory, its Learn bar and its rain and tide pills, and the Learn page's timeline. Updated " ~ generated ~ ".") }}
+  {{ page_head("UI Overflow", "What came off the site for the beta, kept as it was drawn until it finds a home: Today's page directory, its Learn bar and its rain and tide pills, and the Learn page's timeline. Updated " ~ generated ~ ".") }}
 
   <div class="hubs">
     {% for hub in hubs %}
@@ -69,12 +69,12 @@
 
   <a class="learn" href="/learn">
     <span class="hub-icon"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-microscope"/></svg></span>
-    <span class="learn-text"><b>Learn</b><small>How the city's sewers meet the shore, how the lab counts bacteria, and a century and a half of the system</small></span>
+    <span class="learn-text"><b>Learn</b><small>How the city sewers go to the shore, how the lab counts bacteria, and 150 years of the system</small></span>
     <span class="learn-go">Open →</span>
   </a>
 
   {% if conditions %}
-  <div class="conds">{% for c in conditions %}<span class="with-ic">{{ c|safe }}</span>{% endfor %}<span>Status as the city reports it, checked every minute</span></div>
+  <div class="conds">{% for c in conditions %}<span class="with-ic">{{ c|safe }}</span>{% endfor %}<span>The status from the city. We examine it each minute.</span></div>
   {% endif %}
 
   {{ timeline_section(timeline, photo_credit) }}   {# from the Learn page (2026-11-04) #}

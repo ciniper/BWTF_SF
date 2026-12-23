@@ -17,29 +17,30 @@
     return need.then(function () { return window.BWTFCharts.ensureChart(); });
   }
   var CSS = ".sp-modal{position:fixed;inset:0;background:rgba(38,39,42,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:5000;font-family:'Roboto','Segoe UI',Arial,sans-serif;color:#26272a}" +
-    ".sp-modal.open{display:flex}.sp-box{position:relative;background:#fff;border-radius:20px;max-width:860px;width:100%;padding:20px 56px;box-shadow:0 24px 60px rgba(0,0,0,.3);max-height:92vh;overflow:auto}" +
+    ".sp-modal.open{display:flex}.sp-box{position:relative;background:#fff;border-radius:0;max-width:860px;width:100%;padding:20px 56px;box-shadow:0 24px 60px rgba(0,0,0,.3);max-height:92vh;overflow:auto}" +
     ".sp-arrow{position:absolute;top:0;bottom:0;width:44px;border:0;background:transparent;color:#54576F;font-size:34px;line-height:1;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0}" +
     ".sp-arrow.prev{left:0;border-radius:20px 0 0 20px}.sp-arrow.next{right:0;border-radius:0 20px 20px 0}.sp-arrow:hover:not(:disabled){background:#eef2f4;color:#0072BC}.sp-arrow:disabled{opacity:.2;cursor:default}.sp-arrow[hidden]{display:none}" +
-    ".sp-latest{display:inline-block;vertical-align:2px;margin-left:8px;padding:1px 8px;border-radius:999px;background:#0072BC;color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}" +
+    ".sp-latest{display:inline-block;vertical-align:2px;margin-left:8px;padding:1px 8px;border-radius:0;background:#0072BC;color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}" +
     "@media (max-width:600px){.sp-box{padding:16px 40px}.sp-arrow{width:34px;font-size:28px}}" +
     ".sp-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.sp-head h2{margin:0;font-size:19px;color:#26272a}" +
-    ".sp-close{border:none;background:#eef2f4;border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:700;color:#26272a;font-size:14px;font-family:inherit}" +
+    ".sp-close{border:none;background:#eef2f4;border-radius:0;padding:8px 12px;cursor:pointer;font-weight:700;color:#26272a;font-size:14px;font-family:inherit}" +
 
-    ".sp-stale{background:#fdf3e6;border:1px solid #f0c9a0;color:#7a3e10;border-radius:12px;padding:10px 14px;margin:10px 0 2px;font-size:13.5px;line-height:1.5}.sp-stale[hidden]{display:none}.sp-stale b{display:block;font-size:15px;margin-bottom:2px}" +
+    ".sp-stale{background:#fdf3e6;border:1px solid #f0c9a0;color:#7a3e10;border-radius:0;padding:10px 14px;margin:10px 0 2px;font-size:13.5px;line-height:1.5}.sp-stale[hidden]{display:none}.sp-stale b{display:block;font-size:15px;margin-bottom:2px}" +
     ".sp-date{margin:4px 0 0;font-size:16px;font-weight:700;color:#0072BC}.sp-date:empty{display:none}" +
     ".sp-note{color:#54576F;font-size:12.5px;margin:6px 0 12px;line-height:1.5}.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.sp-grid.one{grid-template-columns:minmax(200px,340px)}" +
     ".sp-field{color:#54576F;font-size:12.5px;margin:12px 0 0;line-height:1.5}.sp-field:empty{display:none}" +
-    ".sp-cell{border:1px solid #d9e4e8;border-radius:14px;padding:10px 12px}.sp-label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#54576F;font-weight:700;margin:0 0 4px}" +
-    ".sp-chart{position:relative;height:170px}.sp-vals{margin-top:6px;font-size:13px;font-weight:700}.sp-val{display:inline-block;padding:1px 7px;border-radius:6px;background:#eef2f4;margin-right:4px}" +
+    ".sp-cell{border:1px solid #d9e4e8;border-radius:0;padding:10px 12px}.sp-label{font-family:'Roboto Condensed','Roboto',sans-serif;font-size:14px;text-transform:none;letter-spacing:0;color:#26272A;font-weight:700;margin:0 0 4px}" +
+    ".sp-chart{position:relative;height:170px}.sp-vals{margin-top:6px;font-size:13px;font-weight:700}.sp-val{display:inline-block;padding:1px 7px;border-radius:0;background:#eef2f4;margin-right:4px}" +
     ".sp-val.over{background:#d15c5c;color:#fff}.sp-val.caution{background:#fbeccd;color:#7a5200}.sp-val.none{background:transparent;color:#98a3ab;font-weight:600}" +
     ".sp-links{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;font-size:12.5px}" +
-    ".sp-links a{display:inline-block;padding:6px 13px;border-radius:999px;border:2px solid #c9dcea;background:#fff;color:#0072BC;font-weight:700;text-decoration:none;line-height:normal}.sp-links a:hover{border-color:#0072BC}";   // pills, like the pages' cross-links (Chase, 2026-10-20)
+    ".sp-links a{display:inline-block;padding:6px 13px;border-radius:0;border:2px solid #c9dcea;background:#fff;color:#0072BC;font-weight:700;text-decoration:none;line-height:normal}.sp-links a:hover{border-color:#0072BC}";   // pills, like the pages' cross-links (Chase, 2026-10-20)
   var el = null, charts = [];
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); };
   var fmt = function (n) { return n == null ? "—" : Number(n).toLocaleString(); };
   function modal() {
     if (el) return el;
     var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+    if (!document.getElementById("sp-font")) { var f = document.createElement("link"); f.id = "sp-font"; f.rel = "stylesheet"; f.href = "https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&display=swap"; document.head.appendChild(f); }   // the chart labels in Roboto Condensed Bold (2026-11-23)
     el = document.createElement("div"); el.className = "sp-modal"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
     el.innerHTML = '<div class="sp-box"><button type="button" class="sp-arrow prev" id="sp-prev" title="Older sample (←)" aria-label="Older sample">&lsaquo;</button><button type="button" class="sp-arrow next" id="sp-next" title="Newer sample (→)" aria-label="Newer sample">&rsaquo;</button><div class="sp-head"><h2 id="sp-title"></h2><button class="sp-close" type="button">Close &times;</button></div>' +
       '<p class="sp-date" id="sp-date"></p><div class="sp-stale" id="sp-stale" role="status" hidden></div><p class="sp-note" id="sp-note"></p><div class="sp-grid" id="sp-grid"></div><p class="sp-field" id="sp-field"></p><p class="sp-links" id="sp-links"></p></div>';
@@ -131,7 +132,7 @@
         render(next, opts);
       }).catch(function(){
         if (requestId !== REQUEST) return;
-        el.querySelector("#sp-note").textContent = "Could not refresh; showing the last loaded results. Retrying shortly.";
+        el.querySelector("#sp-note").textContent = "Could not refresh. This shows the last loaded results. We will try again soon.";
         refreshWhileWaiting(d, opts);
       });
     }, 60000);
@@ -153,7 +154,7 @@
   }
   function render(d, opts) {
     var m = modal(), note = m.querySelector("#sp-note"), grid = m.querySelector("#sp-grid"), links = m.querySelector("#sp-links"), fieldEl = m.querySelector("#sp-field");
-    if (d.ok === false) { note.textContent = d.error || "No data"; return; }
+    if (d.ok === false) { note.textContent = d.error || "No Data"; return; }
     refreshWhileWaiting(d, opts);
     var surf = d.source === "bwtf";
     m.querySelector("#sp-title").textContent = d.name || opts.name || opts.station || opts.bwtf;
@@ -162,21 +163,21 @@
     var stale = m.querySelector("#sp-stale"), newer = newest && d.pending_sample;
     loadNav(d, opts);
     var day = function (iso) { return new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }); };
-    var older = d.found ? "Below is the latest sample available in this view, " + esc(day(d.date)) + "." : "No older results are available in this view either.";
+    var older = d.found ? "The sample below is the latest sample in this view, " + esc(day(d.date)) + "." : "This view also has no older results.";
     if (newer) {
-      stale.innerHTML = "<b>Newer sample recorded; results unavailable here</b>A sample was collected " + esc(day(d.pending_sample.sample_date)) + ". Its numbers are not available in this view yet. " + older;
+      stale.innerHTML = "<b>There is a newer sample, but its results are not available here</b>The city collected a sample " + esc(day(d.pending_sample.sample_date)) + ". Its numbers are not available in this view yet. " + older;
       stale.hidden = false;
     }
-    if (!d.found) { note.textContent = (surf ? "No Surfrider sample at this site" : "No lab results available for this station") + (opts.date ? " on " + opts.date : "") + "."; return; }
+    if (!d.found) { note.textContent = (surf ? "No Surfrider sample at this site" : "This station has no lab results") + (opts.date ? " on " + opts.date : "") + "."; return; }
     var dt = new Date(d.date + "T12:00:00");
     m.querySelector("#sp-date").innerHTML = "Sampled " + esc(dt.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })) + (surf && d.times && d.times.length ? " at " + esc(d.times.join(" and ")) : "")
       + (opts.date || newer ? "" : '<span class="sp-latest">Latest</span>');   // a newer sample exists: this one is not the latest
     var parts = [];
     if (surf) parts.push("Surfrider Blue Water Task Force volunteer lab");
-    if (d.early) parts.push("Early SFPUC lab results, ahead of DataSF publication");
+    if (d.early) parts.push("Early SFPUC lab results, before DataSF publishes them");
     if (d.note) parts.push(d.note);
-    if (d.n_samples > 1) parts.push(surf ? d.n_samples + " collections that day" : d.n_samples + " samples that day (the city's dataset carries the date but not the time)");
-    parts.push(d.units + " · dashed line = state single-sample limit" + (d.caution ? ", dotted = caution tier (" + d.caution + ")" : ""));
+    if (d.n_samples > 1) parts.push(surf ? d.n_samples + " collections that day" : d.n_samples + " samples that day (the city dataset has the date but not the time)");
+    parts.push(d.units + " · dashed line = state single-sample limit" + (d.caution ? ", dotted = caution range (" + d.caution + ")" : ""));
     note.textContent = parts.join(" · ");
     var f = d.field || {};
     fieldEl.textContent = [f.tested_by ? "Tested by " + f.tested_by : "", f.air ? "air " + f.air : "", f.water ? "water " + f.water : "", f.sky ? "sky " + f.sky : "", f.wind ? "wind " + f.wind : "",
@@ -194,7 +195,7 @@
         if (seen) provenance += (seen.censored ? " · seen by " : " · first seen ") + new Date(seen.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }) + " PT";
       }
       var why = (a.code === "COLI_TOTAL" && d.ratio_applied) ? ' <span title="' + esc(d.ratio_note) + '">(ratio rule)</span>' : "";
-      return '<div class="sp-cell"><div class="sp-label">' + esc(a.label) + " · limit " + fmt(d.limits[a.code]) + why + '</div><div class="sp-chart"><canvas data-code="' + esc(a.code) + '"></canvas></div><div class="sp-vals">' + chips + "</div>" + (provenance ? '<p class="sp-note">' + esc(provenance) + "</p>" : "") + "</div>";
+      return '<div class="sp-cell"><div class="sp-label">' + esc(String(a.label).replace(/\bcoliform\b/g, "Coliform")) + " · Limit " + fmt(d.limits[a.code]) + why.replace("(ratio rule)", "(Ratio Rule)") + '</div><div class="sp-chart"><canvas data-code="' + esc(a.code) + '"></canvas></div><div class="sp-vals">' + chips + "</div>" + (provenance ? '<p class="sp-note">' + esc(provenance) + "</p>" : "") + "</div>";
     }).join("");
     shown.forEach(function (a) {
       var vals = d.cells[a.code] || [], limit = d.limits[a.code], canvas = grid.querySelector('canvas[data-code="' + a.code + '"]');
@@ -204,7 +205,7 @@
       charts.push(window.BWTFCharts.miniBars(canvas, { label: a.label, values: vals, limit: limit, caution: a.code === "ENTERO" ? d.caution : 0 }));
     });
     links.innerHTML = (d.early ? '<a href="https://infrastructure.sfwater.org/lims.asmx/getCSV" target="_blank" rel="noopener noreferrer">SFPUC lab feed</a>' : '') + (d.results_url ? '<a href="' + esc(d.results_url) + '" target="_blank" rel="noopener noreferrer">' + (surf ? "Site report on bwtf.surfrider.org" : "Raw results on SF Gov Open Data") + "</a>" : "") +
-      '<a href="' + esc(d.viewer_url) + '">All samples for this site</a><a href="' + esc(d.graph_url) + '">Graphs for this site</a>';
+      '<a href="' + esc(d.viewer_url) + '">All Samples for This Site</a><a href="' + esc(d.graph_url) + '">Graphs for This Site</a>';
   }
   function fromEl(a) { return { station: a.dataset.sampleStation, bwtf: a.dataset.sampleBwtf, name: a.dataset.sampleName, date: a.dataset.sampleDate || "", feedDate: a.dataset.sampleFeedDate || "", changed: a.dataset.sampleChanged || "", changedAt: a.dataset.sampleChangedAt || "" }; }
   document.addEventListener("click", function (e) {
