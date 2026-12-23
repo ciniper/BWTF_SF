@@ -15,9 +15,11 @@ Data Source:
 Status logic mirrors the SFPUC public map:
 - `s_color == R` means posted
 - `s_color == Y` means not sampled
-- `s_color == W` means not routinely sampled
+- otherwise `posted` with `p_color` R/G means posted, including `s_color == W`
+- `s_color == W` without that posting means not routinely sampled
 - otherwise the station defaults to safe/green
-- a populated `cso` field indicates the map should show the CSO icon
+- a populated `cso` field indicates a CSO icon; cso_mapping resolves the
+  confirmed Aquatic Park carrier / Dogpatch location exception
 """
 
 import json
@@ -36,6 +38,7 @@ if __package__ in (None, ""):
 from shared.stations import STATIONS
 from shared.outfalls import OUTFALLS, STATION_OUTFALLS
 from shared.clock import now_pacific, now_pacific_naive, utc_iso
+from shared.cso_mapping import effective_cso, dogpatch_active, DOGPATCH_NOTE
 
 
 # ─── CSO Outfall-to-Beach Mapping ────────────────────────────────────────────
@@ -90,7 +93,7 @@ class StationStatus(Enum):
     SAFE = "safe"                    # G - Green - meets CA standards
     POSTED = "posted"                # R - Red/Orange - elevated bacteria or recent CSO  
     NOT_SAMPLED = "not_sampled"      # Y - Yellow - not sampled
-    NOT_ROUTINELY_SAMPLED = "not_routinely_sampled"  # null - gray circle
+    NOT_ROUTINELY_SAMPLED = "not_routinely_sampled"  # W without a posting - gray circle
     UNKNOWN = "unknown"
 
 
@@ -110,6 +113,8 @@ class SFPUCStation:
     cso_color: Optional[str]
     drainage_basin: Optional[str] = None
     cso_outfalls: List[str] = field(default_factory=list)
+    raw_cso_station_id: Optional[str] = None  # original carrier value, before attribution
+    cso_note: str = ""
 
 
 @dataclass 
@@ -161,8 +166,9 @@ class SFPUCRealTimeAPI:
         """
         Mirror the SFPUC beach map logic for current station status.
 
-        The public map primarily keys off `s_color`, with a fallback that marks
-        stations as posted when `posted` is present and `p_color` is R/G.
+        The public map handles R/Y sample colors first, then the posted flag,
+        then W (not routinely sampled). A W station can still be posted:
+        Vicente on 2026-11-21 had s_color=W, posted=OCEAN#21_SL, p_color=R.
         Everything else defaults to green/safe.
         """
         sample_color = item.get("s_color")
@@ -173,12 +179,14 @@ class SFPUCRealTimeAPI:
         if sample_status in {
             StationStatus.NOT_SAMPLED,
             StationStatus.POSTED,
-            StationStatus.NOT_ROUTINELY_SAMPLED,
         }:
             return sample_status
 
         if posted_station_id and posted_color and posted_color.upper() in {"R", "G"}:
             return StationStatus.POSTED
+
+        if sample_status == StationStatus.NOT_ROUTINELY_SAMPLED:
+            return sample_status
 
         return StationStatus.SAFE
     
@@ -197,11 +205,12 @@ class SFPUCRealTimeAPI:
     
     def _detect_cso(self, item: dict) -> bool:
         """
-        Detect if a station has an active CSO event.
+        Detect a raw feed flag (before cross-station attribution).
         
         The SFPUC map draws the CSO icon whenever the `cso` field is populated.
         
         The red triangle on the SFPUC map indicates CSO within last 24-72 hours.
+        fetch_stations uses effective_cso with the full payload for #44.
         """
         return bool(item.get("cso"))
     
@@ -230,8 +239,12 @@ class SFPUCRealTimeAPI:
         Returns:
             List of SFPUCStation objects with current status
         """
+        return self.stations_from_items(self.fetch_items())
+
+    def fetch_items(self, timeout=30) -> list[dict]:
+        """Read the raw getBeaches station array, for live and cached consumers."""
         try:
-            response = self.session.get(self.API_URL, timeout=30)
+            response = self.session.get(self.API_URL, timeout=timeout)
             response.raise_for_status()
             
             # Parse XML response - the data is JSON wrapped in XML
@@ -242,7 +255,7 @@ class SFPUCRealTimeAPI:
                 print("No data in API response")
                 return []
             
-            data = json.loads(json_str)
+            return json.loads(json_str)
             
         except requests.RequestException as e:
             print(f"Error fetching SFPUC data: {e}")
@@ -251,11 +264,14 @@ class SFPUCRealTimeAPI:
             print(f"Error parsing SFPUC response: {e}")
             return []
         
+    def stations_from_items(self, data: list[dict]) -> List[SFPUCStation]:
         stations = []
+        dogpatch = dogpatch_active(data)
         for item in data:
             try:
                 # Determine if there's an active CSO
-                has_cso = self._detect_cso(item)
+                mapped_cso = effective_cso(item, data)
+                has_cso = bool(mapped_cso)
                 station_name = item.get("stationname", "")
                 
                 station = SFPUCStation(
@@ -263,7 +279,7 @@ class SFPUCRealTimeAPI:
                     station_name=station_name,
                     status=self._parse_station_status(item),
                     has_cso=has_cso,
-                    cso_station_id=item.get("cso"),
+                    cso_station_id=mapped_cso,
                     posted_station_id=item.get("posted"),
                     sample_date=self._parse_date(item.get("sample_date")),
                     latitude=float(item.get("lat", 0)),
@@ -271,7 +287,9 @@ class SFPUCRealTimeAPI:
                     raw_color=item.get("p_color"),
                     cso_color=item.get("s_color"),
                     drainage_basin=self._get_drainage_basin(station_name),
-                    cso_outfalls=self._get_cso_outfalls(station_name)
+                    cso_outfalls=self._get_cso_outfalls(station_name),
+                    raw_cso_station_id=item.get("cso"),
+                    cso_note=DOGPATCH_NOTE if str(item.get("stationid")) == "4620" and dogpatch else "",
                 )
                 stations.append(station)
             except (ValueError, TypeError) as e:

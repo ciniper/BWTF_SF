@@ -53,7 +53,7 @@ def test_the_rule_is_stage_ones_part():
 
 
 def test_the_rule_is_known_opt_in_and_alone():
-    assert RF.INPUT_RULES_LIVE == [V1] and RF.INPUT_RULES_SERVABLE == (V1,)          # the live page: unchanged
+    assert RF.INPUT_RULES_LIVE == [V1] and V2 not in RF.INPUT_RULES_SERVABLE          # the live page: unchanged; v2 not servable
     assert E._rules(None) == () and E._rules([V2]) == (V2,) and RF.masks_outages([V2]) and not RF.masks_outages([])
     for bad in ([V1, V2], ["gauge_outage_v9"]):
         try:

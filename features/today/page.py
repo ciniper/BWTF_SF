@@ -38,8 +38,8 @@ from app.landing import BOARD_FACTS, HOME_URL, board_context
 from features.comparison.bwtf_api import SFBWTFClient
 from features.comparison.comparison import BWTF_TO_SFPUC_NAME, resolve_site
 from shared import supabase as sb
-from shared.sfpuc_api import SFPUCRealTimeAPI
-from shared.clock import days_ago_text, today_pacific
+from features.today.feed import REFRESH, feed
+from shared.clock import days_ago_text, now_utc, today_pacific
 from shared.standards import ENTERO_CAUTION, STANDARDS, exceeds
 from shared.zones import ZONES
 
@@ -272,20 +272,26 @@ def build_replay_layer(now: Optional[datetime] = None, days: int = REPLAY_DAYS) 
 
 # ── routes ─────────────────────────────────────────────────────────────────────────────
 
-def render_page(ctx: dict) -> str:
+def render_page(ctx: dict, *, city_email_preview: bool = False) -> str:
     """The home page from a board_context: the Layers strip and the board. The three constants feed the board's
     "What the colors mean" key (2026-11-08), so the numbers there are the ones the layer and the grades use."""
-    return render_template("today/page.html", board=ctx["board"], generated=ctx["generated"], canonical=HOME_URL,
+    return render_template("today/page.html", board=ctx["board"], generated=ctx["generated"],
+                           canonical=None if city_email_preview else HOME_URL, city_email_preview=city_email_preview,
                            STALE_AFTER_DAYS=STALE_AFTER_DAYS, ENTERO_LIMIT=STANDARDS["ENTERO"]["single_sample_max"], ENTERO_CAUTION=ENTERO_CAUTION)
 
 
-def handle_page(query, body):
-    sfpuc = SFPUCRealTimeAPI()
+def handle_page(query, body, *, city_email_preview: bool = False):
     try:   # no weather or tides (their pills moved to UI overflow), and only the facts the board reads
-        ctx = board_context(sfpuc, None, fact_keys=BOARD_FACTS)
+        ctx = board_context(fact_keys=BOARD_FACTS)
     except Exception as e:  # noqa: BLE001 — never blank the page on a flaky upstream
         return 500, "text/html; charset=utf-8", f"<!doctype html><meta charset='utf-8'><h1>Today</h1><pre>{e}</pre>".encode()
-    return 200, "text/html; charset=utf-8", render_page(ctx).encode()
+    return 200, "text/html; charset=utf-8", render_page(ctx, city_email_preview=city_email_preview).encode()
+
+
+def refresh_feed(query, body):
+    """Recheck the shared copy before attempting a live request. No client inputs."""
+    latest = feed.read(refresh=True)
+    return _json({"fresh": bool(latest and now_utc() - latest.checked_at < REFRESH)})
 
 
 def _layer_route(build: Callable[[], dict]):
