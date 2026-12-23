@@ -38,6 +38,18 @@ async function checkWidth(browser, width) {
     assert.equal(await scroll(), 0);
     await page.locator('.zone[data-zone="east"]').click();
     await checkView(page, 'east');
+    await page.waitForFunction(() => document.querySelector('#zones').getBoundingClientRect().top <= 21);
+    const map = await page.locator('#today-map').boundingBox();
+    assert.ok(map.y >= 0 && map.y + map.height <= 800);
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.evaluate(() => window.scrollBy(0, 45));
+    const lower = await scroll();
+    await page.locator('.zone[data-zone="ocean"]').click();
+    await checkView(page, 'ocean');
+    assert.equal(await scroll(), lower);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('.zone[data-zone="ocean"]').click();
+    await checkView(page, null);
     assert.equal(await scroll(), 0);
     await page.goBack();
     await checkView(page, 'ocean');

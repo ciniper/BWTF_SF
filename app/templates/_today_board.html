@@ -493,20 +493,29 @@ function initMap() {
   // Roboto arrives after the first labels are placed (the page asks for it with display=swap), and the labels were measured in
   // the fallback font: placed again once it is in, so the first view matches every later one (Chase, 2026-11-14)
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => refreshLabels());
-  document.getElementById("zones").addEventListener("click", e => { const b = e.target.closest(".zone"); if (b) focusZone(b.dataset.zone); });
+  document.getElementById("zones").addEventListener("click", e => {
+    const tile = e.target.closest(".zone");
+    if (!tile) return;
+    focusZone(tile.dataset.zone);
+    if (ACTIVE && window.matchMedia("(max-width: 980px)").matches) {
+      revealZoneMap(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+    }
+  });
   document.getElementById("map-reset").addEventListener("click", () => focusZone(ACTIVE));
   initLayers();
   // Only position fresh links. Leave reloads and history navigation to browser scroll restoration.
   if (ACTIVE && performance.getEntriesByType("navigation")[0]?.type === "navigate" && !window.scrollY) {
-    const map = MAP.getContainer().getBoundingClientRect();
-    const height = window.visualViewport?.height ?? window.innerHeight;
-    if (map.bottom > height) {
-      // Keep the tiles in view when they fit above the map. On short screens prioritize the map.
-      const zones = document.getElementById("zones").getBoundingClientRect();
-      const offset = Math.max(zones.top - 20, map.bottom - height + 20);
-      window.scrollTo({top: Math.min(offset, map.top - 20), behavior: "instant"});
-    }
+    revealZoneMap("instant");
   }
+}
+function revealZoneMap(behavior) {
+  const map = MAP.getContainer().getBoundingClientRect();
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  if (map.bottom <= height) return;
+  // Keep the tiles above the map when possible. Never pull someone back up the page.
+  const zones = document.getElementById("zones").getBoundingClientRect();
+  const offset = Math.min(map.top - 20, Math.max(zones.top - 20, map.bottom - height + 20));
+  if (offset > 0) window.scrollBy({top: offset, behavior});
 }
 // ── Layers (the /today page only; Main has no #layers strip) ───────────────────────────────
 // Each chip fetches its data once, draws a Leaflet group, and adds itself to the legend. Risk view and
