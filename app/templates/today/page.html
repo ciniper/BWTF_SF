@@ -5,8 +5,7 @@
 {% set seconds = [300, board.expires_in|default(300, true)|int]|min %}
 {% if city_email_preview %}<meta name="robots" content="noindex, nofollow">
 <title>Latest City email — Today preview · Admin</title>
-{% else %}{% if sfpuc_email_enabled() %}<noscript><meta http-equiv="refresh" content="{{ seconds }}"></noscript>
-{% else %}<meta http-equiv="refresh" content="{{ seconds }}">{% endif %}
+{% else %}<noscript><meta http-equiv="refresh" content="{{ seconds }}"></noscript>
 <title>SF Beach Water — is the water safe today? · Surfrider SF Blue Water Task Force</title>{% endif %}
 {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}   {# one page at / and /today: search engines index / #}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,6 +38,7 @@
     <div><strong>Admin preview</strong><span>Click “See latest SFPUC update” below the headline to open the latest captured City email.</span></div>
     <a href="{{ url_for('sfpuc-email-admin') }}">Back to SFPUC emails</a>
   </aside>{% endif %}
+  {% if not city_email_preview %}<p id="status-expired" role="status" hidden>Beach statuses have expired. <a href="">Refresh now</a></p>{% endif %}
   {{ board_section(board, sites=true, controls=true, city_emails=sfpuc_email_enabled()) }}
   <p class="foot-note">Statuses from SFPUC's beach map, checked every minute; modeled discharge-linked beach risk from the <a href="/forecast">Water Quality Forecast</a>; rain from NOAA's two city gauges; outfalls from SFPUC's reports to regulators; Surfrider's results from the volunteers' lab. Updated {{ generated }}.</p>
 
@@ -48,5 +48,6 @@
 {{ footer() }}
 {{ tabbar(insights=not city_email_preview) }}
 {{ board_script(board) }}
-{% if not city_email_preview %}<script src="{{ asset('today_feed.js') }}" defer></script>{% endif %}
+{# Keep the expiry timer available even if external scripts fail to load. #}
+{% if not city_email_preview %}<script>{% include "today/refresh.js" %}</script>{% endif %}
 </body></html>

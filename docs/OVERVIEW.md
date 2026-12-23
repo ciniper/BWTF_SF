@@ -106,6 +106,11 @@ successful direct check takes precedence. Reading a stored result never changes 
 - From three minutes until fifteen, show the last result and time without a warning.
   The browser calls `POST /api/today/refresh` in the background. The server rechecks
   the watcher before attempting SFPUC. The browser retries every minute on failure.
+- A successful refresh or the five-minute timer queues one reload. It waits for a visible tab,
+  closed sample and City email readers, and 30 seconds since the last map or zone interaction.
+  Closing a reader does not restart the 30 seconds. Pending lab results still update in place.
+  At the 15-minute cutoff the board hides expired statuses and skips the map delay. Open readers
+  stay open until dismissed.
 - At fifteen minutes, or with no usable result, try SFPUC during page load with a
   three-second request timeout. Show unavailable if neither source is usable.
   Forecast, lab results, and replay remain independent.
