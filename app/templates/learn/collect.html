@@ -17,6 +17,17 @@
   .sec .more{margin:14px 0 0;font-size:13.5px;color:var(--muted)} .sec .more a{color:var(--brand);font-weight:700;text-decoration:none}
   .btn{padding:8px 16px;border-radius:999px;border:2px solid var(--brand);background:var(--brand);color:#fff;font:700 13.5px Roboto,sans-serif;cursor:pointer;text-decoration:none;display:inline-block}
   .btn.ghost{background:#fff;color:var(--brand)}
+  .visit-photo{margin-top:18px;border-top:1px solid #cedde7;padding-top:16px}
+  .visit-photo p{margin:0 0 10px}
+  .visit-photo button{min-height:44px;margin:0 6px 6px 0}
+  #visit-dialog{width:min(760px,100vw);height:92vh;height:92dvh;max-width:100%;max-height:100%;padding:0;border:0;border-radius:18px;background:#eef5fa}
+  #visit-dialog[open]{display:flex;flex-direction:column}
+  #visit-dialog::backdrop{background:#102f46a8}
+  #visit-dialog header{background:white;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  #visit-dialog button{min-height:44px}
+  #visit-dialog iframe{width:100%;border:0;flex:1;min-height:0}
+  body:has(#visit-dialog[open]){overflow:hidden}
+  @media(max-width:600px){ #visit-dialog{height:100dvh;border-radius:0}}
   .btn:disabled{opacity:.5;cursor:default}
 
   /* ── 1. Your site: pick one, see only it ── */
@@ -199,8 +210,17 @@
         <p class="park"><b>Parking</b>{{ s.parking }}</p>
       </div>
     </div>
+    <div class="visit-photo">
+      <p><strong>Document your visit</strong> · Optional</p>
+      <button type="button" class="btn" data-photo="site">Add a site photo</button>
+      <button type="button" class="btn ghost" data-photo="access">Parking &amp; access photo</button>
+    </div>
   </section>
   {%- endfor %}
+  <dialog id="visit-dialog" aria-label="Document your visit">
+    <header><button type="button" class="btn ghost" id="visit-back">← Back to Collect</button><span role="status" id="visit-message"></span></header>
+    <iframe title="Add a visit photo" src="about:blank"></iframe>
+  </dialog>
 
   <section class="sec" id="sheet"{% if not picked %} hidden{% endif %}>
     <h2>Conditions for the sheet</h2>
@@ -238,6 +258,25 @@
   }
   $("cx-obs").addEventListener("input", () => store("obs", $("cx-obs").value));
   $("cx-date").addEventListener("change", restore);
+
+  // Leave the sheet mounted, including manual readings and unsaved observations.
+  const visit = $("visit-dialog"), frame = visit.querySelector("iframe");
+  document.querySelectorAll("[data-photo]").forEach(button => button.addEventListener("click", () => {
+    $("visit-message").textContent = "";
+    frame.src = "/learn/record?" + new URLSearchParams({collect: site, type: button.dataset.photo});
+    visit.showModal();
+  }));
+  async function returnToSheet() {
+    const message = await frame.contentWindow.leaveVisit?.();
+    if (message) {
+      $("visit-message").textContent = message;
+      return;
+    }
+    visit.close();
+    frame.src = "about:blank";
+  }
+  $("visit-back").addEventListener("click", returnToSheet);
+  visit.addEventListener("cancel", e => { e.preventDefault(); returnToSheet(); });
 
   function pick(key) {   // one site at a time: its card, its sheet
     site = key;

@@ -37,7 +37,13 @@ def record_sites():
 
 
 def handle_page(query, body):
-    html = render_template('learn/record.html', sites=record_sites(),
+    key = (query.get('collect') or [''])[0]
+    site = next((s for s in SITES if s['key'] == key), None)
+    collect = None
+    if site:
+        collect = {'id': 'sample-' + site['station'],
+                   'type': 'access' if query.get('type') == ['access'] else 'site'}
+    html = render_template('learn/record.html', sites=record_sites(), collect=collect,
                            record_zones=[ZONES[key] for key in ZONE_GRID_ORDER], today=now_pacific().date().isoformat(), record_basemap=basemap('esri_imagery'))
     return 200, 'text/html; charset=utf-8', html.encode()
 

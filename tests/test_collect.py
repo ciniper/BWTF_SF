@@ -1,4 +1,4 @@
-"""Collect (/learn/collect, 2026-10-18): the four sites, the procedure, and the sheet's conditions.
+"""Collect (/learn/collect, 2026-10-18): the five sites, the procedure, and the sheet's conditions.
 All offline: the fetchers are replaced by fixed payloads."""
 import json
 import re
@@ -125,6 +125,25 @@ def test_conditions_survives_a_source_failing():
                        {"weather": lambda *a: _weather(), "marine": lambda *a: _marine(), "hilo": boom})
     v = {r["key"]: r["value"] for r in out["rows"]}
     assert out["ok"] and v["tide"] is None and v["precipitation"] == "Yes" and v["air_temp"] == "60°F"   # rain rides on the weather call now
+
+
+def test_optional_photos_use_the_selected_sampling_station():
+    from app.wsgi import app
+
+    with app.test_client() as client:
+        def config(query):
+            html = client.get("/learn/record" + query).get_data(as_text=True)
+            data = re.search(r'<script id="record-config" type="application/json">(.*?)</script>', html)
+            return json.loads(data.group(1))
+
+        assert config("")["collect"] is None
+        assert config("?collect=unknown")["collect"] is None
+        for site in C.SITES:
+            for suffix, purpose in [("", "site"), ("&type=access", "access")]:
+                result = config("?collect=" + site["key"] + suffix)
+                station = "sample-" + site["station"]
+                assert result["collect"] == {"id": station, "type": purpose}
+                assert any(s["id"] == station and s["kind"] == "sample" for s in result["sites"])
 
 
 def test_routes_render_and_refuse_bad_input():

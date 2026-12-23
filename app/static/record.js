@@ -4,6 +4,8 @@
   const config = JSON.parse(document.getElementById('record-config').textContent);
   const $ = id => document.getElementById(id);
   const sites = new Map(config.sites.map(s => [s.id, s]));
+  const visit = config.collect;
+  const draftKey = visit ? `collect:${visit.id}:${visit.type}` : 'current';
   const purposes = {overview: 'Site overview', sampling: 'Sampling location', access: 'Access / parking', signage: 'Signage'};
   const kinds = {sample: 'Sampling spot', outfall: 'Outfall / drain', unsure: 'Unsure'};
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
@@ -150,6 +152,7 @@
     if(map && visible.length)map.stop().fitBounds(visible.map(s=>[s.lat,s.lon]),{paddingTopLeft:[18,56],paddingBottomRight:[18,68],maxZoom:17,animate:false});
   }
   async function loadCoverage(){
+    if (visit) return;
     try{
       const response=await fetch('/api/record/coverage',{cache:'no-store'});
       if(!response.ok)throw new Error('unavailable');
@@ -415,8 +418,8 @@
       request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
   }
-  function readDraft() { return new Promise((resolve, reject) => { const request = database.transaction('drafts').objectStore('drafts').get('current'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
-  function storeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, 'current'); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
+  function readDraft() { return new Promise((resolve, reject) => { const request = database.transaction('drafts').objectStore('drafts').get(draftKey); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }); }
+  function storeDraft(data) { return new Promise((resolve, reject) => { const transaction = database.transaction('drafts', 'readwrite'); transaction.objectStore('drafts').put(data, draftKey); transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); }); }
   function writeDraft(data) {
     const snapshot=structuredClone(data);
     const next=writeQueue.then(async()=>{if(!database)database=await openDatabase();return storeDraft(snapshot);});
@@ -433,12 +436,29 @@
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave();});
   window.addEventListener('pagehide',autoSave);
   async function init() {
-    setupMap();
+    if (!visit) setupMap();
+    else {
+      restoring = true;
+      state.recordType = visit.type;
+      document.querySelector(`input[name=record-type][value=${visit.type}]`).checked = true;
+      selectSite(visit.id, false);
+      revealPhotoStep(false);
+      window.leaveVisit = async () => {
+        if (submitting) return 'Wait for the upload to finish.';
+        if (readingPhotos) return 'Wait for the photo to load.';
+        if (picking) return 'Save or cancel the location first.';
+        if ($('review-dialog').open) return 'Close the review first.';
+        await autoSave();
+        await writeQueue;
+      };
+    }
     // Do not allow edits to race with asynchronous draft restoration.
     const controls = Array.from($('record-form').elements); controls.forEach(c => { c.disabled = true; });
     try {
       database = await openDatabase(); const draft = await readDraft(); restoring = true;
-      if (draft && [1, 2].includes(draft.version)) {
+      if (visit && draft?.submitted) {
+        state.defaultPhotographer = draft.photographer || '';
+      } else if (draft && [1, 2].includes(draft.version)) {
         state.defaultPhotographer=draft.photographer || '';state.photoStep=!!draft.photoStep;
         state.id = draft.id; state.newId = draft.newId; state.plan = draft.plan || null; state.submitted = draft.submitted || null;
         state.recordType = draft.reportType === 'access' ? 'access' : 'site';
@@ -590,7 +610,8 @@
       $('upload-progress').removeAttribute('value');
       $('save-status').textContent = 'Verifying photos and saving the report to Google Sheets…';
       state.submitted = await api('finish', {plan: state.plan});
-      await writeDraft(report()).catch(()=>{});
+      const completed = report();
+      await writeDraft(visit ? {submitted:true, photographer:completed.photographer} : completed).catch(()=>{});
       showSubmitted(); $('review-dialog').close(); $('submission-success').focus(); $('submission-success').scrollIntoView({block: 'start'});
     } catch (error) {
       $('upload-progress').hidden=true;

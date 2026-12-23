@@ -16,12 +16,18 @@
 <script defer src="{{ asset('record.js') }}"></script>
 </head><body>
 {% include '_icons.html' %}{% from '_frame.html' import topbar, page_head, footer, tabbar with context %}
-{{ topbar() }}
+{% if collect %}
+<style>
+  .record-page{padding:12px 0 24px}
+  #edit-selection,#new-record,.step-number{display:none}
+  .selection-summary{font-weight:bold}
+</style>
+{% else %}{{ topbar() }}{% endif %}
 <main class="wrap record-page">
-{{ page_head('Record', 'Help the next volunteer find the spot. Add photos, access tips, and observations.') }}
+{% if not collect %}{{ page_head('Record', 'Help the next volunteer find the spot. Add photos, access tips, and observations.') }}{% endif %}
 <div class="record-notice"><strong>Record</strong><span id="connection-status">Checking the photo collection connection…</span></div>
-<p class="field-help"><a href="/alerts/photos">Coordinator photo manager</a></p>
-<p class="field-help">Submitted photos, names, notes, and locations go into a collection editable by anyone with its link. Original photo metadata is preserved. <a href="/learn/record/privacy">Read the Record privacy policy</a>.</p>
+{% if not collect %}<p class="field-help"><a href="/alerts/photos">Coordinator photo manager</a></p>{% endif %}
+<p class="field-help">Submitted photos, names, notes, and locations go into a collection editable by anyone with its link. Original photo metadata is preserved. <a href="/learn/record/privacy" target="_blank" rel="noopener">Read the Record privacy policy</a>.</p>
 <noscript><p class="record-error">JavaScript is needed to choose a map location, add photos, and submit a record.</p></noscript>
 <section id="submission-success" class="record-card submission-success" hidden tabindex="-1" aria-labelledby="success-title">
 <h2 id="success-title">Photo submitted</h2><p id="submitted-sites" class="submitted-sites"></p><p id="submission-status" role="status"></p>
@@ -89,6 +95,6 @@
 </form>
 <dialog id="review-dialog" aria-labelledby="review-title"><div class="review-inner"><div class="review-heading"><h2 id="review-title">Review your record</h2><button id="close-review" type="button" aria-label="Close review">×</button></div><div id="review-content"></div><p class="review-note">Keep this page open until submission is confirmed. Keep your original photo until the upload finishes.</p><progress id="upload-progress" max="100" value="0" hidden aria-label="Upload progress"></progress><p id="save-status" role="status" aria-live="polite"></p><p id="review-connection-status" role="status" aria-live="polite"></p><button id="retry-connection" type="button" class="record-secondary" hidden>Retry connection</button><div class="review-actions"><button type="button" id="back-edit" class="record-secondary">Keep editing</button><button type="button" id="submit-record" class="record-primary" disabled>Submit to collection</button></div></div></dialog>
 </main>
-{{ footer() }}{{ tabbar() }}
-<script id="record-config" type="application/json">{{ {'sites': sites, 'basemap': record_basemap, 'today': today|string}|tojson }}</script>
+{% if not collect %}{{ footer() }}{{ tabbar() }}{% endif %}
+<script id="record-config" type="application/json">{{ {'collect': collect, 'sites': sites, 'basemap': record_basemap, 'today': today|string}|tojson }}</script>
 </body></html>
