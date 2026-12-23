@@ -166,7 +166,7 @@
       </div>
     </div>
     <p class="chart-hint" id="color-explanation"><span id="color-source"></span> Solid colors run from the first observation through the last confirmation. Hatched intervals are unobserved: a change may have happened anywhere inside them. Even repeated observations do not rule out brief changes between checks. <a href="/cso-history/daily-colors">Older daily-summary view</a>.</p>
-    <p class="chart-hint">Right-edge dots show current status, even for a historical range. Scroll sideways for earlier dates. Use “View as table” for the selected range. Dates and times are Pacific.</p>
+    <p class="chart-hint">Right-edge dots show the saved watcher status at the end of the range when available. Scroll sideways for earlier dates. Use “View as table” for the selected range. Dates and times are Pacific.</p>
     <div class="board" tabindex="0" role="region" aria-label="Scrollable postings timeline">
       <div class="axis" id="axis-top" aria-hidden="true"></div>
       <div class="chart" id="chart"></div>
@@ -183,7 +183,7 @@
 </div>
 <script>
 (function(){
-  var DATA = null, RANGE = 14, CUSTOM = null, SHOW_POSTINGS = true, SHOW_COLORS = true, SHOW_SAMPLES = false, SHOW_ARRIVALS = false, ZOOM = 7, bounds = null;
+  var DATA = null, RANGE = 14, SHOW_POSTINGS = true, SHOW_COLORS = true, SHOW_SAMPLES = false, SHOW_ARRIVALS = false, ZOOM = 7, bounds = null;
   var COLORS = null, colorKey = '', colorCache = new Map(), colorRequest = null;
   var WINDOW_DAYS = 7;          // the board shows a week; the 14- and 30-day ranges scroll through it (Chase, 2026-10-06)
   var scrollFrac = 1;            // where the user left the window, 1 = at now; kept across re-renders
@@ -207,26 +207,8 @@
     var axis = document.getElementById('axis');
     hideTip(); chart.innerHTML = ''; axis.innerHTML = '';
     var now = new Date(DATA.generated_at).getTime();
-    var starts = [];
-    DATA.stations.forEach(function(s){ s.windows.forEach(function(w){ starts.push(new Date(w.start).getTime()); }); });
-    var since = DATA.monitoring_since ? new Date(DATA.monitoring_since).getTime() : null;
-    var t0;
-    if (RANGE === 'all') {
-      t0 = Math.min.apply(null, starts.concat(since !== null ? [since] : []).concat([now - 3*864e5]));
-    } else {
-      t0 = now - RANGE*864e5;
-    }
-    if (RANGE === 'all') {
-      Object.values(DATA.samples || {}).forEach(function(days){ days.forEach(function(d){ t0 = Math.min(t0, new Date(d.date + 'T20:00:00Z').getTime()); }); });
-    }
-    var end = now;
-    if (CUSTOM) { t0 = CUSTOM.start; end = Math.min(CUSTOM.end, now); }
-    bounds = {start:t0, end:end};
+    var t0 = bounds.start, end = bounds.end;
     var span = Math.max(1, end - t0);
-    if (!CUSTOM) {
-      document.getElementById('range-start').value=pacificDay(t0);
-      document.getElementById('range-end').value=pacificDay(end);
-    }
     var scale = ZOOM === 'fit' ? 1 : Math.max(1, span / (ZOOM * 864e5));
     document.getElementById('range-caption').textContent = fmt(t0) + ' – ' + fmt(end) + ' · ' + (ZOOM === 'fit' ? 'Full range' : ZOOM + (ZOOM === 1 ? ' day across' : ' days across'));
     document.getElementById('sample-legend').hidden = !SHOW_SAMPLES;
@@ -281,7 +263,7 @@
         var segs = w.segments.map(function(sg, i){
           var sgStart = new Date(sg.start).getTime();
           var sgEnd = (i+1 < w.segments.length) ? new Date(w.segments[i+1].start).getTime()
-                    : (w.end ? new Date(w.end).getTime() : (w.ongoing ? now : sgStart + STUB_MS));
+                    : (w.end ? new Date(w.end).getTime() : (w.through_end ? end : w.ongoing ? now : sgStart + STUB_MS));
           return {status: sg.status, start: sgStart, end: sgEnd, last: i+1 === w.segments.length};
         });
         var wEnd = segs[segs.length-1].end;
@@ -290,7 +272,7 @@
           if (sg.end < t0 || sg.start >= end) return;
           var el = document.createElement('div');
           el.className = 'seg ' + sg.status + (sg.last && w.ongoing ? ' ongoing' : '') +
-                         (sg.last && !w.ongoing && !w.end_recorded ? ' stub' : '');
+                         (sg.last && !w.ongoing && !w.through_end && !w.end_recorded ? ' stub' : '');
           var left = pos(sg.start), right = pos(sg.end);
           el.style.left = left + '%';
           el.style.width = 'max(2px, ' + (right - left) + '%)';   // visible minimum stays small at every zoom
@@ -303,7 +285,7 @@
       });
       var dot = document.createElement('span');
       dot.className = 'nowdot' + (s.current_status ? ' ' + s.current_status : '');
-      dot.title = s.current_status ? ('current status: ' + s.current_status) : 'current status unavailable';
+      dot.title = s.current_status ? ('Saved status at range end: ' + s.current_status) : 'No saved status at range end';
       row.appendChild(name); row.appendChild(track); row.appendChild(dot);
       chart.appendChild(row);
 
@@ -432,12 +414,13 @@
     var worst = w.segments.some(function(sg){ return sg.status === 'cso'; }) ? 'cso' : 'posted';
     var endBit;
     if (w.end) endBit = 'Came down: ' + fmt(w.end) + ' · up for ' + dur(wStart, new Date(w.end).getTime());
+    else if (w.through_end) endBit = 'Still posted at range end';
     else if (w.ongoing) endBit = '<b>Still up</b> (' + dur(wStart, new Date(DATA.generated_at).getTime()) + ' so far)';
     else endBit = 'Came down: not recorded (before we logged sign-downs)';
     var path = w.segments.map(function(sg){ return sg.status; }).join(' → ');
     tip.innerHTML = '<b>' + s.station_name + '</b><br>' + SEV_LABEL[worst] +
       (w.segments.length > 1 ? '<br><span style="opacity:.8">path: ' + path + '</span>' : '') +
-      '<br>Went up on the map: ' + fmt(w.start) + '<br>' + endBit;
+      (w.carried ? '<br>Already posted at range start' : '<br>Went up on the map: ' + fmt(w.start)) + '<br>' + endBit;
     tip.style.display = 'block';
     var x = Math.max(8, Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8));
     tip.style.left = x + 'px'; tip.style.top = Math.max(8,Math.min(ev.clientY + 14,window.innerHeight-tip.offsetHeight-8)) + 'px';
@@ -456,9 +439,9 @@
       s.windows.forEach(function(w){
         if (bounds && (new Date(w.start).getTime() >= bounds.end || (w.end && new Date(w.end).getTime() < bounds.start))) return;
         var worst = w.segments.some(function(sg){ return sg.status === 'cso'; }) ? 'CSO' : 'Posted';
-        rows.push([s.station_name, worst, fmt(w.start),
-                   w.end ? fmt(w.end) : (w.ongoing ? 'still up' : 'not recorded'),
-                   w.end ? dur(new Date(w.start).getTime(), new Date(w.end).getTime()) : '—']);
+        rows.push([s.station_name, worst, w.carried ? 'Before range' : fmt(w.start),
+                   w.end ? fmt(w.end) : (w.through_end ? 'at least through range end' : w.ongoing ? 'still up' : 'not recorded'),
+                   w.end && !w.carried ? dur(new Date(w.start).getTime(), new Date(w.end).getTime()) : '—']);
       });
     });
     var html = '<table><thead><tr><th>Station</th><th>Sign</th><th>Went up</th><th>Came down</th><th>Up for</th></tr></thead><tbody>';
@@ -468,7 +451,7 @@
     // the sample publication log: newest collection first
     var srows = [];
     var byId = {}; DATA.stations.forEach(function(s){ byId[s.station_id] = s.station_name; });
-    Object.keys(DATA.samples || {}).forEach(function(sid){ (DATA.samples[sid] || []).forEach(function(d){ var ms = new Date(d.date + 'T20:00:00Z').getTime(); if (!bounds || (ms >= bounds.start && ms < bounds.end)) srows.push([byId[sid] || sid, d]); }); });
+    Object.keys(DATA.samples || {}).forEach(function(sid){ (DATA.samples[sid] || []).forEach(function(d){ srows.push([byId[sid] || sid, d]); }); });
     srows.sort(function(a, b){ return a[1].date < b[1].date ? 1 : a[1].date > b[1].date ? -1 : 0; });
     html += '<h3 style="font-size:14px;margin:18px 0 6px">Lab samples — collected, shown on SFPUC\'s map, and the numbers in the city\'s dataset</h3>' +
       '<table><thead><tr><th>Station</th><th>Collected</th><th>Result</th><th>Sample date on the map</th><th>First getCSV indicator</th><th>DataSF observed</th><th>Days until DataSF observed</th></tr></thead><tbody>';
@@ -493,7 +476,41 @@
     document.getElementById('tablebox').innerHTML = html;
   }
 
-  fetch('/cso-history/api/events').then(function(r){ return r.json(); }).then(function(data){
+  var eventRequest;
+  function shiftDate(day, delta){
+    return new Date(Date.parse(day+'T00:00:00Z') + delta*864e5).toISOString().slice(0,10);
+  }
+  function preset(){
+    var today=pacificDay(Date.now());
+    var first=RANGE==='all' ? shiftDate(DATA && DATA.monitoring_since ? pacificDay(Date.parse(DATA.monitoring_since)) : '2026-08-16',-21) : shiftDate(today,1-RANGE);
+    loadRange(first,today);
+  }
+  function loadRange(a,b){
+    var error=document.getElementById('range-error');
+    if (!a || !b || a>b || b>pacificDay(Date.now()) || b>shiftDate(a,365)) {
+      error.hidden=false; error.textContent='Choose up to 366 days in order, ending no later than today.'; return;
+    }
+    error.hidden=true;
+    document.getElementById('range-start').value=a;
+    document.getElementById('range-end').value=b;
+    if(eventRequest) eventRequest.abort();
+    var request=eventRequest=new AbortController();
+    var status=document.getElementById('status');
+    document.getElementById('range-caption').textContent='';
+    document.getElementById('foot').textContent='';
+    document.getElementById('axis').innerHTML='';
+    document.getElementById('axis-top').innerHTML='';
+    status.style.display=''; status.textContent='Loading saved history…';
+    DATA=null;
+    if (!SHOW_COLORS) {COLORS=null; colorKey=""; if(colorRequest)colorRequest.abort();}
+    bounds={start:pacificMidnight(a),end:Math.min(Date.now(),pacificMidnight(shiftDate(b,1)))};
+    document.getElementById('chart').innerHTML='';
+    document.getElementById('tablebox').innerHTML='';
+    document.getElementById('banner').style.display='none';
+    loadColors();
+    fetch('/cso-history/api/events?'+new URLSearchParams({start:a,end:b}),{signal:request.signal})
+    .then(function(r){if(!r.ok)throw new Error('History unavailable');return r.json();}).then(function(data){
+    if(request!==eventRequest)return;
     DATA = data;
     document.getElementById('status').style.display = 'none';
     document.getElementById('content').style.display = '';
@@ -505,9 +522,7 @@
       banner.textContent = 'No posting records are available here. Map colors and lab samples are shown separately.';
     } else if (data.event_count === 0) {
       banner.style.display = ''; banner.className = 'banner clean';
-      banner.innerHTML = '<svg class="ic" style="color:#237059"><use href="#i-circle-check"/></svg> <b>No sign has gone up on SFPUC\'s map</b>' +
-        (data.monitoring_since ? ' since we started watching on <b>' + fmt(data.monitoring_since) + '</b>' : ' yet') +
-        '. The watcher reads every station once a minute; the first sign will appear here automatically.';
+      banner.textContent = 'No postings recorded in this range.';
     }
     document.getElementById('foot').innerHTML =
       (data.monitoring_since ? 'We have read SFPUC\'s beach map since ' + fmt(data.monitoring_since) + ' (Pacific time). ' : '') +
@@ -520,21 +535,22 @@
         return (m.n ? ' (median ' + dd(m.median_days) + ' after collection over ' + m.n + ' sample-days' + (m.after_map_n ? '; the numbers followed a median ' + dd(m.after_map_median_days) + ' later' : '') + ', read since ' + m.measured_since + ')' : ' (read since ' + m.measured_since + ')') +
         (m.pending ? '. <b>' + m.pending + '</b> sample-day' + (m.pending === 1 ? ' is' : 's are') + ' on the map with no DataSF results yet observed — the hollow dots, dashed to today' : ''); })((data.sample_lag || {}).map) +
       '. Faded dots are the city\'s history loaded in one go — collection day only. ' + (data.sample_note ? data.sample_note + ' ' : '') +
-      'Live station status: <a href="https://webapps.sfpuc.org/sapps/beachesandbay.html" target="_blank" rel="noopener">SFPUC beach map</a>.';
-    var today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(data.generated_at));
-    document.getElementById('range-end').value=today; document.getElementById('range-start').value=new Date(Date.parse(today+'T00:00:00Z')-13*864e5).toISOString().slice(0,10);
+      'Source map: <a href="https://webapps.sfpuc.org/sapps/beachesandbay.html" target="_blank" rel="noopener">SFPUC beach map</a>.';
     render(); renderTable();
-  }).catch(function(e){
-    document.getElementById('status').textContent = 'Could not load event history: ' + e;
-  });
+    }).catch(function(e){
+      if(request!==eventRequest || e.name==='AbortError')return;
+      status.textContent='Could not load saved history. Choose a range to retry.';
+      document.getElementById('content').style.display='';
+    });
+  }
 
   document.querySelectorAll('.range-btn[data-days]').forEach(function(btn){
     btn.addEventListener('click', function(){
       document.querySelectorAll('.range-btn[data-days]').forEach(function(b){ b.classList.remove('active'); });
       btn.classList.add('active');
-      CUSTOM = null; scrollFrac = 1; document.getElementById('range-error').hidden=true;
+      scrollFrac = 1; document.getElementById('range-error').hidden=true;
       RANGE = btn.dataset.days === 'all' ? 'all' : parseInt(btn.dataset.days, 10);
-      if (DATA) { render(); renderTable(); }
+      preset();
     });
   });
   var COLOR_LABELS={safe:'Green — no warning',not_sampled:'Gray — not sampled / not routinely sampled',posted:'Bacteria posting',cso:'CSO warning',unknown:'Unknown state'};
@@ -560,7 +576,7 @@
     colorRequest=new AbortController();
     fetch('/cso-history/api/color-history?'+new URLSearchParams({start:start,end:end}),{signal:colorRequest.signal})
       .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error || 'Map-state history unavailable');return d;});})
-      .then(function(d){if(colorKey!==key)return;colorCache.set(key,d);if(colorCache.size>10)colorCache.delete(colorCache.keys().next().value);COLORS=d;status.hidden=true;render();renderTable();})
+      .then(function(d){if(colorKey!==key)return;colorCache.set(key,d);if(colorCache.size>10)colorCache.delete(colorCache.keys().next().value);COLORS=d;status.hidden=true;if(DATA){render();renderTable();}})
       .catch(function(e){if(e.name==='AbortError'||colorKey!==key)return;status.textContent=e.message+' Postings and samples remain available.';});
   }
   function pacificDay(ms){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)); }
@@ -577,13 +593,9 @@
   document.getElementById('date-range').addEventListener('submit', function(ev){
     ev.preventDefault();
     var a = document.getElementById('range-start').value, b = document.getElementById('range-end').value;
-    var error = document.getElementById('range-error');
-    var next = new Date(b + 'T00:00:00Z'); next.setUTCDate(next.getUTCDate()+1);
-    var start = pacificMidnight(a), end = pacificMidnight(next.toISOString().slice(0,10));
-    if (a > b || !DATA || start >= Date.parse(DATA.generated_at)) { error.hidden=false; error.textContent='Choose a start on or before the end, within the observed history.'; return; }
-    error.hidden=true; CUSTOM={start:start,end:end}; scrollFrac=0;
+    scrollFrac=0;
     document.querySelectorAll('.range-btn[data-days]').forEach(function(btn){btn.classList.remove('active');});
-    render(); renderTable();
+    loadRange(a,b);
   });
   document.getElementById('zoom').addEventListener('change',function(){ZOOM=this.value === 'fit' ? 'fit' : +this.value; if(DATA) render();});
   ['postings','colors','samples','arrivals'].forEach(function(layer){
@@ -601,6 +613,7 @@
     ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function(t){ board.addEventListener(t, function(){ userScrolling = true; }, {passive: true}); });
     board.addEventListener('scroll', function(){ if (userScrolling && board.scrollWidth > board.clientWidth) scrollFrac = board.scrollLeft / (board.scrollWidth - board.clientWidth); }, {passive: true});
   })();
+  preset();
   // debugging hook (preview_eval / devtools): read or replace the payload and redraw — never used by the page itself
   window.__timeline = { getData: function(){ return DATA; }, setData: function(d){ DATA = d; render(); renderTable(); } };
 })();

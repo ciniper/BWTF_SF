@@ -73,3 +73,57 @@ def test_daily_api_unavailable_is_explicit_and_does_not_affect_events():
         assert P.handle_events({}, b'')[0] == 200
     with patch.object(P.sb, 'is_configured', return_value=True), patch.object(P, '_fetch_daily_colors', side_effect=P.RequestException('offline')):
         assert P.handle_daily_colors_api({}, b'')[0] == 503
+
+
+def test_event_dates_bound_every_layer_and_include_earlier_arrivals():
+    def select(table, params):
+        if table == 'alert_log':
+            if params['select'] == 'created_at':
+                return []
+            assert params['and'] == '(created_at.gte.2026-11-01T07:00:00Z,created_at.lt.2026-11-02T08:00:00Z)'
+            return [{'created_at':'2026-11-01T12:00:00Z', 'transitions':[
+                {'station_id':'4601','from':'posted','to':'ok'}]}]
+        if table == 'feed_station_days':
+            assert params['day'] == 'in.(2026-10-31,2026-11-01)'
+            return [{'day':'2026-10-31','station_id':'4601','status_last':'posted'}]
+        if 'or' in params:
+            assert 'sample_date.gte.2026-11-01,sample_date.lt.2026-11-02' in params['or']
+        else:
+            assert params['sample_date'] == 'in.(2026-10-30)'
+        if table == 'samples':
+            return [{'station_id':'OCEAN#22_SL','sample_date':'2026-10-30','source':'refresh',
+                     'first_seen_at':'2026-11-01T13:00:00Z','exceeds':False}]
+        return []
+
+    with patch.object(P.sb,'is_configured',return_value=True), patch.object(P.sb,'select',side_effect=select), \
+         patch('requests.sessions.Session.request',side_effect=AssertionError('unexpected upstream request')):
+        data = app.test_client().get('/cso-history/api/events?start=2026-11-01&end=2026-11-01').get_json()
+    assert data['samples']['4601'][0]['date'] == '2026-10-30'
+    w = data['stations'][0]['windows'][0]
+    assert w['carried'] and w['end'] == '2026-11-01T12:00:00Z'
+
+
+def test_results_after_row_cap_are_grouped_and_not_pending():
+    samples = [{'station_id':'OCEAN#22_SL','sample_date':'2026-10-01','source':'refresh',
+                'first_seen_at':'2026-10-02T12:00:00Z'}] * 1000
+    samples += [{'station_id':'OCEAN#21_SL','sample_date':'2026-10-30','source':'refresh',
+                 'first_seen_at':f'2026-10-31T{hour}:00:00Z'} for hour in (11,12,13)]
+    def select(table, params):
+        if table == 'samples':
+            offset = int(params['offset'])
+            return samples[offset:offset+int(params['limit'])]
+        if table == 'feed_sample_dates':
+            return [{'station_id':'4603','sample_date':'2026-10-30','first_seen_at':'2026-10-30T13:00:00Z'}]
+        return []
+    with patch.object(P.sb,'is_configured',return_value=True), patch.object(P.sb,'select',side_effect=select):
+        data = app.test_client().get('/cso-history/api/events?start=2026-10-01&end=2026-10-31').get_json()
+    entry, = data['samples']['4603']
+    assert entry['n'] == 3 and entry['first_seen'] == '2026-10-31T11:00:00Z'
+    assert not entry.get('pending') and data['sample_lag']['map']['pending'] == 0
+
+
+def test_invalid_event_dates_do_not_read_database():
+    with patch.object(P.sb,'select') as select:
+        for q in ('start=bad','start=2026-01-02&end=2026-01-01','start=2023-01-01&end=2025-01-01'):
+            assert app.test_client().get('/cso-history/api/events?'+q).status_code == 400
+        select.assert_not_called()

@@ -29,6 +29,7 @@ handler returns ``(status, content_type, body_bytes)`` — the contract
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 
 from flask import render_template
@@ -41,12 +42,11 @@ from zoneinfo import ZoneInfo
 
 from shared.alert_log import REALTIME_SOURCES as _SOURCES  # our real-time detections only
 _SEVERITY = {"ok": 0, "posted": 1, "cso": 2}
-_ROW_LIMIT = 5000
+_PAGE_SIZE = 500
 # An open window with no clear record and no live roster to consult is shown
 # as "ongoing" only while young; older ones are "end not recorded".
 _ASSUME_ONGOING_HOURS = 24
 _PACIFIC = ZoneInfo("America/Los_Angeles")
-_SAMPLE_LOOKBACK_DAYS = 21      # samples collected up to this long before monitoring began still show
 _FEED_HISTORY_SINCE = "2026-09-27"   # feed_station_days began (012): a sample date the map already showed that day was there before we watched
 _SFPUC_OF_SOURCE = {sid: s.sfpuc_id for sid, s in STATIONS.items()}    # DataSF station id → SFPUC feed id (the timeline's key)
 _NAME_OF_SFPUC = {s.sfpuc_id: s.sfpuc_name for s in STATIONS.values()}
@@ -63,15 +63,24 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
 
 
-def _fetch_event_rows() -> list[dict]:
-    """Real (non-simulated) transition rows, oldest first, recipient-free."""
-    return sb.select("alert_log", {
+def _pages(table, params):
+    """PostgREST may cap responses even when a larger limit is requested."""
+    rows = []
+    while True:
+        batch = sb.select(table, {**params, "offset": str(len(rows)), "limit": str(_PAGE_SIZE)})
+        rows.extend(batch)
+        if len(batch) < _PAGE_SIZE:
+            return rows
+
+
+def _fetch_event_rows(start, end):
+    return _pages("alert_log", {
         "select": "id,created_at,source,event_type,station_ids,station_names,"
                   "transitions:results->transitions",
         "source": f"in.({','.join(_SOURCES)})",
         "simulated": "eq.false",
-        "order": "created_at.asc",
-        "limit": str(_ROW_LIMIT),
+        "and": f"(created_at.gte.{_iso(start)},created_at.lt.{_iso(end)})",
+        "order": "created_at.asc,id.asc",
     })
 
 
@@ -87,27 +96,48 @@ def _fetch_monitoring_since() -> str | None:
     return _iso(_parse_ts(rows[0]["created_at"])) if rows else None
 
 
-def _fetch_roster() -> dict[str, dict]:
-    """Current per-station status from the live SFPUC feed (best-effort) —
-    used to show event-less stations and to resolve open-ended windows."""
-    try:
-        from shared.sfpuc_api import SFPUCRealTimeAPI
-        from features.alerts.watcher import classify
-        return {s.station_id: {"station_name": s.station_name,
-                               "status": classify(s)}
-                for s in SFPUCRealTimeAPI().fetch_stations()}
-    except Exception:
-        return {}
-
-
-def _fetch_sample_rows(since_day: str) -> list[dict]:
-    """The samples mirror (migration 012/014) from ``since_day`` on."""
-    return sb.select("samples", {
-        "select": "station_id,sample_date,exceeds,first_seen_at,source",
-        "sample_date": f"gte.{since_day}",
-        "order": "sample_date.asc",
-        "limit": str(_ROW_LIMIT),
+def _boundary_status(first, last, now):
+    """Only use recorded status at the two edges. Never call the live map."""
+    prior = first - timedelta(days=1)
+    rows = sb.select("feed_station_days", {
+        "select": "station_id,day,status_last,last_seen_at",
+        "day": f"in.({prior},{last})",
     })
+    opening, roster = {}, {}
+    for row in rows:
+        sid = row["station_id"]
+        if sid not in _NAME_OF_SFPUC:
+            continue
+        if row["day"] == str(prior):
+            if row["status_last"] in ("posted", "cso"):
+                opening[sid] = row["status_last"]
+        elif last != now.astimezone(_PACIFIC).date() or now - _parse_ts(row["last_seen_at"]) <= timedelta(minutes=15):
+            roster[sid] = {"status": row["status_last"], "station_name": _NAME_OF_SFPUC[sid]}
+    return opening, roster
+
+
+def _sample_history(table, start, end, *, days=None):
+    # Include arrivals in the window even if collection predates it. Fetch
+    # complete station-days for those dates before deciding what is pending.
+    fields, order, arrival = {
+        "samples": ("station_id,sample_date,exceeds,first_seen_at,source",
+                    "sample_date,station_id,analyte,value_raw", "first_seen_at"),
+        "feed_sample_dates": ("station_id,sample_date,first_seen_at,approx,status_first,posting_color_first,note",
+                              "sample_date,station_id", "first_seen_at"),
+        "sfpuc_getcsv_observations": ("source_code,sample_date,analyte,observed_at,value_raw,observation_kind",
+                                     "sample_date,source_code,analyte,observed_at", "observed_at"),
+    }[table]
+    params = {"select": fields, "order": order}
+    if days is not None:
+        rows = []
+        for i in range(0, len(days), 50):
+            rows.extend(_pages(table, {**params, "sample_date": f"in.({','.join(days[i:i+50])})"}))
+        return rows
+    first, stop = start.date(), end.date()
+    real_time = "source.eq.refresh," if table == "samples" else ""
+    return _pages(table, {**params, "or": (
+        f"(and(sample_date.gte.{first},sample_date.lt.{stop}),"
+        f"and(sample_date.lt.{first},{real_time}{arrival}.gte.{_iso(start)},{arrival}.lt.{_iso(end)}))")})
 
 
 def parse_feed_date(text) -> str | None:
@@ -120,27 +150,6 @@ def parse_feed_date(text) -> str | None:
         except ValueError:
             continue
     return None
-
-
-def _fetch_feed_sample_rows(since_day: str) -> list[dict]:
-    """feed_sample_dates (migration 018): the tick that first showed each sample date on SFPUC's map."""
-    return sb.select("feed_sample_dates", {
-        "select": "station_id,sample_date,first_seen_at,approx,status_first,posting_color_first,note",   # note: 019
-        "sample_date": f"gte.{since_day}",
-        "order": "sample_date.asc",
-        "limit": str(_ROW_LIMIT),
-    })
-
-
-def _fetch_feed_sample_rows_from_days(since_day: str) -> list[dict]:
-    """Until 018 is applied: the same rows derived from feed_station_days (012), to the day."""
-    rows = sb.select("feed_station_days", {
-        "select": "station_id,day,first_seen_at,status_last,posting_color,feed_sample_date:raw_last->>sample_date",
-        "day": f"gte.{since_day}",
-        "order": "day.asc",
-        "limit": str(_ROW_LIMIT),
-    })
-    return derive_feed_sample_rows(rows)
 
 
 def derive_feed_sample_rows(day_rows: list[dict]) -> list[dict]:
@@ -533,41 +542,79 @@ def handle_color_history(query, body):
 
 def handle_events(query, body):
     now = datetime.now(timezone.utc)
+    today = now.astimezone(_PACIFIC).date()
+    try:
+        first = date.fromisoformat(query.get("start", [str(today - timedelta(days=13))])[0])
+        last = date.fromisoformat(query.get("end", [str(today)])[0])
+        if first > last or last > today or (last-first).days >= 366:
+            raise ValueError
+    except (ValueError, IndexError):
+        return _json({"error": "Choose up to 366 days in order, ending no later than today."}, 400)
+    start = datetime.combine(first, time.min, _PACIFIC)
+    end = datetime.combine(last + timedelta(days=1), time.min, _PACIFIC)
     if not sb.is_configured():
         return _json({"generated_at": _iso(now), "monitoring_since": None,
                       "stations": [], "event_count": 0,
                       "note": "event history is unavailable in this environment"})
-    try:
-        rows = _fetch_event_rows()
-        monitoring_since = _fetch_monitoring_since()
-    except Exception as exc:  # a flaky backend must not blank the page
-        return _json({"generated_at": _iso(now), "monitoring_since": None,
-                      "stations": [], "event_count": 0,
-                      "note": f"event history temporarily unavailable ({type(exc).__name__})"})
-    stations = build_station_windows(rows, _fetch_roster(), now)
-    samples, notes = {}, []
-    since_day = ((_parse_ts(monitoring_since) or now) - timedelta(days=_SAMPLE_LOOKBACK_DAYS)).date().isoformat()
-    feed: dict = {}
-    try:   # when SFPUC's map first showed each sample date (018; the station-day table to the day until it is applied)
+    notes = []
+    tables = ("samples", "feed_sample_dates", "sfpuc_getcsv_observations")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        events = pool.submit(_fetch_event_rows, start, end)
+        edges = pool.submit(_boundary_status, first, last, now)
+        since = pool.submit(_fetch_monitoring_since)
+        jobs = {t: pool.submit(_sample_history, t, start, end) for t in tables}
         try:
-            feed_rows = _fetch_feed_sample_rows(since_day)
-        except Exception:
-            feed_rows = _fetch_feed_sample_rows_from_days(since_day)
-        feed = build_feed_dates(feed_rows)
-    except Exception as exc:
-        notes.append(f"map sample dates temporarily unavailable ({type(exc).__name__})")
-    csv_rows = []
-    try:
-        from shared.sfpuc_live import fetch_observations
-        csv_rows = fetch_observations(since_day)
-    except Exception as exc:
-        notes.append(f"getCSV arrival times temporarily unavailable ({type(exc).__name__})")
-    try:
-        sample_rows = _fetch_sample_rows(since_day)
-    except Exception as exc:
-        sample_rows = []
-        notes.append(f"DataSF sample dates temporarily unavailable ({type(exc).__name__})")
-    samples = build_sample_days(sample_rows, feed, now, csv_rows)
+            rows = events.result()
+        except (sb.SupabaseError, RequestException):
+            rows = []
+            notes.append("Posting history is temporarily unavailable.")
+        try:
+            monitoring_since = since.result()
+        except (sb.SupabaseError, RequestException):
+            monitoring_since = None
+        try:
+            opening, roster = edges.result()
+        except (sb.SupabaseError, RequestException):
+            opening, roster = {}, {}
+            notes.append("Station status at the range boundaries is unavailable.")
+        posting_note = " ".join(notes) or None
+        notes = []
+        history = {}
+        for table, job in jobs.items():
+            try:
+                history[table] = job.result()
+            except (sb.SupabaseError, RequestException):
+                notes.append(f"{table} history is temporarily unavailable.")
+        # Only look up earlier sample dates with an actual arrival in this range.
+        older = sorted({r["sample_date"] for batch in history.values() for r in batch
+                        if r["sample_date"] < str(first)})
+        if older:
+            extra = {t: pool.submit(_sample_history, t, start, end, days=older) for t in history}
+            for table, job in extra.items():
+                try:
+                    history[table] = [r for r in history[table] if r["sample_date"] >= str(first)] + job.result()
+                except (sb.SupabaseError, RequestException):
+                    history.pop(table)
+                    notes.append(f"{table} history is incomplete.")
+
+    if opening:
+        rows.insert(0, {"created_at": _iso(start), "transitions": [
+            {"station_id": sid, "station_name": _NAME_OF_SFPUC[sid], "from": "ok", "to": status}
+            for sid, status in opening.items()]})
+    stations = build_station_windows(rows, roster, min(now, end))
+    for station in stations:
+        for w in station["windows"]:
+            if station["station_id"] in opening and w["start"] == _iso(start):
+                w["carried"] = True
+            if last < today and w["ongoing"]:
+                w["through_end"], w["ongoing"] = True, False
+    # Without a complete lab read, absence cannot be interpreted as pending.
+    samples = build_sample_days(history["samples"], build_feed_dates(history.get("feed_sample_dates", [])),
+                                now, history.get("sfpuc_getcsv_observations", [])) if "samples" in history else {}
+    for entries in samples.values():
+        entries[:] = [e for e in entries if e["date"] >= str(first) or any(
+            start <= _parse_ts(e[key]) < end for key in ("first_seen", "map_seen", "getcsv_seen") if e.get(key))]
+        assign_lanes(entries, now)
     known = {s["station_id"] for s in stations}
     extra = [{"station_id": sid, "station_name": _NAME_OF_SFPUC.get(sid, sid), "current_status": None, "windows": []}
              for sid in (samples.keys() | _NAME_OF_SFPUC.keys()) if sid not in known]
@@ -582,6 +629,7 @@ def handle_events(query, body):
     return _json({
         "generated_at": _iso(now),
         "monitoring_since": monitoring_since,
+        "note": posting_note,
         "stations": stations,
         "event_count": sum(len(s["windows"]) for s in stations),
         "samples": samples,
