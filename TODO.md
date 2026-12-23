@@ -40,6 +40,32 @@ Production, warm: home page 2.0–2.6 s to first byte, Source Comparison 1.7–2
 `/analysis/api/summary` 5.0 s cold then 0.9 s; most other pages 0.3–0.5 s. Every response is sent
 `cache-control: public, max-age=0` and Vercel's edge reports `x-vercel-cache: MISS`, so each visit rebuilds the page.
 Order: the no-tradeoff wins first, then caching once Chase has made its calls.
+- [ ] **High-priority follow-up — preserve the observation time of Today’s beach statuses.**
+  After a watcher pause, a delayed `getBeaches` response can receive a new `last_seen_at` when
+  processed and replace a newer live warning. Reproduced in simulation. A successful next poll
+  usually corrects the stored status within a minute, but an open page can show it until refresh.
+  Preserve the response timestamp alongside `raw_last` and use it for ordering and the 3/15-minute
+  freshness rules. Keep processing time separate. Test delayed and repeated responses, a failed
+  next poll and recovery on staging. Verify the newer warning survives and alert delivery is unchanged.
+  Track this independently of the optional shared fallback cache below.
+- [ ] **Possible TODO — share Today's live fallback across Vercel instances.** Revisit if watcher outages
+  produce duplicate `getBeaches` requests, conflicting beach statuses, or avoidable unavailable pages after
+  cold starts. Compare request counts and check times first. If needed, store the last validated fallback
+  and coordinate retries in a separate Supabase cache per environment. Keep the original check timestamp,
+  three-minute refresh and 15-minute cutoff. Leave watcher history and alert delivery untouched.
+- [ ] **Today — check production after PR #66 rolls out.** At 24 hours and seven days, compare
+  [the baseline](docs/performance/2026-12-22-pr66/README.md#repeat-after-deployment) with production
+  for all 20 statuses, unavailable responses, cold-start share, and warm and cold latency.
+  Count background checks separately from page loads.
+- [ ] **Today — reassess automatic reloads after PR #66 rolls out.** After a week, check desktop
+  and mobile use. Is 30 seconds after the last map or zone interaction enough? Does closing a sample
+  or City email cause a disruptive reset of the zoom, zone or layers? Check both short and long reads,
+  returning from a background tab, one-minute pending lab checks and the 15-minute status cutoff.
+  If interruptions persist, consider adjusting the idle delay or updating statuses in place while
+  preserving map state. Compare freshness and request counts before extending the five-minute interval.
+- [ ] **Today — test recovery with browser storage blocked.** In simulation the server reported fresh
+  data at 30 seconds, but the unavailable page waited for its five-minute reload because reading
+  `sessionStorage` threw. Investigate earlier recovery while still preventing reload loops across instances.
 - [x] **Build the home page's slow lookups at the same time** (branch `perf/easy-wins`): `landing.board_context` used to
   fetch SFPUC's feed (~0.9 s), then the hub cards' live facts (≤ 2.5 s budget, ~1 s), then NWS rain (~0.6 s), then NOAA
   tides (~0.6 s); now the four run together. Same content; 2.7–3.3 s → 0.9–1.0 s per build, measured from SF.
@@ -258,8 +284,8 @@ On a result day SFPUC moves the posting at about 8:30 AM (`getBeaches` `posted` 
   configure the receiver to match webhook `2692827`, and set up
   selective Gmail forwarding.
   Verify a real SFPUC message in the Admin preview before routine capture.
-  Pre-push checks currently fail on inherited forecast manifest hashes in
-  `test_stages_build.py` and `test_stages_s1.py`; 77 other files pass.
+  (The inherited manifest-hash failures in `test_stages_build.py` and `test_stages_s1.py` were cleared by the
+  2026-12-06 stage-score rebuild, branch `design/stages-rebuild`.)
 - [ ] Evaluate capturing and transcribing SFPUC's public recorded beach hotline
   after comparing its information with the emails.
 - [x] **Saved the help hotline email contact note:** `BeachWaterQuality@sfwater.org`,
@@ -342,6 +368,10 @@ On a result day SFPUC moves the posting at about 8:30 AM (`getBeaches` `posted` 
 - Lazy-loaded: needs the ML extras in `requirements.txt`; without them the page shows an install notice and the rest of the app is unaffected.
 
 ## Next steps
+- [x] **Stage scores rebuilt on current code (Brian, 2026-12-06; branch `design/stages-rebuild`).** All 27 sets were stale (`live_dashboard.py`, then PR 58's rule and lineup modules, changed after the 2026-11-14 build; S1's scores dated from 2026-10-08). Rebuilt in SWAPS.md's order: `stages_s1.py --write`, the served set, then every candidate and stage candidate, then the stage builder JSON, stages report, catalog, explorers and reports index. Brian owns this chore from here. One finding: S1's threshold scores (ETS, POD, FAR …) moved without any code or data change, because several forecast days total exactly 12.7 mm = 0.500 in and the `>= 0.5` comparison lands on either side depending on the numpy/pandas version's summation (the venv's packages were reinstalled 2026-11-06). The primary (MAE) is unchanged; one companion verdict flips (ECMWF vs ICON, lead 3, ETS at 0.5: "no clear difference" → "better").
+  - [ ] **Compare S1 thresholds at the cent.** `weather_models_eval` should round `fc_in`/`obs_in` to 0.01 in before `>= threshold`, so a forecast of exactly 12.7 mm scores the same in every environment. Small change; stales S1 and every set (another full rebuild).
+  - [ ] **Pre-existing: `test_stages_s2.py::test_volume_heads_are_refit_with_the_bundles_own_design` fails on main** (one row's refit volume differs by 1.98 from the stored head; fails on main's artifacts too, so not a rebuild effect). Probably the same package-version drift (sklearn 1.8.0 pinned; numpy 2.5 / pandas 3.1 not). Needs a look.
+  - [ ] **Pre-existing too (fail on main with the same venv):** `test_stages_entries.py::test_as_served_is_what_the_live_page_computes` (one `precip_avg` cell differs in the last bit, 0.011811023622047247 vs ...246, on 2024-11-17; an exact `==` on a float sum) and `test_city_email_preview.py::test_public_viewer_projects_pending_capture_without_original_headers` (expects 401 from `/alerts/api/sfpuc-updates`, gets 404). `test_stages_entries.py::test_every_entry_builds_in_minutes` (990 s) is a timing test that fails under a loaded machine; `scripts/check.sh` runs the slow files side by side.
 - [x] **Ground-truth CSD event dataset acquired (2026-08-21)** — 1,007 per-event discharge records (Oct 2016 – Oct 2025) scraped from SFPUC monthly SMRs on CIWQS, with a monthly coverage grid and 2013–16 Bayside legacy hours: `features/forecast/data/csd/` (see NOTES.md for schema/gaps + `records_request_draft.md` for extending it). Measured against it, the old bacteria proxy label was **79% precision / 50% recall** — it missed half of real events.
 - [x] **Forecast v2 shipped to prod (2026-08-21)** — retrained on real events, two-stage risk (P(discharge) × measured persistence by discharge size), observed SFPUC CSO onsets from the Supabase alert_log override past-day probabilities, `cso_events.py` retired. Verified on Vercel + Railway.
 - [x] **Forecast v2.1 (2026-08-21)** — hourly peak-intensity features (`rain_max1h/3h/6h`, Open-Meteo on both train and inference sides): holdout PR-AUC citywide 0.911 / Westside 0.828 / North Shore 0.790 / Southeast 0.812, zero critical false negatives. Persistence-null baseline added to the eval.

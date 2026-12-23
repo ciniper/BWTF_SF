@@ -509,6 +509,7 @@ def create_app():
     for path, handler in learn_page.GET_ROUTES.items():
         app.add_url_rule(path, f"learn-get:{path}", _forecast_view(handler), methods=["GET"])
 
+    app.add_url_rule("/api/today/refresh", "today-refresh", _forecast_view(today_page.refresh_feed), methods=["POST"])
     for path, handler in today_page.GET_ROUTES.items():
         app.add_url_rule(path, f"today-get:{path}", _forecast_view(handler), methods=["GET"])
 
