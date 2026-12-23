@@ -213,8 +213,8 @@ fetch a result is not necessarily the time it was sampled or first published.
 
 | Source | Used for | Code or documentation |
 |---|---|---|
-| SFPUC beach status feed | Current posted/discharge flags and station status | `shared/sfpuc_api.py`, `shared/sfpuc_live.py` |
-| DataSF and SFPUC getCSV | Published city samples and earlier result observations | `shared/datasf.py`, [source comparison notes](docs/source-comparison-getcsv.md) |
+| SFPUC getBeaches | Today uses the watcher's complete 20-station check with a direct SFPUC fallback | [Status freshness and reloads](docs/OVERVIEW.md#today-beach-statuses), `features/today/feed.py`, `shared/sfpuc_api.py` |
+| DataSF and SFPUC getCSV | Published city samples and earlier result observations | `shared/datasf.py`, `shared/sfpuc_live.py`, [source comparison notes](docs/source-comparison-getcsv.md) |
 | Surfrider BWTF | Volunteer lab results and comparisons | `features/comparison/` |
 | NOAA gauges, NWS, Open-Meteo | Rain observations and forecast inputs | `features/forecast/live_dashboard.py`, `shared/weather_tides.py` |
 | AQPI | Admin rainfall-source exploration | `shared/aqpi.py`, [rain investigation](docs/aqpi-sfpuc-rain-api-investigation.md) |
@@ -234,6 +234,7 @@ an additional step in initial onboarding.
 | Document | How to use it |
 |---|---|
 | [Repo overview](docs/OVERVIEW.md) | Historical architecture and source inventory, partially updated; use this README for current navigation and setup. |
+| [Today performance baseline](docs/performance/2026-12-22-pr66/README.md) | Compare station statuses, warm and cold response times, and invocation counts before and after PR #66. |
 | [Deployment notes](DEPLOY.md) | Operations and migration history, including superseded instructions. Verify live state before any approved operation; do not replay as onboarding. |
 | [Forecast README](features/forecast/README.md) | Current startup pointer plus early research and reports; not a complete specification of the served model. |
 | [Stage protocol](features/forecast/STAGES_PROTOCOL.md) | Frozen scoring contract. Its older date is intentional; do not edit it as documentation cleanup. |
