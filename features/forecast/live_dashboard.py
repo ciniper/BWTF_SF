@@ -1724,6 +1724,8 @@ class LiveData:
             "input_rules": list(INPUT_RULES_LIVE),
             "build": None,
         }
+        if stamp["live_corrections"] == _lr.VERSION:
+            stamp["advisory_policy"] = _lr.ADVISORY_POLICY
         try:
             report = MODEL_DIR / "eval_report.json"
             if report.exists():

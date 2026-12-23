@@ -1,5 +1,5 @@
 """Live composition rules (src/models/live_rules.py): CSO onset / anchor /
-no-flag downgrade on stage 1; sample floors and caps and the flag hold on
+no-flag downgrade on stage 1; sample floors and caps without a continuing advisory floor on
 stage 2; identity when nothing was observed; the sample rates refit.
 
     venv/bin/python tests/test_live_rules.py
@@ -45,9 +45,9 @@ def test_stage1_onset_anchor_and_downgrade():
     flags = {DATES[3]: {"southeast"}, DATES[4]: {"southeast"}, DATES[2]: {"central"}}
     rain = {DATES[1]: 0.05}
     p2, v2, notes = LR.adjust_stage1(probs, vols, DATES, onsets, flags, rain, TODAY, watcher_from=D0, watcher_ok=True)
-    # onset day → 1; flag up two days → the onset's volume goes to the large curve
+    # The onset is observed, but a second day of signage is not a volume measurement.
     assert p2[3]["southeast"] == 1.0 and notes[str(DATES[3])]["southeast"]["rule"] == "cso_onset"
-    assert v2[3]["southeast"] == LR.RULES["cso"]["large_volume_mg"] and notes[str(DATES[3])]["_volume"]["southeast"] == "large_when_flag_persists"
+    assert v2 == vols and "_volume" not in notes[str(DATES[3])]
     assert v2[2]["central"] == 1.0                                          # flag up one day only: volume untouched
     # the day before an onset is anchored when the model had it ≥ 0.25 …
     assert p2[2]["southeast"] == 1.0 and notes[str(DATES[2])]["southeast"]["rule"] == "cso_anchor_prev_day"
@@ -82,7 +82,7 @@ def test_stage1_onset_anchor_and_downgrade():
     assert p5 == probs and v5 == vols and n5 == {}
 
 
-def test_stage2_sample_rules_and_flag_hold():
+def test_stage2_sample_rules_without_advisory_floor():
     zone_of = {"Southeast": "east", "Ocean Beach": "ocean", "Baker-China": "baker_china", "Crissy": "north"}
     basin_of = {"Southeast": "southeast", "Ocean Beach": "westside", "Baker-China": "westside", "Crissy": "north_shore"}
     large = lambda g, k: {1: 0.6, 2: 0.5, 3: 0.4}.get(k, 0.3)  # noqa: E731
@@ -103,9 +103,9 @@ def test_stage2_sample_rules_and_flag_hold():
     # a sample whose result is not yet known (lag 1 day) does nothing
     out2, n2 = LR.adjust_groups(risks, persist, today_terms, day, {("Southeast", day): True}, probs_by_date, {}, {}, zone_of, basin_of, large)
     assert out2 == risks and n2 == {}
-    # the flag hold: flag up on the day, onset two days earlier → hold at the large curve's day-2 value
+    # Two days after onset the sign alone cannot raise the score to the large-event curve.
     out3, n3 = LR.adjust_groups(risks, persist, today_terms, day, {}, {}, {DATES[3]: {"southeast"}}, {day: {"southeast"}}, zone_of, basin_of, large)
-    assert out3["Southeast"] == 0.5 and n3["Southeast"]["rule"] == "flag_hold" and out3["Ocean Beach"] == 0.5
+    assert out3 == risks and n3 == {}
     # on the onset day itself the hold does not apply (stage 1 already has p = 1)
     out4, n4 = LR.adjust_groups(risks, persist, today_terms, day, {}, {}, {day: {"southeast"}}, {day: {"southeast"}}, zone_of, basin_of, large)
     assert out4 == risks and n4 == {}
@@ -286,13 +286,16 @@ def test_live_dashboard_wiring_is_the_identity_without_observations_and_moves_wi
     rules = today["live_corrections"]
     assert today["plain"]["impact_groups"] == plain["impact_groups"]                                    # …even when the corrections moved the numbers
     assert rules["flags_active"] == ["southeast"] and rules["watcher_ok"] is True
-    # the flag stayed up two days → the onset's volume went to the large curve, so today's Southeast risk already sits at
-    # or above the large-event day-1 value; the flag hold is then redundant (it only bites when the onset predates the window)
-    assert live["notes"][str(DATES[6])]["_volume"]["southeast"] == "large_when_flag_persists"
-    hold = ld._impact_fraction(eng.impact_table, "Southeast", 1, LR.RULES["cso"]["large_volume_mg"])
-    assert today["impact_groups"]["Southeast"] >= round(hold, 3) - 0.001
-    assert "Southeast" not in rules["groups"] or rules["groups"]["Southeast"]["rule"] == "flag_hold"
-    # the clean Ocean Beach sample caps the persistence term at 0.42 and recombines with today's own term
+    # Hold the original event, weather and samples fixed. Only the sign changes.
+    assert live["vols"] == vols and "Southeast" not in rules["groups"]
+    eng._cso_flag_days = lambda s, e, t: onsets
+    cleared = eng._live_context(frames, probs, vols, DATES, onsets, TODAY)
+    for idx in (7, 8, 9):
+        active_day = eng._day_payload(frames, idx, feats, probs, vols, DATES, onsets, live)
+        clear_day = eng._day_payload(frames, idx, feats, probs, vols, DATES, onsets, cleared)
+        for field in ("zones", "impact_groups", "stage3_zones", "discharge_probs_live"):
+            assert active_day[field] == clear_day[field], (idx, field)
+    # A partial Ocean Beach pass cannot reduce persistence.
     p_only = [dict(x) for x in live["probs"]]; p_only[7] = {b: 0.0 for b in p_only[7]}
     persist = eng._compose_impact(p_only, live["vols"], 7, DATES, {})["_groups"]["Ocean Beach"]
     assert persist > LR.RULES["samples"]["cap_clean_tail"]["ocean"], persist          # the scenario is set up so the cap bites
@@ -460,6 +463,7 @@ def test_the_model_stamp_names_the_correction_rule_that_runs():
         eng = ld.LiveData.__new__(ld.LiveData)
         eng.models, eng.corrections = {}, corrections
         assert eng.model_stamp()["live_corrections"] == rule, (corrections, rule)
+        assert eng.model_stamp().get("advisory_policy") == ("no_duration_v1" if corrections is None else None)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ import functools
 import json
 import sys
 import traceback
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,12 +132,38 @@ def test_live_payload_without_corrections_matches_the_golden():
 
 
 def test_live_payload_with_corrections_matches_the_golden():
-    got = _fresh_payloads()["live"]
+    # Preserve the original promotion pins under the exact policy that produced
+    # them. Verify the new default independently against the same event below.
+    _fresh_payloads()
+    from features.forecast import live_dashboard as ld
+    with patch.dict(ld._lr.RULES["cso"], large_when_flag_persists_days=2, hold_while_flagged=True):
+        got = G.live_payloads()["live"]
     assert list(got) == list(PAYLOAD["live"]), (list(got), list(PAYLOAD["live"]))
     problems = []
     for d, want in PAYLOAD["live"].items():
         _diff({k: _without_stage3(got[d]).get(k) for k in want}, want, d, problems)
     assert not problems, "payload with live corrections moved:\n  " + "\n  ".join(problems)
+
+
+def test_live_default_matches_the_same_storm_without_an_extended_advisory():
+    # Keep the observed onsets, samples and weather. Remove only the extra
+    # Westside flag day and replay the pinned policy as a counterfactual.
+    active = _fresh_payloads()["live"]
+    from features.forecast import live_dashboard as ld
+    with patch.dict(ld._lr.RULES["cso"], large_when_flag_persists_days=2, hold_while_flagged=True), \
+            patch.object(G, "LIVE_FLAGS", G.LIVE_ONSETS):
+        cleared = G.live_payloads()["live"]
+    assert active["2026-02-17"]["live_corrections"]["flags_active"] == ["westside"]
+    assert cleared["2026-02-17"]["live_corrections"]["flags_active"] == []
+    for d, day in active.items():
+        expected = cleared[d]
+        assert day["zones"] == expected["zones"]
+        assert day["stage3_zones"] == expected["stage3_zones"]
+        assert day["impact_groups"] == expected["impact_groups"]
+        assert day["predictions"] == expected["predictions"]
+        assert day["live_corrections"]["groups"] == expected["live_corrections"]["groups"]
+    assert active["2026-02-17"]["zones"]["ocean"] == 0.555
+    assert active["2026-02-17"]["zones"]["baker_china"] == 0.556
 
 
 def test_the_two_cases_pin_different_things():

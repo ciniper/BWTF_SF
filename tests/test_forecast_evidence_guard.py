@@ -45,7 +45,7 @@ class EvidenceGuardTests(unittest.TestCase):
         eng._feed_sample_flags = lambda *args: {}
         self.assertNotIn(key, self.context(eng)['samples'])
 
-    def test_baker_flag_cannot_hold_ocean_beach(self):
+    def test_baker_flag_cannot_raise_either_westside_group(self):
         eng = self.engine()
         eng.beach_status = [{'source': 'OCEAN#16_SL', 'has_cso': True},
                             {'source': 'OCEAN#19_SL', 'has_cso': False}]
@@ -58,8 +58,7 @@ class EvidenceGuardTests(unittest.TestCase):
             {'Ocean Beach': 'ocean', 'Baker-China': 'baker_china'},
             {g: 'westside' for g in risks}, lambda g,k: .692 if g == 'Ocean Beach' else .251,
             flag_groups=context['flag_groups'])
-        self.assertEqual(adjusted, {'Ocean Beach': .421, 'Baker-China': .251})
-        self.assertNotIn('Ocean Beach', notes)
-        self.assertEqual(notes['Baker-China']['rule'], 'flag_hold')
+        self.assertEqual(adjusted, risks)
+        self.assertEqual(notes, {})
 
 if __name__ == '__main__': unittest.main()
