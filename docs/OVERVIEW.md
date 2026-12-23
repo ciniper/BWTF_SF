@@ -97,28 +97,45 @@ zone with the forecast's overflow risk and a dot per station, and its sources li
 rain and tide pills that sat under it moved to Admin's UI overflow tab for the beta (2026-11-04). The top bar
 has no Main tab; its logo goes to `/`. Status colours mean the same thing everywhere: safe, caution, posted, discharge, unknown.
 
-**Today beach statuses.** Each page load reads the latest complete set of 20 `getBeaches`
-rows from `feed_station_days.raw_last`. The check time is the watcher's `last_seen_at`
-when it processed the response, typically one minute after the request. A newer
-successful direct check takes precedence. Reading a stored result never changes its time.
+### Today beach statuses
+
+On `/`, `/today` and `/index.html`, [the feed reader](../features/today/feed.py) checks
+the newest watcher timestamp in `feed_station_days`. It accepts the `raw_last` rows only
+if all 20 stations pass validation at that same timestamp. It uses the newer of that
+check and the process's last good check. The page shows the check time in Pacific time.
+
+The watcher stamps `last_seen_at` when it processes a response, typically one minute
+after requesting it. After a pause, a delayed response can therefore replace a newer
+live warning and start a new freshness window. This was reproduced in simulation.
+Preserving the observation time is a [high-priority follow-up](../TODO.md).
 
 - Under three minutes, serve the result without contacting SFPUC.
 - From three minutes until fifteen, show the last result and time without a warning.
   The browser calls `POST /api/today/refresh` in the background. The server rechecks
   the watcher before attempting SFPUC. The browser retries every minute on failure.
-- A successful refresh or the five-minute timer queues one reload. It waits for a visible tab,
-  closed sample and City email readers, and 30 seconds since the last map or zone interaction.
-  Closing a reader does not restart the 30 seconds. Pending lab results still update in place.
-  At the 15-minute cutoff the board hides expired statuses and skips the map delay. Open readers
-  stay open until dismissed.
 - At fifteen minutes, or with no usable result, try SFPUC during page load with a
-  three-second request timeout. Show unavailable if neither source is usable.
-  Forecast, lab results, and replay remain independent.
+  three-second request timeout, subject to the retry limit below. Show unavailable
+  if neither source is usable. A successful live check starts a new window.
 
 Each running Python process keeps its own last good result and allows one direct
 attempt per 30 seconds. Different processes may retry independently or briefly
 show different checks. A cold start loses the local copy. This path never writes
-to Supabase or sends alerts. The separate `getCSV` collector is unchanged.
+to Supabase or sends alerts.
+
+**Open tabs.** [The browser](../app/templates/today/refresh.js) queues a reload when the
+server reports a fresh check or after five minutes. It waits for the tab to be visible,
+both the sample and City email readers to close, and 30 seconds since the last map or
+zone interaction. Closing a reader only waits out the remaining time. At 15 minutes
+the page hides the expired board and skips the map delay. Open readers stay open.
+The browser limits recovery reloads to one per tab per minute. If it cannot read
+`sessionStorage`, recovery waits for the ordinary reload or expiry.
+
+**Lab results.** Opening a city sample calls `/api/sample-day`. The server queries
+DataSF and fills missing values from the Supabase `getCSV` snapshot. It does not call
+`getCSV` on each click. Pending results can update inside the open reader independently
+of the board reload. See [sample lookup](../features/comparison/samples.py).
+
+### Page inventory
 
 | Route | Page | What it shows | Data behind it |
 |---|---|---|---|
@@ -159,7 +176,7 @@ Every date range on the site offers the same presets, smallest first — Last 3 
 | **SFPUC STARDB export** (SFPUC's lab database, PDF obtained by Chase 2026-09) | Every beach bacteria result 1 Jan 2000 – 27 Jul 2020: station, date, method, analyte, value — the day before DataSF begins, same database (45/45 overlap identical). Entero / E. coli from Jul 2002. Also a Westside discharge proxy: OCEAN#20/#21/#22 were sampled only after CSDs from 2004 | 60,574 results, 3,312 sample days; one-off (the PDF is in Chase's data archive, not the repo) | `src/collectors/sfpuc_stardb_pdf.py` | `data/sfpuc_stardb_2000_2020/` (normalized CSV, follow-up episodes, NOTES) | Samples page, Graphs and Site Report Card (city rows before 2020-07-27, via `shared/city_history.py`, since 2026-09-29). Not yet in the forecast — candidates in TODO (samples ruler, sample rates, stage 2 v3 refit, stage 1 labels 2004–2017) |
 | **Surfrider BWTF database** (AWS AppSync GraphQL behind bwtf.surfrider.org; SF chapter = lab 76) | Volunteer samples with tester, weather, tide, waves, comments | Chapter history | `features/comparison/bwtf_api.py` | Not stored | Source Comparison, BWTF Sample Log |
 | **Our own alert_log** (Supabase) | Every station transition the watcher saw (posted / CSO / cleared), every dispatch, every simulation | **Aug 2026 →** (`pg_shadow` from 2026-08-16, `pg_live` after the flip) | `shared/alert_log.py`, `features/cso_history` | Supabase | CSO Event Timeline, forecast live override, "What happened" |
-| **Our own history tables** (Supabase, migration 012) | `forecast_history`: first and last forecast snapshot per day (replaced in 024 by `forecast_checkpoints`, four fixed times a day); `feed_station_days`: the feed's flags, colours and classified status per station-day ("polled and saw nothing" included); `samples`: the city's lab results with the time we first saw each | **2026-09-27 →** (samples backfilled to 2020-07-27: 20,662 rows) | `features/forecast/page.py` (refresh), the tick (`bwtf_record_feed_day`), `shared/samples_mirror.py` | Supabase | Nothing reads them yet: the watcher-era replay of live_v1, the watcher's miss/lag rate vs CIWQS, the results' arrival lag |
+| **Our own history tables** (Supabase, migration 012) | `forecast_history`: first and last forecast snapshot per day (replaced in 024 by `forecast_checkpoints`, four fixed times a day); `feed_station_days`: the feed's flags, colours and classified status per station-day ("polled and saw nothing" included); `samples`: the city's lab results with the time we first saw each | **2026-09-27 →** (samples backfilled to 2020-07-27: 20,662 rows) | `features/forecast/page.py` (refresh), the tick (`bwtf_record_feed_day`), `shared/samples_mirror.py` | Supabase | Today beach statuses, forecast sample flags and historical analysis |
 
 ### 4.2 Rain and weather (what drives the forecast)
 
@@ -256,7 +273,7 @@ by hand in the SQL editor with no simulation active.
 | `simulated_cso` | active simulation: station, kind (cso / posted), optional recipient list | `/alerts` simulation controls | the tick, as an overlay on the real feed |
 | `forecast_predictions` | one row: the current forecast snapshot (JSON), generated time, refresh claim | the production refresh | `/forecast/api/data` — every page load |
 | `forecast_checkpoints` (023, 024) | Pacific day × slot (0, 6, 12, 18): the earliest snapshot from 00:05, 06:05, 12:05 and 18:05; slot 0 holds `forecast_history`'s first snapshots back to 2026-09-27 (that table, 012, was dropped in 024) | the production refresh (rpc `bwtf_record_forecast`) | `grade_prospective.py --export` (slot 0, T0 grading) |
-| `feed_station_days` (012) | station-day: raw posted / CSO flags, colours, worst and last classified status, raw station object, tick count | every tick (`bwtf_record_feed_day`) | nothing yet — the watcher's miss/lag rate vs CIWQS |
+| `feed_station_days` (012) | station-day: raw posted / CSO flags, colours, worst and last classified status, raw station object, tick count | every tick (`bwtf_record_feed_day`) | Today beach statuses and forecast sample flags |
 | `feed_sample_dates` (018) | one row per (station, sample date): the tick SFPUC's map first showed that sample date, with the station's status and colours at that tick (`approx` = backfilled from 012 to the day; `note` (019) = a hand-entered caveat shown on hover) | every tick (`bwtf_record_feed_day`, on conflict do nothing) | Online Postings Timeline: the blue tick on each sample's bar and the hollow "graded on the map, numbers not yet public" dots; median map lag vs the numbers' lag |
 | `samples` (012) | lab result (station, date, analyte, raw value) with `first_seen_at` and `source` (refresh = real arrival time, backfill = load day; 014); view `samples_lag` | the production refresh (`shared/samples_mirror`) and `--backfill` | nothing yet — results' arrival lag; a backstop if DataSF is down |
 | `forecast_changes` (013) | distinct forecast: fingerprint, `first_at`, `last_confirmed_at`, refreshes that produced it | the production refresh (rpc `bwtf_record_forecast_change`) | nothing yet — the intra-day trajectory |
