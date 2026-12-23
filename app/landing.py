@@ -13,8 +13,9 @@ from datetime import date, datetime, timedelta
 from html import escape as _esc
 from flask import render_template
 
-from shared.zones import ZONES
-from shared.clock import days_ago_text, now_pacific
+from shared.zones import ZONES, ZONE_GRID_ORDER
+from shared.clock import PACIFIC, days_ago_text, now_pacific, now_utc
+from features.today.feed import EXPIRE, REFRESH, RETRY, feed
 from shared.risk_levels import LEVELS, level_of, level_of_percent, whole_percent
 
 SURFRIDER_LOGO_URL = "https://f.hubspotusercontent20.net/hubfs/20811975/SF-Horizontal-Logo_RGB_Black_crop_small.png"
@@ -85,6 +86,7 @@ HUBS = [
              "How San Francisco's sewers meet the shore, how the lab counts bacteria, and a century and a half of the system.",
              "the system · the lab · the record"),
             ("/learn/collect", "Collect", "Where we sample, how to take a sample, and the sheet's conditions.", "four sites · the sheet"),
+            ("/learn/record", "Record", "Document a site with photos, access tips, and notes.", "site photos · volunteer notes"),
         ],
     },
 ]
@@ -114,6 +116,7 @@ NAV_SECTIONS = [
         {"key": "learn", "label": "", "sub": "", "icon": "microscope", "pages": [
             ("/learn", "How it works", ()),
             ("/learn/collect", "Collect a sample", ()),
+            ("/learn/record", "Record", ()),
         ]},
     ]},
 ]
@@ -321,7 +324,7 @@ def hubs_with_facts(facts: dict | None, skip: tuple = ()) -> list[dict]:
 # corner), North Beaches top right (the north shore), Ocean Beach bottom left (the west coast), East Beaches bottom right
 # (the bay). Display only: board["zones"] keeps registry order, which the map, its labels, the layers and the lead's
 # "Discharging: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
-TILE_GRID = ("baker_china", "north", "ocean", "east")
+TILE_GRID = ZONE_GRID_ORDER
 assert set(TILE_GRID) == set(ZONES) and len(TILE_GRID) == len(ZONES), "the tile grid must place every zone once"
 
 _SHORT = (("Ocean Beach at ", "OB "), ("Baker Beach at Lobos Creek", "Baker Lobos"), ("Baker Beach ", "Baker "), ("Crissy Field ", "Crissy "), (" Street Pier", " St Pier"))
@@ -393,7 +396,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         status = "discharge" if z_cso else "posted" if z_posted else "safe" if z_safe else "unknown"
         text = ("Sewage discharge" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
                 else "No warning" if status == "safe" else "Not sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
-        dates = [x["sampled"] for x in sts if x["sampled"]]
+        dates = [x["sampled"] for x in sts if x["status"] != "unknown" and x["sampled"]]
         n_pending = sum(1 for x in sts if x["pending"])   # counted, so one waiting station doesn't read as the whole zone
         published_age = f"sampled {days_ago_text(datetime.strptime(max(dates), '%Y-%m-%d').date(), now.date())}" if dates else "no sample date"
         sampled = (f"{n_pending} sample{'s' if n_pending > 1 else ''} unpublished" if n_pending
@@ -442,9 +445,12 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
                              for cls, t in parts)
     # The subhead stays low: facts only, no advice (Chase, 2026-09-29).
     lead = []
+    status_details = []
     if n_cso:
+        status_details.append({"label": "Discharging", "tone": "discharge", "text": describe(cso_by_zone)})
         lead.append("Discharging: " + describe(cso_by_zone) + ".")
     if n_posted:   # the status word is SFPUC's; the reason, in their terms, follows — the feed does not say which applies
+        status_details.append({"label": "Posted", "tone": "posted", "text": describe(posted_by_zone)})
         lead.append("Posted: " + describe(posted_by_zone) + ". SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution.")
     zr = risks.get("zones") or {}
     risk_lead = ""   # the forecast's sentence: inside the board's collapsed "Sewer-overflow forecast · Beta" line since 2026-11-08 (in the subhead 2026-11-06; behind the Risk view chip before that, Chase, 2026-10-18)
@@ -460,10 +466,10 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         else:
             trend = ""
         risk_lead = f"Modeled beach-risk score today: {worst}% {where}{trend}."
-    # Collection dates describe the samples shown by the city feed.
+    # Collection summaries exclude gray sites; their individual sample dates remain available.
     facts = []
     ages = sorted({s["sampled_age_days"] for tile in tiles for s in tile["stations"]
-                   if s["sampled_age_days"] is not None and s["sampled_age_days"] >= 0})
+                   if s["status"] != "unknown" and s["sampled_age_days"] is not None and s["sampled_age_days"] >= 0})
     newest_d = now.date() - timedelta(days=ages[0]) if ages else None
     unpublished = sum(s["pending"] is not None for tile in tiles for s in tile["stations"])
     if unpublished:
@@ -480,20 +486,19 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
                 date_text = f"{oldest_d:%b %-d}–{newest_d:%b %-d}"
             else:
                 date_text = f"{oldest_d:%b %-d}–{newest_d:%-d}"
-            if ages[0] >= 2:
-                age_text = f"{ages[0]}–{ages[-1]} days ago"
-            else:
-                age_text = f"between {days_ago_text(oldest_d, now.date())} and {days_ago_text(newest_d, now.date())}"
-        facts.append({"label": "City samples", "text": f"Samples were collected {age_text} ({date_text})."})
+            age_text = f"{ages[0]}–{ages[-1]} days ago"
+        facts.append({"label": "City samples", "text": f"Collected {age_text} ({date_text})"})
+    newest_collection = ""
     bw = re.search(r"Surfrider (\d{1,2})/(\d{1,2})", samples_fact or "")   # the volunteers' newest sample, by age too
     if bw:
         d = date(now.year, int(bw.group(1)), int(bw.group(2)))
         if d > now.date():
             d = d.replace(year=now.year - 1)
-        # a fact, not a verdict (Chase, 2026-11-07, on relative staleness): when the city has sampled since, say so and leave both on view
-        since = " · the city has a newer sample" if newest_d and d < newest_d else ""
-        facts.append({"label": "Surfrider samples", "text": f"{days_ago_text(d, now.date())} ({d:%b %-d}){since}"})
-    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "risk_lead": risk_lead, "facts": facts, "zones": tiles, "feed_ok": bool(stations),
+        # Compare collection dates only when both displayed summaries have dates.
+        if newest_d and not unpublished:
+            newest_collection = "City samples" if newest_d > d else "Surfrider samples" if d > newest_d else "same"
+        facts.append({"label": "Surfrider samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
+    return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "status_details": status_details, "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
             "tiles": sorted(tiles, key=lambda t: TILE_GRID.index(t["key"])),   # the same tiles, in the grid's map order
             "posted": posted, "discharging": discharging, "n_safe": n_safe, "n_graded": n_graded,
             "date": now.strftime("%a %b %-d"), "checked": now.strftime("%-I:%M %p")}
@@ -567,7 +572,7 @@ def _stations(sfpuc_api) -> list:
 BOARD_FACTS = ("_forecast", "/samples")
 
 
-def board_context(sfpuc_api, env_context=None, live_facts: bool = True, fact_keys: tuple | None = None) -> dict:
+def board_context(sfpuc_api=None, env_context=None, live_facts: bool = True, fact_keys: tuple | None = None) -> dict:
     """Everything the Today page needs: the board, the conditions chips, the live facts
     (``fact_keys`` of them, every one when None), a timestamp.
 
@@ -580,18 +585,15 @@ def board_context(sfpuc_api, env_context=None, live_facts: bool = True, fact_key
     lab_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="board-labs")
     f_labs = lab_pool.submit(sfpuc_live.read_snapshot)
     with ThreadPoolExecutor(max_workers=4, thread_name_prefix="board") as pool:
-        f_stations = pool.submit(_stations, sfpuc_api)
+        f_stations = pool.submit(feed.read) if sfpuc_api is None else pool.submit(_stations, sfpuc_api)
         sources = None if fact_keys is None else {k: _FACT_SOURCES[k] for k in fact_keys}
         f_facts = pool.submit(_live_facts, FACTS_BUDGET_SECONDS, sources) if live_facts else None
         f_rain = pool.submit(_rain_line, env_context)
         f_tide = pool.submit(_tide_line, env_context)
-        stations = f_stations.result()
+        result = f_stations.result()
+        usable = sfpuc_api is None and result and now_utc() - result.checked_at < EXPIRE
         facts = f_facts.result() if f_facts else {}
         conditions = f_rain.result() + f_tide.result()   # rain first, then tide, as before
-    try:
-        summary = sfpuc_api.get_status_summary() if not stations else {}   # the fallback, only when the feed came back empty
-    except Exception:
-        summary = {}
     try:
         lab_rows, _ = f_labs.result(timeout=FACTS_BUDGET_SECONDS)
         lab_dates = sfpuc_live.latest_dates(lab_rows)
@@ -599,8 +601,40 @@ def board_context(sfpuc_api, env_context=None, live_facts: bool = True, fact_key
         lab_dates = {}
     finally:
         lab_pool.shutdown(wait=False, cancel_futures=True)
+    # Gate at render time, after the other independent lookups have finished.
+    snapshot = result if sfpuc_api is None else None
+    age = now_utc() - snapshot.checked_at if snapshot else None
+    if usable and age >= EXPIRE:
+        # The last second of a valid check can elapse while loading facts.
+        snapshot = feed.read()
+        age = now_utc() - snapshot.checked_at if snapshot else None
+    if sfpuc_api is None:
+        stations = snapshot.stations if snapshot and timedelta(0) <= age < EXPIRE else []
+    else:
+        stations = result
     board = today_board(stations, facts.get("_forecast"), facts.get("/samples", ""), lab_dates=lab_dates)
-    if not stations and summary:   # a client that only knows the summary: keep the old banner sentence as the headline
+    if sfpuc_api is None:
+        if snapshot:
+            checked = snapshot.checked_at.astimezone(PACIFIC)
+            board["checked"] = checked.strftime("%-I:%M %p %Z" if checked.date() == now_pacific().date()
+                                               else "%b %-d, %-I:%M %p %Z")
+        else:
+            board["checked"] = None
+        board["refresh_in"] = max(0, (REFRESH - age).total_seconds()) if stations else RETRY.total_seconds()
+        board["expires_in"] = (EXPIRE - age).total_seconds() if stations else None
+        if not stations:
+            for zone in board["zones"]:
+                zone["status_text"] = "Unavailable"
+                for station in zone["stations"]:
+                    station["status_text"] = "status unavailable"
+    # Older injected summary-only clients are never used by the Today feed.
+    summary = {}
+    if sfpuc_api is not None and not stations:
+        try:
+            summary = sfpuc_api.get_status_summary()
+        except Exception:
+            pass
+    if summary:
         board["tone"], message = _status_banner(summary)
         board["headline"] = board["headline_html"] = message.split("</svg> ", 1)[-1]
     return {"board": board, "conditions": conditions, "facts": facts,

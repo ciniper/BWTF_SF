@@ -13,15 +13,8 @@
   const older = dialog.querySelector("[data-city-email-older]");
   const position = dialog.querySelector("[data-city-email-position]");
   const close = dialog.querySelector("[data-city-email-close]");
-  let controller = null, opener = null, currentUpdate = null, scrollLock = null, refreshTimer = null;
+  let controller = null, opener = null, currentUpdate = null, scrollLock = null;
   let cursors = [null], page = 0, nextCursor = null, requestedPage = 0;
-
-  function schedulePageRefresh() {
-    if (!dialog.hasAttribute("data-page-refresh")) return;
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => { if (!dialog.open) window.location.reload(); }, 300000);
-  }
-  schedulePageRefresh();
 
   function lockPage() {
     const root = document.documentElement, pageBody = document.body;
@@ -157,8 +150,6 @@
       event.preventDefault();
       if (dialog.open) return;
       opener = trigger;
-      // Today's automatic refresh must not dismiss an email being read.
-      clearTimeout(refreshTimer);
       lockPage();
       dialog.showModal();
       cursors = [null]; page = 0; nextCursor = null;
@@ -204,7 +195,6 @@
     message.hidden = true;
     clearLayout();
     unlockPage();
-    schedulePageRefresh();
     if (opener && opener.isConnected) opener.focus({preventScroll:true});
   });
 })();

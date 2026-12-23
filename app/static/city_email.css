@@ -3,7 +3,7 @@
 .city-email-preview div{display:grid;gap:2px}.city-email-preview strong{color:var(--brand)}
 .city-email-preview a{color:var(--brand);font-weight:700;flex-shrink:0}
 .board.replaying .city-email-trigger{display:none}
-.board .city-email-trigger{color:var(--brand);font:inherit;text-decoration:underline;text-underline-offset:3px}
+.board .city-email-trigger{color:var(--brand);font:inherit;font-size:12px;line-height:1.4;text-decoration:underline;text-underline-offset:3px}
 .city-email-trigger:focus-visible,.city-email-dialog button:focus-visible,.city-email-dialog a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .city-email-dialog{box-sizing:border-box;position:fixed;inset:0;width:calc(100% - 40px);max-width:860px;height:92vh;height:92dvh;max-height:92dvh;margin:auto;padding:0;border:0;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.3);font:15px/1.5 'Roboto','Segoe UI',Arial,sans-serif;overflow:hidden;overscroll-behavior:none}
 .city-email-dialog[open]{display:flex;flex-direction:column}

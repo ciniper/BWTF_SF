@@ -1,5 +1,18 @@
 # Deploying the dashboard
 
+> **Operations history, not an onboarding checklist.** This file mixes current
+> configuration with completed and superseded rollout steps. Labels such as
+> "NOT yet applied" record the status when written, not verified current state.
+> Start locally with the [root README](README.md#installation). Before an actual
+> deployment or migration, verify current configuration and applied migration
+> history, obtain explicit owner approval, and satisfy required reviews/checks
+> without bypass. Do not replay the historical commands below as setup steps.
+>
+> The checked-in `vercel.json` currently enables Git deployments for `main` and
+> `design/**`, with other branch patterns disabled and a docs-only ignore rule.
+> A branch push can therefore deploy; approval must precede a triggering push.
+
+
 **Current hosting (since 2026-09-02): Vercel only** — `bwtf-sf.vercel.app`,
 auto-deploying `main`. The Railway deployment was retired 2026-09-02 after a
 two-week parallel run (its last jobs — the observer thread's keep-alive reads
@@ -124,8 +137,10 @@ and Vercel's HTML snippet is the documented way in. **Switch both on in the Verc
 push anything): Project → **Analytics** → Enable, and Project → **Speed Insights** → Enable. Until they are enabled
 the two script addresses 404 quietly and nothing is collected.
 
-- **Web Analytics**: page views, referrers, countries, devices; cookieless. A self-reload (the Today board and the
-  alerts dashboard refresh every five minutes) is not counted as a visit.
+- **Web Analytics** reports page views, referrers, countries and devices without cookies. A self-reload
+  does not count as a visit. Today can reload after a fresh
+  status check or on a five-minute fallback. When comparing [front-page performance](docs/performance/2026-12-22-pr66/README.md),
+  count page invocations separately from `POST /api/today/refresh`. Repeat loads can come from the same visitor.
 - **Speed Insights**: real visitors' load times and Core Web Vitals per page — the cold-start question in TODO A3.
 - **Privacy**: URLs are sent without their query string or fragment, and `/manage` and `/unsubscribe` (whose links
   carry a subscriber's private token) load neither script. `tests/test_vercel_insights.py` pins all three.
@@ -180,10 +195,10 @@ With these set, subscribers, watcher state, the alert delivery log, and the
 forecast snapshot cache live in Supabase (`db/migrations/`) and **survive
 redeploys**; without them the app falls back to the legacy `data/` JSON files
 and in-memory forecasts (fine for a bare dev checkout).
-Local dev: put both in `.env` at the repo root (gitignored). ⚠️ A local
-instance with `.env` shares the production database — set
-`ALERT_WATCHER_INTERVAL=off` locally while developing so a second watcher
-doesn't write state/logs alongside prod's.
+Local dev: leave both blank initially. For integration work, use a separate
+development project in the gitignored `.env`. Production credentials would
+connect the local app to production. `ALERT_WATCHER_INTERVAL=off` disables
+only the local background watcher; it does not block other database writes.
 
 ## Phase 2: pg shadow watcher (pg_cron + pg_net)
 

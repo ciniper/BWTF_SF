@@ -1,0 +1,16 @@
+endpoint,run_or_source,phase,environment,function_start_type,requests,client_ttfb_min_ms,client_ttfb_median_ms,client_ttfb_max_ms,client_total_median_ms
+today,initial,first,preview,cold,1,3233,3233,3233,3360
+today,initial,repeat,preview,hot,10,635,790.0,976,850.5
+today,initial,first,production,hot,1,1038,1038,1038,1155
+today,initial,repeat,production,hot,10,1022,1062.5,1109,1180.0
+today,solo_idle,first,preview,cold,1,3129,3129,3129,3248
+today,paired_idle,first,preview,cold,1,3269,3269,3269,3389
+today,paired_idle,repeat,preview,hot,5,591,710,758,818
+today,paired_idle,first,production,hot,1,1053,1053,1053,1170
+today,paired_idle,repeat,production,hot,5,1030,1070,1103,1203
+sample-day,all,repeat_and_first,preview,hot,8,234.785,519.023,645.714,519.237
+sample-day,getcsv,repeat_and_first,preview,hot,6,412.113,534.1695,645.714,534.3515
+sample-day,datasf,repeat_and_first,preview,hot,2,234.785,245.7655,256.746,245.9445
+sample-day,all,repeat_and_first,production,hot,8,242.235,539.33,651.864,539.527
+sample-day,getcsv,repeat_and_first,production,hot,6,368.937,554.714,651.864,555.074
+sample-day,datasf,repeat_and_first,production,hot,2,242.235,256.289,270.343,256.743
