@@ -10,9 +10,9 @@ History is the Online Postings Timeline's (features/cso_history/page.py): the al
 parallel sources' duplicate detections already merged. That's the stream the live sender (the Postgres tick,
 db/migrations/004 and later) acted on.
 
-The current sender, as modelled here: each minute's tick sends a subscriber one email listing their stations
-that moved to a worse status in that minute (ok → posted, ok → discharge, posted → discharge). Clears send
-nothing. The policy knobs (production activation requires the alert-frequency migration):
+Today's sender groups eligible changes for 15 minutes from the first change and suppresses
+same-day repeats. The replay models scheduled sends, without feed outages or delivery retries.
+The comparison settings can vary independently:
 
   hold        wait this many minutes after a change and send one email for everything that changed meanwhile.
   window      "first": the window starts at the first change and doesn't move, so an alert waits at most the hold.
@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from flask import render_template
 
+from features.alerts import BATCH_WINDOW_MINUTES
 from shared.stations import STATIONS
 from shared.zones import ZONES
 
@@ -106,7 +107,7 @@ def simulate(changes: list[Change], station_ids, start: datetime, end: datetime,
              hold_minutes: int = 0, window: str = "first", same_day: bool = False) -> dict:
     """The emails one subscriber to ``station_ids`` gets for changes in [start, end).
 
-    hold_minutes=0 is the current sender: one email per minute that has a worse status in it.
+    hold_minutes=0 replays the original sender, with one email per minute that has a worse status in it.
     Changes before ``start`` still count for the same-day rule (a flag that was up that morning)."""
     wanted = set(station_ids)
     hold = timedelta(minutes=max(0, int(hold_minutes)))
@@ -174,25 +175,25 @@ def _date(text, default: date) -> date:
 
 
 def parse_settings(query, today: date) -> dict:
-    """The form's settings, with the proposal (15 minutes from the first change, same-day rule on) as the default."""
+    """Default the comparison to the current sender's settings."""
     submitted = _first(query, "go") is not None
     end_day = _date(_first(query, "to"), today)
     start_day = _date(_first(query, "from"), end_day - timedelta(days=DEFAULT_DAYS - 1))
     if start_day > end_day:
         start_day, end_day = end_day, start_day
     try:
-        hold = min(MAX_HOLD, max(0, int(_first(query, "hold", 15))))
+        hold = min(MAX_HOLD, max(0, int(_first(query, "hold", BATCH_WINDOW_MINUTES))))
     except ValueError:
-        hold = 15
+        hold = BATCH_WINDOW_MINUTES
     window = _first(query, "window", "first")
-    content = _first(query, "content", "new")
+    content = _first(query, "content", "running")
     opts = {o["value"]: o for o in subscription_options()}
     sub = _first(query, "sub", "all")
     return {
         "from": start_day, "to": end_day, "hold": hold,
         "window": window if window in ("first", "restart") else "first",
         "same_day": (_first(query, "same_day") == "on") if submitted else True,
-        "content": content if content in ("new", "running") else "new",
+        "content": content if content in ("new", "running") else "running",
         "sub": sub if sub in opts else "all",
     }
 
@@ -207,8 +208,8 @@ def preview(email: Email, zone: str | None = None, still: list[tuple[str, str]] 
     db/scripts/test_render_parity.py), stamped with the email's send time. Local, so a range of
     emails costs no database calls.
 
-    ``still`` (the "running list" idea, held): the subscriber's other stations still posted or discharging,
-    added as a "Still in effect" section after the new alerts. The same section is added by the SQL dispatcher once the alert-frequency migration is applied."""
+    ``still`` (the running list): the subscriber's other stations still posted or discharging,
+    added as a "Still in effect" section after the new alerts. The SQL dispatcher includes the same section."""
     from features.alerts.render import STAMP_FORMAT, _fallback
     transitions = [{"station_id": sid, "station_name": name, "to": to} for sid, (name, to) in email.worst.items()]
     out = _fallback(transitions, False, zone, PREVIEW_UNSUB, email.send_at.astimezone(PACIFIC).strftime(STAMP_FORMAT))
@@ -242,11 +243,13 @@ def run(changes: list[Change], settings: dict) -> dict:
     zone = ZONES[settings["sub"].split(":", 1)[1]].label if settings["sub"].startswith("zone:") else None
     start = datetime.combine(settings["from"], time.min, PACIFIC)
     end = datetime.combine(settings["to"] + timedelta(days=1), time.min, PACIFIC)
-    now = simulate(changes, ids, start, end)
+    now = simulate(changes, ids, start, end, hold_minutes=BATCH_WINDOW_MINUTES, window="first", same_day=True)
     plan = simulate(changes, ids, start, end, settings["hold"], settings["window"], settings["same_day"])
     days = []
     d = settings["from"]
-    while d <= settings["to"]:
+    # A late change may be sent the next Pacific day. Include it in the daily totals.
+    last_send_day = max([settings["to"], *now["by_day"], *plan["by_day"]])
+    while d <= last_send_day:
         days.append({"day": d, "now": now["by_day"].get(d, 0), "plan": plan["by_day"].get(d, 0)})
         d += timedelta(days=1)
     # one list in time order: the proposal's emails, and the status repeats the same-day rule skipped
@@ -288,6 +291,7 @@ def render_page(changes: list[Change], settings: dict, note: str | None = None) 
     result = run(changes, settings)
     since = min((c.at for c in changes), default=None)
     return render_template("alerts/email_sim.html", s=settings, r=result, note=note,
+                           current_hold=BATCH_WINDOW_MINUTES,
                            options=subscription_options(), labels=STATUS_LABEL, fmt_time=fmt_time,
                            history_since=fmt_time(since) if since else None)
 

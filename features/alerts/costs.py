@@ -32,6 +32,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from typing import Optional
 
+from features.alerts import BATCH_WINDOW_MINUTES
 from shared import supabase as sb
 from shared.clock import today_pacific
 from shared.outfalls import OUTFALLS
@@ -39,7 +40,6 @@ from shared.zones import ZONE_OF_STATION, ZONES
 
 PRICES_CHECKED = "2026-10-01"
 PEAK_EMAILS_PER_SUBSCRIBER = 2.5  # heavy storm day, after batching (Chase, 2026-11-20)
-BATCH_WINDOW_MINUTES = 15
 INFRA_PRICES_CHECKED = "2026-11-20"
 DOMAIN_FROM = 100         # optional domain purchase, not a service limit
 STEPS = [10, 25, 50, 100, 120, 121, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000]
