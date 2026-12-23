@@ -38,8 +38,8 @@ from app.landing import BOARD_FACTS, HOME_URL, board_context
 from features.comparison.bwtf_api import SFBWTFClient
 from features.comparison.comparison import BWTF_TO_SFPUC_NAME, resolve_site
 from shared import supabase as sb
-from shared.sfpuc_api import SFPUCRealTimeAPI
-from shared.clock import days_ago_text, today_pacific
+from features.today.feed import REFRESH, feed
+from shared.clock import days_ago_text, now_utc, today_pacific
 from shared.standards import ENTERO_CAUTION, STANDARDS, exceeds
 from shared.zones import ZONES
 
@@ -281,12 +281,17 @@ def render_page(ctx: dict, *, city_email_preview: bool = False) -> str:
 
 
 def handle_page(query, body, *, city_email_preview: bool = False):
-    sfpuc = SFPUCRealTimeAPI()
     try:   # no weather or tides (their pills moved to UI overflow), and only the facts the board reads
-        ctx = board_context(sfpuc, None, fact_keys=BOARD_FACTS)
+        ctx = board_context(fact_keys=BOARD_FACTS)
     except Exception as e:  # noqa: BLE001 — never blank the page on a flaky upstream
         return 500, "text/html; charset=utf-8", f"<!doctype html><meta charset='utf-8'><h1>Today</h1><pre>{e}</pre>".encode()
     return 200, "text/html; charset=utf-8", render_page(ctx, city_email_preview=city_email_preview).encode()
+
+
+def refresh_feed(query, body):
+    """Recheck the shared copy before attempting a live request. No client inputs."""
+    latest = feed.read(refresh=True)
+    return _json({"fresh": bool(latest and now_utc() - latest.checked_at < REFRESH)})
 
 
 def _layer_route(build: Callable[[], dict]):

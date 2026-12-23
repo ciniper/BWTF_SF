@@ -40,6 +40,32 @@ Production, warm: home page 2.0–2.6 s to first byte, Source Comparison 1.7–2
 `/analysis/api/summary` 5.0 s cold then 0.9 s; most other pages 0.3–0.5 s. Every response is sent
 `cache-control: public, max-age=0` and Vercel's edge reports `x-vercel-cache: MISS`, so each visit rebuilds the page.
 Order: the no-tradeoff wins first, then caching once Chase has made its calls.
+- [ ] **High-priority follow-up — preserve the observation time of Today’s beach statuses.**
+  After a watcher pause, a delayed `getBeaches` response can receive a new `last_seen_at` when
+  processed and replace a newer live warning. Reproduced in simulation. A successful next poll
+  usually corrects the stored status within a minute, but an open page can show it until refresh.
+  Preserve the response timestamp alongside `raw_last` and use it for ordering and the 3/15-minute
+  freshness rules. Keep processing time separate. Test delayed and repeated responses, a failed
+  next poll and recovery on staging. Verify the newer warning survives and alert delivery is unchanged.
+  Track this independently of the optional shared fallback cache below.
+- [ ] **Possible TODO — share Today's live fallback across Vercel instances.** Revisit if watcher outages
+  produce duplicate `getBeaches` requests, conflicting beach statuses, or avoidable unavailable pages after
+  cold starts. Compare request counts and check times first. If needed, store the last validated fallback
+  and coordinate retries in a separate Supabase cache per environment. Keep the original check timestamp,
+  three-minute refresh and 15-minute cutoff. Leave watcher history and alert delivery untouched.
+- [ ] **Today — check production after PR #66 rolls out.** At 24 hours and seven days, compare
+  [the baseline](docs/performance/2026-12-22-pr66/README.md#repeat-after-deployment) with production
+  for all 20 statuses, unavailable responses, cold-start share, and warm and cold latency.
+  Count background checks separately from page loads.
+- [ ] **Today — reassess automatic reloads after PR #66 rolls out.** After a week, check desktop
+  and mobile use. Is 30 seconds after the last map or zone interaction enough? Does closing a sample
+  or City email cause a disruptive reset of the zoom, zone or layers? Check both short and long reads,
+  returning from a background tab, one-minute pending lab checks and the 15-minute status cutoff.
+  If interruptions persist, consider adjusting the idle delay or updating statuses in place while
+  preserving map state. Compare freshness and request counts before extending the five-minute interval.
+- [ ] **Today — test recovery with browser storage blocked.** In simulation the server reported fresh
+  data at 30 seconds, but the unavailable page waited for its five-minute reload because reading
+  `sessionStorage` threw. Investigate earlier recovery while still preventing reload loops across instances.
 - [x] **Build the home page's slow lookups at the same time** (branch `perf/easy-wins`): `landing.board_context` used to
   fetch SFPUC's feed (~0.9 s), then the hub cards' live facts (≤ 2.5 s budget, ~1 s), then NWS rain (~0.6 s), then NOAA
   tides (~0.6 s); now the four run together. Same content; 2.7–3.3 s → 0.9–1.0 s per build, measured from SF.
