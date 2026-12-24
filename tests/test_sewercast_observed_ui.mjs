@@ -54,3 +54,29 @@ assert.doesNotMatch(ctx.currentDischargeBadge(day,'baker_china'), /<script>/);
 assert.match(source, /currentDischargeBadge\(day, zk\)/); // Water Quality Forecast also displays current status
 assert.match(source, /<h2>New discharge advisory in /);
 console.log('PASS observed/local-only score, model-only toggle, dated status, explicit labels, sorting, and escaping');
+
+// A stale map must disappear without losing the day-specific observation.
+let timer;
+elements.beachChecked = {};
+elements.liveToggle = {style:{}};
+elements.liveBtn = {setAttribute(){}};
+Object.assign(ctx, {clearTimeout(){}, setTimeout(f,delay){timer={f,delay}}, current:null, currentView:'zones'});
+vm.runInContext(source.slice(source.indexOf('let beachExpiry;'), source.indexOf('let loadSeq =')) +
+    source.slice(source.indexOf('function renderLiveToggle('), source.indexOf('function toggleLiveCorrections(')),ctx);
+const data = {beach_status:beaches, beach_checked_at:'2026-11-29T20:00:00Z', beach_expires_in:12};
+ctx.lastLiveData = data;
+ctx.watchBeachStatus(data);
+assert.equal(timer.delay,12000);
+timer.f();
+assert.equal(ctx.currentDischargeBadge(day,'baker_china'),'');
+assert.match(elements.beachGrid.innerHTML,/Unable to fetch/);
+ctx.showLiveCorrections=true;
+assert.equal(ctx.stage3Zones(day).baker_china,1);
+ctx.renderLiveToggle({enabled:true});
+assert.equal(elements.liveToggle.style.display,'none');
+ctx.currentView='basins';
+ctx.renderLiveToggle({enabled:true});
+assert.match(elements.liveBtn.innerHTML,/Local reports on/);
+ctx.renderLiveToggle({enabled:false});
+assert.equal(elements.liveBtn.disabled,true);
+console.log('PASS independent map expiry and SewerCast-only control');

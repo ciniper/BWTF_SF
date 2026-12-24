@@ -85,11 +85,12 @@ def read_evidence_snapshot(now=None):
     runtime = _read_runtime()
     records, state = snapshot_records(runtime, now)
     dates = {}
-    for key in ((runtime or {}).get('previous_values') or {}):
+    values = (runtime or {}).get('previous_values')
+    for key in values if isinstance(values, dict) else ():
         try:
             source, day, code = json.loads(key)
             datetime.strptime(day, '%Y-%m-%d')
-            if source in STATIONS and code in CODES:
+            if source in STATIONS and code in CODES and state != 'paused':
                 dates[source] = max(day, dates.get(source, day))
         except (ValueError, TypeError):
             continue

@@ -122,10 +122,14 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .card-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 8px; min-height: 22px; }
 .card-badges .badge { font-size: 0.82em; }
 .day-card.bad { border-color: var(--discharge); } .day-card.clear { border-color: var(--safe); } .day-card.unknown { border-color: var(--line); }
+.lab-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; color: #34465a; }
+.lab-panel summary { cursor: pointer; font-weight: 700; }
+.lab-panel summary span, .lab-panel small { display: block; font-weight: 400; }
+.lab-panel .high-result { color: #9e3522; font-weight: 700; }
+.lab-panel ul { padding: 0; list-style: none; margin: 8px 0; }
+.lab-panel li { padding: 6px 0; border-top: 1px solid var(--line); }
+.lab-panel small { font-size: .8rem; }
 .status-line { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.lab-evidence { min-width: 0; max-width: 100%; }
-.lab-evidence summary { cursor: pointer; }
-.lab-evidence .badge { white-space: normal; overflow-wrap: anywhere; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .tbl th { text-align: left; font-size: 0.75em; letter-spacing: .08em; text-transform: uppercase; color: #54576F; padding: 6px 8px; border-bottom: 1px solid #d9e4e8; }
 .tbl td { padding: 7px 8px; border-bottom: 1px solid #eef2f5; vertical-align: top; }
@@ -271,8 +275,8 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 <p><b>Stage 2: will the combined sewer system discharge?</b> The current model uses daily rain, recent rain totals, the three-hour rain peak and south wind during rain to estimate discharge likelihood by basin. It was trained on the city's filed discharge records, including older reports from 2011. These basin probabilities feed the Stage 3 mapping shown in SewerCast.</p>
 <p><b>Stage 3: which beaches?</b> The model maps a basin's discharge chance to beach groups using the outfalls that post those beaches and the historical share of discharge days on which those outfalls discharged, grouped by estimated event size. This is a statistical mapping, not a simulation of currents or a direct observation at the beach. A new discharge advisory affects only the zone where it was reported. Ocean Beach and Baker &amp; China share a rainfall model, but each keeps its own advisory history.</p>
 <p><b>Stage 4: for how long?</b> Bacteria samples after past discharges inform how risk may linger, by beach group, event size and days since discharge. The beach forecast combines the same-day mapped discharge chance with lingering effects from the previous seven days. A discharge day counts as affected in this forecast; the percentage is not the probability of a particular lab result.</p>
-<p><b>Stage 5: live corrections.</b> SFPUC discharge advisories and lab results can adjust the model's numbers. A continuing advisory stays visible. Its duration alone does not raise the score or tell us whether a discharge is still flowing. A reduction requires complete panels below limits at every station in the group on the same collection date, with no unresolved advisory or newer pending sample. Results arriving in batches remain partial until then. The toggle shows the model with or without these corrections.</p>
-<p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Current default rules do not raise risk for elevated dry-weather samples without a recent discharge. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
+<p><b>Stage 5: local observations.</b> A new SFPUC discharge advisory sets that zone’s SewerCast score to 100% for the Pacific day it first appears. Switch to model only to see the original estimate. A continuing advisory stays visible and cannot tell us whether a discharge is still flowing. Water Quality always uses the model, including seven days of lingering effects. Advisory status and lab results are shown separately.</p>
+<p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
 <p><b>Reading the number.</b> SewerCast shows same-day mapped discharge impact scores; Water Quality Forecast also includes lingering effects. Both use a model risk scale, not a calibrated probability of contamination. The word with each percentage is a fixed risk level, the same on every page: {% for l in RISK_LEVELS.levels %}{{ l.label }} {{ l.lo }}–{{ l.hi }}%{{ ', ' if not loop.last else '.' }}{% endfor %} No alert reads this number: alerts follow what the city's beach map shows.</p>
 <p><b>Observed records.</b> Model check → Day by day → What happened keeps gauge rainfall, reported discharge volumes and sources, watcher postings and station sample links together, including days without model predictions.</p>
 <p><b>Is it any good?</b> The Model check tab builds a forecast from its five stages: pick a part for each and see how good it is on its own, and what the parts make together. Day by day, it grades every past day against the city's filed discharges and its samples, zone by zone, at each risk level. Two plain reports go deeper: <a href="/reports/2026-10_forecast_stages.html">the forecast, stage by stage</a> (how good each part is) and <a href="/reports/2026-09_forecast_how_it_works.html">how the forecast works</a> (what each part does). <a href="/reports/">Every report</a>, current and archived, is listed in one place.</p>
@@ -287,8 +291,8 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
         <button id="viewZones" class="active" onclick="setView('zones')"><svg class="ic"><use href="#i-map-pin"/></svg> Zones</button>
         <button id="viewBasins" onclick="setView('basins')"><svg class="ic"><use href="#i-building-2"/></svg> Basins</button>
     </span>
-    <span class="view-toggle" id="liveToggle" style="display:none" title="Live corrections use SFPUC discharge flags and available sample results to adjust modeled discharge and lingering beach risk where a rule applies. Off shows the model without these observation-based corrections; neither view is a lab measurement.">
-        <button id="liveBtn" class="active" onclick="toggleLiveCorrections()"><svg class="ic"><use href="#i-satellite-dish"/></svg> Live corrections: on</button>
+    <span class="view-toggle" id="liveToggle" style="display:none" title="Include newly reported local discharge advisories in SewerCast for their first Pacific day.">
+        <button id="liveBtn" class="active" onclick="toggleLiveCorrections()"><svg class="ic"><use href="#i-satellite-dish"/></svg> Local reports on</button>
     </span>
     <span class="historical-label" id="histLabel"></span>
 </div>
@@ -317,12 +321,13 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 
 <div class="beach-section" id="beachSection">
     <h2><svg class="ic"><use href="#i-waves"/></svg> Current SFPUC Beach Status</h2>
+    <div class="mute" id="beachChecked"></div>
     <div class="beach-grid" id="beachGrid"></div>
 </div>
 </div>
 
 <div class="foot">   {# the page's own source note; the site footer is the frame's #}
-    <p><svg class="ic"><use href="#i-info"/></svg> Rain: NOAA gauges (Downtown 047772, Oceanside 047767), KSFO hourly, ICON forecast (Open-Meteo) · Discharges: SFPUC CIWQS reports · Beach status: SFPUC · Bacteria: DataSF</p>
+    <p><svg class="ic"><use href="#i-info"/></svg> Rain: NOAA gauges (Downtown 047772, Oceanside 047767), KSFO hourly, ICON forecast (Open-Meteo) · Discharges: SFPUC CIWQS reports · Beach status: SFPUC · Bacteria: DataSF and early SFPUC getCSV</p>
     <p>Community-science tool, not an official advisory — posted signs and SFPUC or health-department notices take precedence. <a href="/">Back to Today</a> · <a href="/api/build" title="{{ build.message or '' }}">{{ build.label }}</a></p>
 </div>
 </div>
@@ -353,7 +358,7 @@ const RULE_BADGE = {
     no_flag_downgrade:     a => ['muted', 'trending-down', `no discharge flag${a.quiet_days ? ` · ${a.quiet_days} quiet day${a.quiet_days === 1 ? '' : 's'} after` : ' overnight'} · ${pct(a.from)}% → ${pct(a.to)}%`],
     sample_elevated_floor: a => ['danger', 'microscope', `sample elevated · held ≥ ${pct(a.to)}%`],
     sample_dry_floor:      a => ['warn', 'microscope', `sample elevated, dry weather · ≥ ${pct(a.to)}%`],
-    sample_clean_cap:      a => ['ok', 'microscope', `complete lab panels below limits · ${pct(a.from)}% → ${pct(a.to)}%`],
+    sample_clean_cap:      a => ['ok', 'microscope', `sample clean · ${pct(a.from)}% → ${pct(a.to)}%`],
     flag_hold:             a => ['danger', 'octagon-alert', `discharge advisory still posted here · held ≥ ${pct(a.to)}%`],
     // link_zone_v1 (A7): a station's CSO flag enters at its beaches; the basin's other beaches rise to how often they discharge together
     overflow_observed:     a => ['danger', 'octagon-alert', `discharge flagged here · ${pct(a.from)}% → ${pct(a.to)}%`],
@@ -373,26 +378,13 @@ function basinRuleBadge(basin, a) {
 }
 // every live-rule badge that touches a zone: its basins' stage-1 rules and its groups' stage-2 rules
 function liveBadgesZone(day, zk) {
+    if (currentMode === 'live') return '';  // badges below are for historical replay only
     const live = day.live_corrections || {}; const out = [];
     const groups = ZONE_GROUPS[zk] || [];
     const basins = new Set(groups.map(g => Object.keys(ZONE_GROUPS_BY_BASIN).find(b => (ZONE_GROUPS_BY_BASIN[b] || []).includes(g))).filter(Boolean));
-    const rules = (live.stage1_by_zone || {})[zk] || live.stage1 || {};
+    const rules = live.stage1 || {};
     for (const b of basins) { const a = rules[b]; if (a) out.push(basinRuleBadge(b, a)); }
     for (const g of groups) { const a = (live.groups || {})[g]; if (a) out.push(ruleBadge(a.rule, a)); }
-    for (const g of groups) {
-        const evidence = (day.sample_evidence || {})[g];
-        if (!evidence) continue;
-        const stations = evidence.stations || [];
-        const failed = stations.filter(s => s.failure_date);
-        const complete = stations.filter(s => s.complete).length;
-        const label = failed.length
-            ? `Lab exceedances: ${failed.map(s => s.name).join(', ')} · ${complete}/${stations.length} panels complete`
-            : evidence.clean_eligible ? `All ${stations.length} station panels below limits · sampled ${stations[0].date}`
-            : `Lab evidence incomplete or advisory unresolved · ${complete}/${stations.length} panels complete`;
-        const detail = stations.map(s => `${s.name}: ${s.date || 'no sample date'}, ${s.state}${s.pending.length ? ', pending ' + s.pending.join(', ') : ''}${s.failure_date && s.failure_date !== s.date ? ', unresolved exceedance from ' + s.failure_date : ''}${s.advisory ? ', advisory posted' : ''}; ` +
-            Object.entries(s.indicators).map(([code, vals]) => `${code}: ${vals.map(v => v.raw + ' (' + v.source + ')').join(', ')}`).join('; ')).join('\n');
-        out.push(`<details class="lab-evidence"><summary>${badge(failed.length ? 'warn' : 'muted', 'microscope', label)}</summary><div style="white-space:pre-line;text-align:left;font-size:0.85em;padding:8px">${esc(detail)}</div></details>`);
-    }
     return out.join('');
 }
 const pct = p => Math.round((p || 0) * 100);
@@ -412,7 +404,6 @@ const lineName = t => { const r = riskInfo(t); return r.label + (r.rank < RISK_L
 // Zone risk for a prediction day: server field, else worst of its groups,
 // else worst of its basins (old cached snapshots).
 function zonesOf(day) {
-    day = eff(day);
     if (day.zones && Object.keys(day.zones).length) return day.zones;
     const out = {};
     for (const zk of ZONE_ORDER) {
@@ -437,23 +428,18 @@ function rainSourceLabel(day) {
 
 // ─── state / mode / view ────────────────────────────────────────────────────
 let currentMode = 'live', currentView = 'zones', current = null;
-// Live corrections (live_v2): the payload carries the corrected numbers and, under `plain`, the model alone.
-// The toggle swaps which one every renderer reads — no refetch, no recompute.
+// Only the SewerCast comparison switches. Current status stays visible.
 let showLiveCorrections = true, lastLiveData = null;
-function eff(day) {
-    if (!day || showLiveCorrections || !day.plain) return day;
-    return { ...day, predictions: day.plain.predictions, impact_groups: day.plain.impact_groups, zones: day.plain.zones,
-             discharge_probs_live: null, observed_cso: [], live_corrections: day.live_corrections ? { ...day.live_corrections, stage1: {}, stage1_by_zone: {}, groups: {} } : null };
-}
 function renderLiveToggle(info) {
     const wrap = document.getElementById('liveToggle'), btn = document.getElementById('liveBtn');
     if (!wrap || !btn) return;
-    if (!info || currentMode !== 'live') { wrap.style.display = 'none'; return; }
+    if (!info || currentMode !== 'live' || currentView !== 'basins') { wrap.style.display = 'none'; return; }
     wrap.style.display = 'inline-flex';
-    const v = (info.version || 'live_v2').replace(/^live_/, '');   // live_v1 → v1
-    if (info.enabled === false) { btn.className = ''; btn.disabled = true; btn.innerHTML = `${ic('satellite-dish')} Live corrections ${esc(v)}: off (${esc(info.source || 'server')})`; return; }
-    btn.disabled = false; btn.className = showLiveCorrections ? 'active' : '';
-    btn.innerHTML = `${ic('satellite-dish')} Live corrections ${esc(v)}: ${showLiveCorrections ? 'on' : 'off — model alone'}`;
+    btn.disabled = info.enabled === false;
+    const active = !btn.disabled && showLiveCorrections;
+    btn.className = active ? 'active' : '';
+    btn.setAttribute('aria-pressed', String(active));
+    btn.innerHTML = ic('satellite-dish') + (active ? ' Local reports on' : ' Model only');
 }
 function toggleLiveCorrections() { showLiveCorrections = !showLiveCorrections; if (lastLiveData && currentMode === 'live') renderLive(lastLiveData); }
 
@@ -504,6 +490,7 @@ function setMode(mode) {
 }
 function setView(view) {
     currentView = view;
+    renderLiveToggle(lastLiveData && lastLiveData.live_corrections);
     document.getElementById('viewZones').className = view === 'zones' ? 'active' : '';
     document.getElementById('viewBasins').className = view === 'basins' ? 'active' : '';
     if (current && current.selected) selectDay(current.selected);
@@ -512,6 +499,19 @@ document.getElementById('datePicker').addEventListener('change', () => { if (cur
 
 async function getJSON(url) { const r = await fetch(url); return r.json(); }
 
+let beachExpiry;
+function watchBeachStatus(data) {
+    const label = document.getElementById('beachChecked');
+    clearTimeout(beachExpiry);
+    label.textContent = data.beach_checked_at ? 'Checked ' + new Date(data.beach_checked_at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Los_Angeles'}) + ' PT' : '';
+    if (data.beach_expires_in > 0) beachExpiry = setTimeout(() => {
+        data.beach_status = [];
+        label.textContent = '';
+        if (currentMode !== 'live') return;
+        renderBeaches([]);
+        if (current && current.selected) selectDay(current.selected);
+    }, data.beach_expires_in * 1000);
+}
 let loadSeq = 0;   // a quick mode/date change must not let an older, slower response render last
 async function loadData() {
     const banner = document.getElementById('riskBanner');
@@ -520,6 +520,7 @@ async function loadData() {
         if (currentMode === 'live') {
             const data = await getJSON('/forecast/api/data');
             if (seq !== loadSeq) return;
+            watchBeachStatus(data);
             if (data.error && !Object.keys(data.predictions || {}).length) {
                 showPanels({ beaches: true });
                 renderBeaches(data.beach_status || []);
@@ -619,12 +620,24 @@ function stage3Zones(day) {
 }
 function stage3Note(day) {
     const count = Object.keys(stage3Zones(day)).length;
-    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot produced with those scores; reloading this page cannot add them. ') + 'Stage 3 maps the selected day’s combined sewer discharge risk to beach zones using historical outfall patterns. With live corrections on, a new SFPUC discharge advisory sets only the affected zone to 100% on the day it first appears. A continuing advisory stays visible without changing the next day’s score. SewerCast excludes lingering effects and lab results.';
+    return (count === 4 ? '' : count ? 'Partial data: ' + count + ' of 4 beach zones available. ' : 'This snapshot has no usable Stage 3 beach-zone scores. SewerCast needs a snapshot produced with those scores; reloading this page cannot add them. ') + 'Stage 3 maps the selected day’s combined sewer discharge risk to beach zones using historical outfall patterns. With local reports on, a new SFPUC discharge advisory sets only the affected zone to 100% on the day it first appears. A continuing advisory stays visible without changing the next day’s score. SewerCast excludes lingering effects and lab results.';
 }
 function forecastRisk(day) {
     if (currentView !== 'basins') return worstZone(day);
     const values = Object.values(stage3Zones(day));
     return values.length === ZONE_ORDER.length ? Math.max(...values) : null;
+}
+let labExpiry;
+function watchLabs(data) {
+    clearTimeout(labExpiry);
+    const labs = data.lab_evidence;
+    if (!labs || labs.expires_in == null) return;
+    // Expire early readings even if the next poll stalls or the tab goes offline.
+    labExpiry = setTimeout(() => {
+        if (lastLiveData !== data || currentMode !== 'live') return;
+        data.lab_evidence = labs.published_only || {state:'stale', zones:{}};
+        if (current && current.selected) selectDay(current.selected);
+    }, labs.expires_in * 1000);
 }
 function renderLive(data) {
     const preds = data.predictions || {};
@@ -633,6 +646,7 @@ function renderLive(data) {
     if (!days.length) { setBanner(null, { eyebrow: forecastTitle(), sub: 'Forecast is being computed.' }); return; }
     const today = days.find(d => d.is_today) || days[0];
     lastLiveData = data;
+    watchLabs(data);
     if (data.model) SERVED_NAME = data.model.name || SERVED_NAME;   // the served set's descriptor (model stamp): its name for the copy
     renderLiveToggle(data.live_corrections);
     const refreshEl = document.getElementById('refreshInfo');
@@ -641,12 +655,9 @@ function renderLive(data) {
     const stamp = data.last_refresh && !/([+-]\d\d:?\d\d|Z)$/.test(data.last_refresh) ? data.last_refresh + 'Z' : data.last_refresh;
     refreshEl.textContent = stamp ? 'Last updated: ' + new Date(stamp).toLocaleTimeString() + ' · auto-refreshes every 30 min'
                           + (data.stale_note ? ' · ' + data.stale_note : '') : '';
-    const lab = data.sample_evidence_status;
-    if (lab) refreshEl.textContent += lab.state === 'current'
-        ? ' · lab feed checked ' + new Date(lab.checked_at).toLocaleTimeString() + ' · lab updates checked every minute'
-        : ' · early lab feed unavailable; clean-sample reductions withheld';
     showPanels({ beaches: true });
 
+    const selectedDate = current && current.mode === 'live' && current.selected && current.selected.date;
     current = { mode: 'live', days, byDate: preds };
     const timeline = document.getElementById('timeline');
     timeline.innerHTML = '';
@@ -667,7 +678,7 @@ function renderLive(data) {
         card.onclick = () => selectDay(day);
         timeline.appendChild(card);
     });
-    selectDay(today);
+    selectDay(days.find(d => d.date === selectedDate) || today);
     renderBeaches(data.beach_status || []);
 }
 
@@ -738,7 +749,7 @@ function renderBanner(day) {
 // the verdict badge.
 function stage3Observations(day, zone) {
     const events = (day.stage3_observations || {})[zone];
-    return showLiveCorrections && day.date && Array.isArray(events)
+    return showLiveCorrections && day.is_today && day.date && Array.isArray(events)
         ? events.filter(e => e && e.date === day.date && e.evidence === 'sfpuc_advisory_onset') : [];
 }
 function stage3ObservedZones(day) {
@@ -768,10 +779,42 @@ function renderStage3Cards(day) {
             <div class="status-line">${currentDischargeBadge(day, key)}</div></div>`;
     }).join('');
 }
+const labNames = {ENTERO:'Enterococcus', COLI_FECAL:'Fecal coliform', COLI_TOTAL:'Total coliform', COLI_E:'E. coli'};
+function labPanel(day, key) {
+    if (!day.is_today || currentMode !== 'live') return '';
+    const labs = (lastLiveData || {}).lab_evidence;
+    if (!labs) return '';
+    const zone = (labs.zones || {})[key];
+    if (!zone) return '<div class="lab-panel">Lab results unavailable</div>';
+    const c = zone.counts;
+    const dates = [...new Set(zone.stations.map(p => p.date).filter(Boolean))];
+    const counts = [['elevated','elevated'], ['below_limits','below limits'], ['partial','pending'], ['unavailable','unavailable']]
+        .filter(([k]) => c[k]).map(([k,label]) => c[k] + ' ' + label).join(' · ');
+    const title = c.partial ? 'Lab results arriving' : c.elevated && c.below_limits ? 'Mixed lab results' : 'Latest lab results';
+    const checked = labs.state === 'current' && labs.checked_at
+        ? 'Early SFPUC getCSV checked ' + new Date(labs.checked_at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Los_Angeles'}) + ' PT'
+        : 'Early SFPUC results unavailable';
+    const stations = zone.stations.map(p => {
+        const values = Object.entries(p.indicators).map(([code, rows]) =>
+            esc(labNames[code] || code) + ' ' + rows.map(v => esc(v.raw) + (v.source === 'getcsv' ? ' (getCSV)' : ' (DataSF)')).join(', '));
+        const pending = p.pending.map(code => labNames[code] || code);
+        const verdict = {elevated:'Elevated', below_limits:'Below limits', partial:'Pending', unavailable:'No recent sample'}[p.state];
+        return '<li><b>' + esc(p.name) + '</b> · ' + esc(verdict) + (p.date ? ' · ' + esc(p.date) : '') +
+            (values.length ? '<small>' + values.join(' · ') + '</small>' : '') +
+            (p.date && pending.length ? '<small>Awaiting ' + esc(pending.join(', ')) + '</small>' : '') +
+            (p.uncertain ? '<small>Reported range is inconclusive</small>' : '') +
+            (p.previous_elevated ? '<small>Earlier elevated result on ' + esc(p.previous_elevated) + '</small>' : '') + '</li>';
+    });
+    const sampled = dates.length === 1 ? 'Sampled ' + esc(dates[0]) + ' · ' : dates.length ? 'Sample dates vary · ' : '';
+    return '<details class="lab-panel" data-lab="' + esc(key) + '"><summary>' + title +
+        '<span class="' + (c.elevated ? 'high-result' : '') + '">' + esc(counts) + '</span><small>' + sampled + esc(checked) +
+        (labs.datasf_available ? '' : ' · DataSF unavailable') + '</small></summary>' +
+        '<ul>' + stations.join('') + '</ul><small>MPN per 100 mL · Lab results do not change the model score.</small></details>';
+}
 function renderPredictionCards(day, actual) {
     if (current.mode === 'live' && currentView === 'basins') { renderStage3Cards(day); return; }
-    day = eff(day);
     const el = document.getElementById('detail');
+    const expanded = new Set(Array.from(el.querySelectorAll('[data-lab][open]'), node => node.dataset.lab));
     el.innerHTML = '';
     if (currentView === 'zones') {
         const zr = zonesOf(day);
@@ -787,8 +830,11 @@ function renderPredictionCards(day, actual) {
                 <div class="basin-detail">Model risk score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
                 <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
                 <div class="status-line">${currentDischargeBadge(day, zk)}</div>
+                ${labPanel(day, zk)}
                 ${liveBadgesZone(day, zk) ? '<div class="status-line">' + liveBadgesZone(day, zk) + '</div>' : ''}
                 ${actual ? verdictLine(p, actual.zones && actual.zones[zk]) : ''}`;
+            const panel = card.querySelector('[data-lab]');
+            if (panel && expanded.has(zk)) panel.open = true;
             el.appendChild(card);
         }
     } else {
@@ -1598,7 +1644,7 @@ function setRiskLine(v) {
 
 // ─── boot ───────────────────────────────────────────────────────────────────
 if (location.hash === '#check') setMode('check'); else if (location.hash === '#cso') setMode('cso'); else loadData();   // /forecast#check opens the Model check (About's Go deeper row links there)
-setInterval(() => { if (currentMode === 'live' && !document.hidden) loadData(); }, 60000);
+setInterval(() => { if (currentMode === 'live') loadData(); }, 60000);
 </script>
 <script src="{{ asset('sample_popover.js') }}" defer></script>
 <script src="{{ asset('tables.js') }}" defer></script>

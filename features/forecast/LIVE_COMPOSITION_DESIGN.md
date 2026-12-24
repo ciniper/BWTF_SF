@@ -1,3 +1,32 @@
+# Public live policy · local_onset_v1
+
+Water Quality uses the unadjusted model for every zone and day, including the
+seven-day rain and volume history. A new SFPUC station transition into a discharge
+advisory sets only its own zone to 100% in SewerCast on its Pacific reporting day.
+The map shows the current posting independently. Neither a continuing sign nor
+an absent sign establishes whether sewage is flowing.
+
+The public path never backdates a report, changes volume, applies a hold or a
+quiet-day discount, or uses sample floors or caps. The live switch controls only
+the local SewerCast override. Today and Forecast read the same model values.
+The model stamp records `correction_policy` separately from the trained lineup.
+Read-time observations never rewrite checkpoints. The existing model engine
+still computes the prior rule set. New snapshots isolate its results under
+`experimental` for paired analysis. The API strips that field. Model checks and
+historical replays continue to use their original protocols.
+
+## Live lab evidence
+
+The Forecast response adds the latest station panels separately from model days.
+The existing collector supplies early getCSV readings for six minutes after a
+successful check. Published DataSF values win per station, date and indicator.
+The display reads a 30-day DataSF window, cached for three minutes per process.
+A later pending collection cannot borrow values from a prior day. Results and
+their source labels expire independently of the weather and advisory clocks.
+Neither feed is used to revise scores or saved grading snapshots.
+
+---
+
 # Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
 
 **Status (2026-09-26, later the same day): §2–§4 are built as `src/models/live_rules.py` (version `live_v1`, "live corrections" — not a third stage: edits before and after stage 2), wired
@@ -49,25 +78,19 @@ Read: in the East a clean sample during a discharge tail is followed by an eleva
 a single clean bottle is weak evidence of recovery there. On the Westside an elevated result rarely repeats.
 (The "otherwise / clean → elevated" cells are resamples that followed a clean routine sample; small n.)
 
-## 2. Local discharge advisories
+## 2. Upgrade on a confirmed CSO
 
-- **SewerCast.** Start with the unadjusted same-day zone model. With live corrections enabled, a station
-  transition into a discharge advisory sets only its zone to 100% on the Pacific date of the transition.
-  The observation is an advisory report. It cannot establish that flow is still active.
-- **Water Quality Forecast.** Use the normal model and geographic split. When applying the existing
-  basin upgrade to 100%, include only reports in the target zone for basins spanning multiple zones.
-  Baker & China and Ocean Beach share rain inputs but keep independent event histories. Apply the same
-  restriction to the previous-day anchor, persistence, lab eligibility and displayed correction notes.
-  The local water quality score still depends on the modeled outfall share and lingering effects.
-  The offline basin-wide reference remains available for historical comparisons.
+- **Onset day → p = 1** for the basin, as now. Rationale: 67% of onsets sit within a day of a filed discharge,
+  and the cost of an under-call on a real discharge day is the higher one.
 - **Anchor the day before too.** Because the feed onset lags the filed date by a day in 10 of 16 archive cases,
   a flag first seen on day D most likely means a discharge on D−1. Proposal: on onset, set p(D−1) = 1 as well
   when the model had p(D−1) ≥ 0.25 or ≥ 0.25" fell on D−1; otherwise leave D−1 alone. The replay (§5) decides
   whether this helps.
-- **Continuing advisories.** Show the active advisory separately. Its duration alone cannot establish a new
-  discharge, a larger original event, or a minimum water quality score. Keep the estimated event volume
-  and let the usual persistence curve and each day's modeled discharge risk determine the score.
-  Historical replays can opt into the former volume and floor rules explicitly.
+- **Continuing flag days are not new discharges.** Do not set p = 1 again on D+1, D+2 while the flag stays up
+  (that would compose several phantom events). Treat a persisting flag as stage 2 evidence instead: hold the
+  group's risk at no less than the large-event curve's value for that day-since-onset while the flag is up.
+- **Size.** The feed carries no volume. Use the volume head's prediction; if the flag persists two days or
+  more, use the large-event curve (large events post longer).
 
 ## 3. Downgrade when an expected CSO did not appear
 
@@ -129,7 +152,7 @@ primary ruler (discharge days + samples) and on postings:
 | (b) + CSO upgrade | onset day p = 1, as served (and the D−1 anchor as a sub-variant) |
 | (c) + downgrade | §3 posterior on unflagged expected days, bayside only |
 | (d) + samples | §4 floors and caps |
-| (e) + persisting flag | Historical comparison only. Both duration adjustments are off by default. |
+| (e) + persisting flag | §2 hold while the flag stays up |
 
 Eras with flag data: **Mar 2016 → Jan 2017** (the archive: 55 active-CSO snapshots, 153 with posted stations)
 and **Aug 2026 →** (the watcher's alert_log). BeachWatch postings and the samples cover both. Report per zone:

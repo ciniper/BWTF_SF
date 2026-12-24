@@ -44,8 +44,8 @@ Variants (§3.5):
     plain           no observation
     basin_swap      live_v2 exactly (the incumbent): p_b = 1 on an onset, then the
                     split, with every other live_v2 rule (the previous-day anchor,
-                    the no-flag downgrade and the sample floor and cap),
-                    replayed day by day through compose_v2's
+                    the no-flag downgrade, the large-event volume, the sample floor
+                    and cap, the flag hold), replayed day by day through compose_v2's
                     GEO_V1 adapter. tests/test_stages_s5.py pins it to
                     replay_live.per_day_risks day by day, on the archive feed and
                     over a degraded feed's whole era.

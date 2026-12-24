@@ -218,7 +218,8 @@ def served_weather_model() -> str:
 
 
 def _rules(input_rules) -> tuple:
-    """The input rules as a tuple: none, gauge_outage_v1, or gauge_outage_v2 (v1's runs, filled from MRMS; Part B 40)."""
+    """The input rules as a tuple: none, gauge_outage_v1, gauge_outage_v2 (v1's runs, filled from MRMS; Part B 40) or
+    gauge_outage_v3 (v1's runs, SF Oceanside's filled from SFPUC's own SMR total for the gauge, then MRMS)."""
     rules = tuple(input_rules or ())
     bad = [r for r in rules if r not in RF.INPUT_RULES_KNOWN]
     if bad:
@@ -520,6 +521,9 @@ def _combine(vals: pd.DataFrame, source: str, rules: tuple = ()) -> pd.Series:
     reproduces rain_series on the whole record, exactly. A dead-gauge day the issue day cannot yet call an outage
     holds its filed 0.00, not a blank, so MRMS never fills it (the issue day did not know)."""
     if RF.GAUGE_OUTAGE_V2["name"] in rules:
+        vals = T4.fill_from_mrms(vals, list(T.GAUGE_SERIES))[0]
+    if RF.GAUGE_OUTAGE_V3["name"] in rules:                          # the gauge's own SMR total first, then MRMS
+        vals = T4.fill_from_smr(vals, list(T.GAUGE_SERIES))[0]
         vals = T4.fill_from_mrms(vals, list(T.GAUGE_SERIES))[0]
     if source == T.MEAN_SERIES:
         return vals[list(T.GAUGE_SERIES)].mean(axis=1).fillna(0.0)

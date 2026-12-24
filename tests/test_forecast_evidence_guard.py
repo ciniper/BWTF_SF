@@ -1,64 +1,93 @@
-"""Production evidence guards, including the recorded November 20 failure."""
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+"""The same unmodified model score survives old caches, rollovers and feed outages."""
+import copy
 import json
-import unittest
-from datetime import date, timedelta
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+import pytest
 from unittest.mock import patch
-import pandas as pd
-from features.forecast import live_dashboard as ld
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app import landing
+from features.forecast import live_policy, page
+
+NOW = datetime(2026, 11, 21, 7, 58, tzinfo=timezone.utc)
 FIXTURE = json.loads((Path(__file__).parent / 'fixtures/nov20_getcsv_batches.json').read_text())
 
-class EvidenceGuardTests(unittest.TestCase):
-    def engine(self):
-        eng = ld.LiveData.__new__(ld.LiveData)
-        eng._live_corrections_enabled = lambda: (True, 'test')
-        eng._watcher_health = lambda: {'ok': True, 'mode': 'live'}
-        eng._cso_flag_days = lambda *args: {}
-        eng._sample_flags = lambda *args: {}
-        eng._feed_sample_flags = lambda *args: {}
-        return eng
 
-    def context(self, eng):
-        day = date(2026, 11, 20)
-        dates = [day - timedelta(days=1), day]
-        return eng._live_context({'avg': pd.DataFrame({'precip_inches': [0., 0.]})},
-                                 [{'westside': .1}] * 2, [{'westside': 1.}] * 2, dates, {}, day)
+@pytest.fixture(autouse=True)
+def no_lab_network():
+    with patch.object(page.sample_evidence, "read", return_value=None):
+        yield
 
-    def test_recorded_cso_and_unsampled_rows_cannot_be_clean(self):
-        class DB:
-            def is_configured(self): return True
-            def select(self, *args): return FIXTURE['map_days']
-        with patch.object(ld, '_supabase', DB()):
-            flags = ld.LiveData.__new__(ld.LiveData)._feed_sample_flags(date(2026, 11, 18), date(2026, 11, 20))
-        self.assertNotIn(False, flags.values())
-        self.assertNotIn(('Ocean Beach', date(2026, 11, 19)), flags)
 
-    def test_partial_datasf_cannot_clear_sibling_posting(self):
-        eng = self.engine()
-        key = ('Ocean Beach', date(2026, 11, 19))
-        eng._sample_flags = lambda *args: {key: False}
-        eng._feed_sample_flags = lambda *args: {key: True}
-        self.assertIs(self.context(eng)['samples'][key], True)
-        eng._feed_sample_flags = lambda *args: {}
-        self.assertNotIn(key, self.context(eng)['samples'])
+def row():
+    predictions = {}
+    for i, key in enumerate(("2026-11-20", "2026-11-21")):
+        predictions[key] = dict(date=key, is_today=i == 0, day_offset=i, zones={"ocean": .45, "east": .8},
+            live_corrections={"groups": {"Ocean Beach": {"rule": "sample_clean_cap"}}},
+            stage3_zones={"ocean": .73, "baker_china": .74}, observed_cso=["westside"],
+            plain={"zones": {"ocean": .78 - i * .3, "east": .15}, "stage3_zones": {"ocean": .3, "baker_china": .2}})
+    return {"generated_at": NOW.isoformat(), "snapshot": {"predictions": predictions,
+            "beach_status": [{"source": "OCEAN#19_SL", "has_cso": True}]}}
 
-    def test_baker_flag_cannot_raise_either_westside_group(self):
-        eng = self.engine()
-        eng.beach_status = [{'source': 'OCEAN#16_SL', 'has_cso': True},
-                            {'source': 'OCEAN#19_SL', 'has_cso': False}]
-        context = self.context(eng)
-        day = date(2026, 11, 20)
-        self.assertEqual(context['flag_groups'], {day: {'Baker-China'}})
-        risks = {'Ocean Beach': .421, 'Baker-China': .202}
-        adjusted, notes = ld._lr.adjust_groups(risks, risks, {}, day, {}, {},
-            {day-timedelta(days=2): {'westside'}}, {day: {'westside'}},
-            {'Ocean Beach': 'ocean', 'Baker-China': 'baker_china'},
-            {g: 'westside' for g in risks}, lambda g,k: .692 if g == 'Ocean Beach' else .251,
-            flag_groups=context['flag_groups'])
-        self.assertEqual(adjusted, risks)
-        self.assertEqual(notes, {})
 
-if __name__ == '__main__': unittest.main()
+def test_fresh_expired_and_missing_status_are_independent_of_both_scores():
+    cache = row()
+    original = copy.deepcopy(cache)
+    stations = [SimpleNamespace(station_id=x["station_id"], station_name=x["raw_last"]["stationname"],
+                                status="posted", has_cso=False) for x in FIXTURE["map_days"]]
+    with patch.object(page, "_read_row", return_value=cache), patch.object(page, "_utcnow", return_value=NOW), \
+         patch.object(live_policy, "onsets", return_value={"4608"}), patch.object(page.feed, "read") as read:
+        for age in (0, 899, 900, -1, None):
+            read.return_value = None if age is None else SimpleNamespace(
+                stations=stations, checked_at=NOW - timedelta(seconds=age))
+            out = page._with_meta(cache["snapshot"], NOW)
+            assert bool(out["beach_status"]) == (age in (0, 899))
+            today = out["predictions"]["2026-11-20"]
+            assert today["stage3_zones"] == {"ocean": .3, "baker_china": 1.}
+            assert today["zones"] == {"ocean": .78, "east": .15}
+            assert landing._forecast_risks()["zones"] == {"ocean": 78, "east": 15}
+            assert "groups" not in today["live_corrections"]
+            assert page._fingerprint(out) != page._fingerprint(cache["snapshot"])
+    assert cache == original
+
+
+def test_pacific_midnight_and_expiry_are_consistent():
+    cache = row()
+    with patch.object(page, "_read_row", return_value=cache), patch.object(page.feed, "read", return_value=None), \
+         patch.object(live_policy, "onsets", return_value=set()), patch.object(page, "_utcnow") as clock:
+        clock.return_value = NOW + timedelta(minutes=2)
+        out = page._with_meta(cache["snapshot"], NOW)
+        assert list(out["predictions"]) == ["2026-11-21"]
+        assert out["predictions"]["2026-11-21"]["stage3_zones"]["baker_china"] == .2
+        assert landing._forecast_risks()["zones"]["ocean"] == 48
+        assert "48%" in landing._fact_forecast()
+        clock.return_value = NOW + timedelta(hours=4)
+        assert page._with_meta(cache["snapshot"], NOW)["forecast_expired"]
+        assert not landing._forecast_risks() and not landing._fact_forecast()
+
+
+def test_refresh_records_a_fixed_comparison_but_re_reads_only_change_the_display():
+    raw = row()["snapshot"]
+    raw["live_corrections"] = {"enabled": True, "version": "live_v2"}
+    for model in ("icon", "ecmwf"):
+        raw["model"] = {"name": model, "weather_model": model}
+        engine = SimpleNamespace(LIVE=SimpleNamespace(refresh=lambda: None, get_snapshot=lambda: raw))
+        with patch.object(page, "_engine", engine), patch.object(page, "_cache_writable", return_value=True), \
+             patch.object(page, "_store_snapshot", return_value=True) as write, patch.object(page, "_record_history") as history, \
+             patch.object(page, "_record_change"), patch.object(page, "_mirror_samples"), patch.object(page, "_poll_deliveries"), \
+             patch.object(page, "_utcnow", return_value=NOW), patch.object(page.feed, "read", side_effect=TimeoutError), \
+             patch.object(live_policy, "onsets", side_effect=[set(), {"4608"}]):
+            body = json.loads(page._compute_and_store({}, NOW)[2])
+        frozen = history.call_args.args[0]
+        assert frozen == write.call_args.args[0]
+        assert frozen["model"]["weather_model"] == model
+        key = "2026-11-20"
+        assert frozen["experimental"]["days"][key]["zones"]["ocean"] == .45
+        assert frozen["predictions"][key]["zones"]["ocean"] == body["predictions"][key]["zones"]["ocean"] == .78
+        assert frozen["predictions"][key]["stage3_zones"]["baker_china"] == .2
+        assert body["predictions"][key]["stage3_zones"] == {"ocean": .3, "baker_china": 1.}
+        assert "experimental" not in body and not body["beach_status"]
+        assert raw["predictions"][key]["zones"]["ocean"] == .45

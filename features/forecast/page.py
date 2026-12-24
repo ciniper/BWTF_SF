@@ -32,6 +32,8 @@ from pathlib import Path
 
 from flask import render_template
 
+from features.forecast import live_policy, sample_evidence
+from features.today.feed import EXPIRE, feed
 from shared import supabase as sb
 from shared.clock import now_utc, today_pacific
 
@@ -198,6 +200,8 @@ def _fingerprint(snap: dict) -> str:
         days[key] = {
             "zones": {k: round(float(v), 3) for k, v in (d.get("zones") or {}).items()},
             "basins": {k: round(float(v), 3) for k, v in (d.get("discharge_probs") or {}).items()},
+            "sewercast": d.get("stage3_zones"),
+            "observations": d.get("stage3_observations"),
             "rules": rules,
             "rain": round(float(d.get("rain_inches") or 0) / 0.05) * 0.05,
         }
@@ -250,7 +254,7 @@ def _poll_deliveries() -> int:
         return -1
 
 
-def _with_meta(snap: dict | None, generated_at: datetime | None,
+def _forecast_meta(snap: dict | None, generated_at: datetime | None,
                refreshing: bool = False, stale_note: str | None = None) -> dict:
     out = dict(snap or {"last_refresh": None, "predictions": {},
                         "beach_status": [], "error": None, "thresholds": {}})
@@ -268,17 +272,40 @@ def _with_meta(snap: dict | None, generated_at: datetime | None,
         out["forecast_expired"] = True
         out["error"] = "No forecast updated within the last four hours is available. Please try again shortly."
         out.pop("stale_note", None)
-    if any(d.get("sample_model") for d in out.get("predictions", {}).values()):
-        from shared.sfpuc_live import read_evidence_snapshot
-        from features.forecast.sample_evidence import overlay_snapshot
-        out = overlay_snapshot(out, read_evidence_snapshot(now=_utcnow()), now=_utcnow())
     return out
 
 
-def display_snapshot(row):
-    """Shared final view for Today and Forecast, including lab freshness."""
+def cached_forecast(row):
+    """Today's score reader shares Forecast's age limit and Pacific-day policy."""
     row = row or {}
-    return _with_meta(row.get("snapshot"), _parse_ts(row.get("generated_at")))
+    out = _forecast_meta(row.get("snapshot"), _parse_ts(row.get("generated_at")))
+    return live_policy.public_snapshot(out, _utcnow())
+
+
+def _with_meta(snap, generated_at, refreshing=False, stale_note=None):
+    # Status is a short-lived, independently refreshed observation. Never use
+    # a 30-minute weather snapshot as evidence that a sign is still posted.
+    try:
+        check = feed.read(refresh=True)
+    except Exception:
+        check = None
+    now = _utcnow()
+    out = _forecast_meta(snap, generated_at, refreshing, stale_note)
+    out = live_policy.public_snapshot(out, now, live=bool(out.get("predictions")))
+    age = now - check.checked_at if check else None
+    valid = check and timedelta(0) <= age < EXPIRE
+    out["beach_status"] = live_policy.beach_rows(check.stations) if valid else []
+    out["beach_checked_at"] = _iso(check.checked_at) if valid else None
+    if any(day.get("is_today") for day in out["predictions"].values()):
+        try:
+            out["lab_evidence"] = sample_evidence.read(out["beach_status"])
+        except Exception:
+            out["lab_evidence"] = {"state": "unavailable", "zones": {}}
+    remaining = EXPIRE - (_utcnow() - check.checked_at) if valid else timedelta(0)
+    if remaining <= timedelta(0):
+        out.update(beach_status=[], beach_checked_at=None)
+    out["beach_expires_in"] = max(0, remaining.total_seconds())
+    return out
 
 
 def _memory_snapshot_fresh() -> bool:
@@ -304,6 +331,9 @@ def _compute_and_store(row, now: datetime):
             return _json(_with_meta(fallback, stored_at,
                                     stale_note="The refresh failed; showing the last stored forecast."))
         return _json(_with_meta(snap, _engine.LIVE.last_refresh))
+
+    # Apply Stage 5 once to the raw model pair before persisting any new scores.
+    snap = live_policy.checkpoint(snap, now)
 
     # The production host is the only writer — of the cache row AND of every
     # side job below. The request handlers already keep other hosts out, but a
