@@ -1,19 +1,31 @@
-# Public live policy · local_onset_v1
+# Public live policy · zone_advisory_v2
 
-Water Quality uses the unadjusted model for every zone and day, including the
-seven-day rain and volume history. A new SFPUC station transition into a discharge
-advisory sets only its own zone to 100% in SewerCast on its Pacific reporting day.
-The map shows the current posting independently. Neither a continuing sign nor
-an absent sign establishes whether sewage is flowing.
+Today and Forecast use the same local correction. A real SFPUC station
+transition into a sewage discharge advisory qualifies on its Pacific reporting
+day only if the previous day has observations for every station in the zone
+and no sewage advisory there. A continuing sign or another station joining on
+a later day cannot restart the correction. Routine bacterial postings and lab
+results never trigger it. The map shows current advisories separately. An
+advisory does not establish the timing, volume or duration of actual flow.
 
-The public path never backdates a report, changes volume, applies a hold or a
-quiet-day discount, or uses sample floors or caps. The live switch controls only
-the local SewerCast override. Today and Forecast read the same model values.
+On the first day, SewerCast and Water Quality both show 100% for the affected
+zone. Only the reporting beach groups receive the occurrence after the model's
+geographic split. For the next seven days Water Quality uses the existing
+volume estimates and decay curves for those groups. SewerCast returns to the
+model. No backdating, assumed volume, hold floor or quiet-day discount applies.
+The comparison switch shows the unadjusted model for both forecasts.
+
+The web adapter saves unrounded group inputs and verified advisory dates
+privately in the existing snapshot. A refresh can reuse verified dates through
+a temporary outage. Missing history cannot establish a new start. Older cached
+forecasts without the group inputs can apply the first-day override, with
+decay available after a fresh calculation. No schema change is needed.
+
 The model stamp records `correction_policy` separately from the trained lineup.
-Read-time observations never rewrite checkpoints. The existing model engine
-still computes the prior rule set. New snapshots isolate its results under
-`experimental` for paired analysis. The API strips that field. Model checks and
-historical replays continue to use their original protocols.
+Read-time observations never rewrite checkpoints. New snapshots isolate the
+former policy under `experimental` for paired analysis. The public API strips
+that field and the private inputs. Historical replays retain their original
+protocols.
 
 ## Live lab evidence
 

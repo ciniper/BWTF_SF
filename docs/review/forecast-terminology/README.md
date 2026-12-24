@@ -1,13 +1,16 @@
 # Forecast terminology and SewerCast review evidence
 
-All screenshots are **real local Chromium renders with synthetic fixture data**, not current beach conditions or production forecasts. Earlier iterations are retained for review; **05-final-stage3** is the first Stage 3 iteration; **06-combined-sewer-copy** is the current UI. No account pages, credentials, or private user data are included. `docs/**` is excluded from the Vercel function bundle.
+All screenshots are **real local Chromium renders with synthetic fixture data**, not current beach conditions or production forecasts. Earlier iterations are retained for review; **05-final-stage3** is the first Stage 3 iteration; **06-combined-sewer-copy** predates the local advisory correction. No account pages, credentials, or private user data are included. `docs/**` is excluded from the Vercel function bundle.
 
 ## Current behavior
 
 - Water Quality Forecast preserves Stage 4: same-day mapped discharge risk plus lingering effects. Other bacteria causes are outside scope; scores are not calibrated contamination probabilities or lab measurements.
-- SewerCast uses the model’s same-day beach-zone scores. A newly reported discharge advisory sets
-  only its own zone to 100% for that Pacific day with live corrections on. Current advisory status
-  stays separate. Water Quality Forecast retains the model score, including rainfall-driven lingering effects.
+- With local reports on, the first Pacific day of a sewage discharge advisory brings both scores
+  to 100% in the affected zone. SewerCast returns to the same-day model the next day. Water Quality
+  uses the original volume and decay curves for the affected beach groups for up to seven days.
+  Continuing signs and ordinary postings never restart the clock.
+- The current SFPUC sign and station lab results stay visible separately from the scores. Model only
+  shows the original forecast on both views.
 - Model Check: “Learn how the model works and see how its predictions compare with what happened.” Existing controls, observed day-by-day records, gauge rainfall, discharge volumes/sources, watcher badges and sample links remain accessible. `#cso` and `#check` remain intact.
 - Today headlines are unchanged. Its supporting link is now: **“SewerCast shows same-day discharge impact risk by beach zone.”** `/forecast#cso`.
 

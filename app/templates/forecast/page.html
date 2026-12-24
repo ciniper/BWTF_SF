@@ -122,6 +122,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .card-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 8px; min-height: 22px; }
 .status-line .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .status-line .badge svg { flex-shrink: 0; }
+.status-line .badge.local-impact { background: #f1edf9; color: #563688; }
 @media (max-width: 440px) {
     .secnav a { padding: 7px 8px; font-size: 12px; }
     .topbar .mark { min-width: 0; }
@@ -277,13 +278,13 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
     </div></div>
 </nav>
 <div id="forecastHead">
-{% call page_head("Water Quality Forecast", "What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?<span class='forecast-intro-note'>Effects from earlier discharges can linger. Other bacteria sources are outside scope. Risk levels summarize a model score, not measured bacteria or a calibrated chance of contamination.</span>", "today", "How this forecast works") %}
-<p><b>Two forecasts, different questions.</b> SewerCast shows same-day discharge impact risk by beach zone, using the model’s historical outfall mapping. Water Quality Forecast assigns a modeled risk level to each beach zone using same-day discharge likelihood and lingering effects from earlier discharges. Both update every 30 minutes. Its percentage is a model score used to assign a risk level, not a calibrated probability of contamination, a bacteria concentration or a measurement of the water.</p>
+{% call page_head("Water Quality Forecast", "What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?<span class='forecast-intro-note'>A new local sewage discharge advisory sets the zone’s score to 100% on day one. Its effect can linger for up to seven days. A continuing sign adds nothing. Scores do not measure bacteria or include other sources.</span>", "today", "How this forecast works") %}
+<p><b>Two forecasts, different questions.</b> SewerCast shows same-day discharge impact risk by beach zone, using the model’s historical outfall mapping. Water Quality Forecast assigns a modeled risk level to each beach zone using same-day discharge likelihood and lingering effects from earlier discharges. The weather model refreshes every 30 minutes. A new local advisory can change the displayed score between refreshes. These scores indicate risk levels. They do not measure bacteria or confirm current flow.</p>
 <p><b>Stage 1: how much rain?</b> Daily rainfall comes from NOAA's Downtown and Oceanside gauges; recent hourly observations and ICON weather forecasts supply the live forecast's inputs.</p>
 <p><b>Stage 2: will the combined sewer system discharge?</b> The current model uses daily rain, recent rain totals, the three-hour rain peak and south wind during rain to estimate discharge likelihood by basin. It was trained on the city's filed discharge records, including older reports from 2011. These basin probabilities feed the Stage 3 mapping shown in SewerCast.</p>
 <p><b>Stage 3: which beaches?</b> The model maps a basin's discharge chance to beach groups using the outfalls that post those beaches and the historical share of discharge days on which those outfalls discharged, grouped by estimated event size. This is a statistical mapping, not a simulation of currents or a direct observation at the beach. A new discharge advisory affects only the zone where it was reported. Ocean Beach and Baker &amp; China share a rainfall model, but each keeps its own advisory history.</p>
 <p><b>Stage 4: for how long?</b> Bacteria samples after past discharges inform how risk may linger, by beach group, event size and days since discharge. The beach forecast combines the same-day mapped discharge chance with lingering effects from the previous seven days. A discharge day counts as affected in this forecast; the percentage is not the probability of a particular lab result.</p>
-<p><b>Stage 5: local observations.</b> A new SFPUC discharge advisory sets that zone’s SewerCast score to 100% for the Pacific day it first appears. Switch to model only to see the original estimate. A continuing advisory stays visible and cannot tell us whether a discharge is still flowing. Water Quality always uses the model, including seven days of lingering effects. Advisory status and lab results are shown separately.</p>
+<p><b>Stage 5: local observations.</b> On the first Pacific day of a local SFPUC sewage discharge advisory, both scores reach 100% in that zone. Water Quality then uses the estimated discharge volume to model lingering effects for up to seven days. SewerCast returns to the same-day model. A sign left up or another station joining the advisory does not restart the clock. A new event requires a full day without a discharge advisory in that zone. Switch to Model only to see the original estimates. Lab results are displayed separately and never change the scores.</p>
 <p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
 <p><b>Reading the number.</b> SewerCast shows same-day mapped discharge impact scores; Water Quality Forecast also includes lingering effects. Both use a model risk scale, not a calibrated probability of contamination. The word with each percentage is a fixed risk level, the same on every page: {% for l in RISK_LEVELS.levels %}{{ l.label }} {{ l.lo }}–{{ l.hi }}%{{ ', ' if not loop.last else '.' }}{% endfor %} No alert reads this number: alerts follow what the city's beach map shows.</p>
 <p><b>Observed records.</b> Model check → Day by day → What happened keeps gauge rainfall, reported discharge volumes and sources, watcher postings and station sample links together, including days without model predictions.</p>
@@ -299,7 +300,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
         <button id="viewZones" class="active" onclick="setView('zones')"><svg class="ic"><use href="#i-map-pin"/></svg> Zones</button>
         <button id="viewBasins" onclick="setView('basins')"><svg class="ic"><use href="#i-building-2"/></svg> Basins</button>
     </span>
-    <span class="view-toggle" id="liveToggle" style="display:none" title="Include newly reported local discharge advisories in SewerCast for their first Pacific day.">
+    <span class="view-toggle" id="liveToggle" style="display:none" title="Compare local discharge advisory adjustments with the model alone.">
         <button id="liveBtn" class="active" onclick="toggleLiveCorrections()"><svg class="ic"><use href="#i-satellite-dish"/></svg> Local reports on</button>
     </span>
     <span class="historical-label" id="histLabel"></span>
@@ -386,7 +387,13 @@ function basinRuleBadge(basin, a) {
 }
 // every live-rule badge that touches a zone: its basins' stage-1 rules and its groups' stage-2 rules
 function liveBadgesZone(day, zk) {
-    if (currentMode === 'live') return '';  // badges below are for historical replay only
+    if (currentMode === 'live') {
+        const note = (day.water_quality_advisories || {})[zk];
+        if (!note || !showLiveCorrections) return '';
+        const label = note.dates.includes(day.date) ? 'New local discharge advisory'
+            : 'Lingering effect from local advisory on ' + note.dates.join(', ');
+        return badge('local-impact', 'satellite-dish', label + ' · ' + pct(note.from) + '% → ' + pct(note.to) + '%');
+    }
     const live = day.live_corrections || {}; const out = [];
     const groups = ZONE_GROUPS[zk] || [];
     const basins = new Set(groups.map(g => Object.keys(ZONE_GROUPS_BY_BASIN).find(b => (ZONE_GROUPS_BY_BASIN[b] || []).includes(g))).filter(Boolean));
@@ -412,6 +419,7 @@ const lineName = t => { const r = riskInfo(t); return r.label + (r.rank < RISK_L
 // Zone risk for a prediction day: server field, else worst of its groups,
 // else worst of its basins (old cached snapshots).
 function zonesOf(day) {
+    if (currentMode === 'live' && !showLiveCorrections && day.plain && day.plain.zones) return day.plain.zones;
     if (day.zones && Object.keys(day.zones).length) return day.zones;
     const out = {};
     for (const zk of ZONE_ORDER) {
@@ -436,12 +444,12 @@ function rainSourceLabel(day) {
 
 // ─── state / mode / view ────────────────────────────────────────────────────
 let currentMode = 'live', currentView = 'zones', current = null;
-// Only the SewerCast comparison switches. Current status stays visible.
+// Compare both forecasts with their original model scores. Status and labs stay visible.
 let showLiveCorrections = true, lastLiveData = null;
 function renderLiveToggle(info) {
     const wrap = document.getElementById('liveToggle'), btn = document.getElementById('liveBtn');
     if (!wrap || !btn) return;
-    if (!info || currentMode !== 'live' || currentView !== 'basins') { wrap.style.display = 'none'; return; }
+    if (!info || currentMode !== 'live') { wrap.style.display = 'none'; return; }
     wrap.style.display = 'inline-flex';
     btn.disabled = info.enabled === false;
     const active = !btn.disabled && showLiveCorrections;
@@ -453,7 +461,7 @@ function toggleLiveCorrections() { showLiveCorrections = !showLiveCorrections; i
 
 function renderPageIntro(view) {
     const copy = {
-        live: ['Water Quality Forecast', 'What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?', 'Effects from earlier discharges can linger. Other bacteria sources are outside scope. Risk levels summarize a model score, not measured bacteria or a calibrated chance of contamination.'],
+        live: ['Water Quality Forecast', 'What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?', 'A new local sewage discharge advisory sets the zone’s score to 100% on day one. Its effect can linger for up to seven days. A continuing sign adds nothing. Scores do not measure bacteria or include other sources.'],
         cso: ['SewerCast', 'What is the chance of a combined sewer discharge today?', 'Shown by beach zone using historical outfall patterns. Same-day discharges only, without lingering effects. Scores are not calibrated probabilities of contamination.'],
         check: ['Model Check', 'Learn how the model works and see how its predictions compare with what happened.', 'Choose model parts below to explore their scores. Open Day by day to compare predictions or browse discharge records and measured bacteria.']
     }[view];
@@ -606,7 +614,9 @@ function liveFacts(day, m) {
         if (future.length) {
             const peak = future.reduce((a, d) => worstZone(d) > worstZone(a) ? d : a, future[0]), pk = worstZone(peak), last = future[future.length - 1];
             // "rising" = the level goes up (Chase, 2026-10-01), not a fixed number of points
-            facts.push(riskInfo(pk).rank > riskInfo(m).rank ? 'rising to ' + pct(pk) + '% ' + esc(peak.label) : 'staying ' + (riskInfo(Math.max(m, pk)).rank === 0 ? 'low' : 'near ' + pct(Math.max(m, pk)) + '%') + ' through ' + esc(last.label));
+            if (riskInfo(pk).rank > riskInfo(m).rank) facts.push('rising to ' + pct(pk) + '% ' + esc(peak.label));
+            else if (riskInfo(Math.max(m, pk)).rank === 0) facts.push('staying low through ' + esc(last.label));
+            else facts.push('highest score after today is ' + pct(pk) + '% (' + esc(peak.label) + ')');
         }
     }
     return facts.join(' · ');
@@ -672,6 +682,7 @@ function renderLive(data) {
     days.forEach(day => {
         const m = forecastRisk(day), r = m == null ? { cls: '', color: 'var(--muted)' } : riskInfo(m);
         const observed = currentView === 'basins' && stage3ObservedZones(day).length > 0;
+        const adjusted = showLiveCorrections && Object.keys(day.water_quality_advisories || {}).length > 0;
         const card = document.createElement('div');
         card.className = 'day-card g-' + r.cls + (day.is_today ? ' today' : '');
         card.dataset.date = day.date;
@@ -679,9 +690,9 @@ function renderLive(data) {
             <div class="day-label ${day.is_today ? 'today-label' : ''}">${esc(day.label)}</div>
             <div class="day-rain">${ic('droplets')} <span class="amount">${fmtIn(day.rain_inches)}</span></div>
             <div class="day-prob" style="color:${r.color}">${m == null ? '—' : pct(m) + '%'}</div>
-            <div class="day-risk" style="color:${r.color}">${observed ? 'Observed' : m == null ? 'Unavailable' : r.label}</div>
+            <div class="day-risk" style="color:${r.color}">${observed ? 'Advisory' : m == null ? 'Unavailable' : r.label}</div>
             <div class="day-bar"><div class="day-bar-fill" style="width:${pct(m)}%;background:${r.color}"></div></div>
-            <div class="day-source">${observed ? 'Discharge reported' : currentView === 'basins' ? 'Same-day impact score' : 'Model risk score'}</div>
+            <div class="day-source">${observed ? 'First day' : currentView === 'basins' ? 'Same-day impact score' : adjusted ? 'Includes local reports' : 'Model risk score'}</div>
             <div class="day-source">${rainSourceLabel(day)}</div>`;
         card.onclick = () => selectDay(day);
         timeline.appendChild(card);
@@ -780,7 +791,7 @@ function renderStage3Cards(day) {
         const r = p == null ? { color: 'var(--muted)', label: 'Unavailable' } : riskInfo(p);
         return `<div class="basin-card" style="border-color:${r.color}">
             <div class="basin-name">${ic(ZONE_ICON[key])} ${esc(z.label)}</div>
-            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${observed ? 'Observed' : r.label}</span></div>
+            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${observed ? 'Advisory' : r.label}</span></div>
             <div class="basin-bar"><div class="basin-bar-fill" style="width:${p == null ? 0 : pct(p)}%;background:${r.color}"></div></div>
             <div class="basin-detail">${observed ? 'SFPUC discharge advisory first reported on this day at ' + observations.map(o => esc(o.name)).join(', ') : p == null ? 'No Stage 3 score available for this zone.' : 'Same-day modeled discharge impact score · No lingering effects'}</div>
             <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
@@ -829,17 +840,19 @@ function renderPredictionCards(day, actual) {
         for (const zk of ZONE_ORDER) {
             const z = ZONES.find(z => z.key === zk); if (!z) continue;
             const p = zr[zk] || 0, r = riskInfo(p);
+            const ruleBadges = liveBadgesZone(day, zk);
+            const adjusted = currentMode === 'live' && ruleBadges;
             const card = document.createElement('div');
             card.className = 'basin-card'; card.style.borderColor = r.color;
             card.innerHTML = `
                 <div class="basin-name">${ic(ZONE_ICON[zk])} ${esc(z.label)}</div>
                 <div class="basin-prob" style="color:${r.color}">${pct(p)}% <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${r.label}</span></div>
                 <div class="basin-bar"><div class="basin-bar-fill" style="width:${pct(p)}%;background:${r.color}"></div></div>
-                <div class="basin-detail">Model risk score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
+                <div class="basin-detail">${adjusted ? 'Advisory-adjusted score' : 'Model risk score'} · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
                 <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
                 <div class="status-line">${currentDischargeBadge(day, zk)}</div>
+                ${ruleBadges ? '<div class="status-line">' + ruleBadges + '</div>' : ''}
                 ${labPanel(day, zk)}
-                ${liveBadgesZone(day, zk) ? '<div class="status-line">' + liveBadgesZone(day, zk) + '</div>' : ''}
                 ${actual ? verdictLine(p, actual.zones && actual.zones[zk]) : ''}`;
             const panel = card.querySelector('[data-lab]');
             if (panel && expanded.has(zk)) panel.open = true;

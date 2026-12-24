@@ -160,13 +160,13 @@ class RecordedBatchTests(unittest.TestCase):
         from app import landing
         from features.forecast import page
         day = {"is_today": True, "date": "2026-11-20", "day_offset": 0, "zones": {"ocean": .45},
-               "plain": {"zones": {"ocean": .784}, "stage3_zones": {"baker_china": .32, "ocean": .42}}}
+               "plain": {"zones": {"ocean": .784, "baker_china": .32}, "stage3_zones": {"baker_china": .32, "ocean": .42}}}
         row = {"snapshot": {"predictions": {day["date"]: day}}, "generated_at": (NOW - timedelta(minutes=30)).isoformat()}
         original = copy.deepcopy(row)
         batches = [early_at(), passing(), dict(passing(), state="paused"), dict(passing(), state="unavailable"),
                    dict(passing(), checked_at=(NOW-timedelta(minutes=7)).isoformat())]
         with patch.object(page, "_read_row", return_value=row), patch.object(page.feed, "read", return_value=None), \
-             patch.object(page.live_policy, "onsets", return_value={"4608"}), patch.object(page, "_utcnow", return_value=NOW), \
+             patch.object(page.live_policy, "onsets", return_value={"2026-11-20": ["4608"]}), patch.object(page, "_utcnow", return_value=NOW), \
              patch.object(E, "now_utc", return_value=NOW), patch.object(E, "published_rows", return_value=[]), \
              patch.object(L, "read_evidence_snapshot") as read:
             for i, batch in enumerate(batches):
@@ -174,8 +174,8 @@ class RecordedBatchTests(unittest.TestCase):
                 body = json.loads(page.handle_data({}, b"")[2])
                 result = body["predictions"][day["date"]]
                 self.assertEqual(result["stage3_zones"], {"baker_china": 1, "ocean": .42})
-                self.assertEqual(result["zones"], {"ocean": .784})
-                self.assertEqual(landing._forecast_risks()["zones"]["ocean"], 78)
+                self.assertEqual(result["zones"], {"ocean": .784, "baker_china": 1.})
+                self.assertEqual(landing._forecast_risks()["zones"], {"ocean": 78, "baker_china": 100})
                 labs = body["lab_evidence"]
                 self.assertEqual(labs["zones"]["ocean"]["counts"]["elevated"], 2 if i == 0 else 0)
                 self.assertEqual(row, original)

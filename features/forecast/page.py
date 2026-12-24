@@ -53,8 +53,8 @@ def _load_engine():
     if _engine is not None or _engine_error is not None:
         return
     try:
-        import live_dashboard as ld  # constructs ld.LIVE = LiveData() (loads .pkl models)
-        _engine = ld
+        from features.forecast import public_engine
+        _engine = public_engine
     except Exception as exc:  # missing deps, missing models, etc.
         _engine_error = f"{type(exc).__name__}: {exc}"
 
@@ -202,6 +202,7 @@ def _fingerprint(snap: dict) -> str:
             "basins": {k: round(float(v), 3) for k, v in (d.get("discharge_probs") or {}).items()},
             "sewercast": d.get("stage3_zones"),
             "observations": d.get("stage3_observations"),
+            "advisories": d.get("water_quality_advisories"),
             "rules": rules,
             "rain": round(float(d.get("rain_inches") or 0) / 0.05) * 0.05,
         }
@@ -279,7 +280,7 @@ def cached_forecast(row):
     """Today's score reader shares Forecast's age limit and Pacific-day policy."""
     row = row or {}
     out = _forecast_meta(row.get("snapshot"), _parse_ts(row.get("generated_at")))
-    return live_policy.public_snapshot(out, _utcnow())
+    return live_policy.public_snapshot(out, _utcnow(), live=True)
 
 
 def _with_meta(snap, generated_at, refreshing=False, stale_note=None):
@@ -333,7 +334,7 @@ def _compute_and_store(row, now: datetime):
         return _json(_with_meta(snap, _engine.LIVE.last_refresh))
 
     # Apply Stage 5 once to the raw model pair before persisting any new scores.
-    snap = live_policy.checkpoint(snap, now)
+    snap = live_policy.checkpoint(snap, now, previous=stored_snap)
 
     # The production host is the only writer — of the cache row AND of every
     # side job below. The request handlers already keep other hosts out, but a

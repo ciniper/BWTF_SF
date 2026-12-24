@@ -51,6 +51,7 @@
   .forecast-body .risk-lead{color:var(--ink);margin:0 0 6px}
   .forecast-body .by-zone{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;list-style:none;padding:0;margin:0 0 6px}
   .forecast-body .by-zone li{display:flex;justify-content:space-between;gap:8px}
+  .forecast-body .by-zone small{display:block;color:#563688}
   .forecast-body .note{margin:0;font-size:12px}
   .forecast-body a{color:var(--brand)}
   {% for l in RISK_LEVELS.levels %}.forecast-body b.lvl-{{ l.key }}{color:{{ l.color }}}
@@ -272,7 +273,7 @@
         {% if controls %}
         <div class="forecast-body" id="forecast-body" hidden>
           {% if board.risk_lead %}<p class="risk-lead">{{ board.risk_lead }}</p>{% else %}<p class="risk-lead">Forecast currently unavailable.</p>{% endif %}
-          <ul class="by-zone">{% for z in board.zones if z.risk is not none %}<li><span>{{ z.label }}</span><b class="lvl-{{ z.level }}">{{ z.risk }}%</b></li>{% endfor %}</ul>
+          <ul class="by-zone">{% for z in board.zones if z.risk is not none %}<li><span>{{ z.label }}{% if z.risk_note %}<small>{{ z.risk_note }}</small>{% endif %}</span><b class="lvl-{{ z.level }}">{{ z.risk }}%</b></li>{% endfor %}</ul>
           <p class="note">Experimental beach risk scores from <a href="/forecast">combined sewer discharges and lingering effects</a>. Other bacteria sources are out of scope.</p>
         </div>
         {% endif %}

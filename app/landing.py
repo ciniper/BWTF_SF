@@ -269,7 +269,12 @@ def _forecast_risks() -> dict:
     zones = {k: whole_percent(v) for k, v in today["zones"].items() if isinstance(v, (int, float))}
     ahead = [(d.get("label") or d.get("date") or "", whole_percent(max((float(v) for v in (d.get("zones") or {}).values()), default=0.0)))
              for d in days if (d.get("day_offset") or 0) > 0]
-    return {"zones": zones, "ahead": ahead}
+    result = {"zones": zones, "ahead": ahead}
+    if today.get("water_quality_advisories"):
+        result["advisories"] = {z: ("New discharge advisory" if today["date"] in note["dates"]
+                                    else "Lingering advisory effect")
+                                for z, note in today["water_quality_advisories"].items()}
+    return result
 
 
 _FACT_SOURCES = {
@@ -404,6 +409,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         meta = (" · ".join(z_cso + z_posted) + f" · {sampled}") if (z_cso or z_posted) else f"{len(sts)} stations · {sampled}"
         risk = (risks.get("zones") or {}).get(zk)
         tiles.append({"key": zk, "label": z.label, "status": status, "status_text": text, "risk": risk,
+                      "risk_note": (risks.get("advisories") or {}).get(zk),
                       "level": level_of_percent(risk).key if risk is not None else None,   # the tile's number colour (shared/risk_levels.py)
                       "stations": sts, "meta": meta})
     # The headline reads like a public notice and keeps one shape at any severity: counts only
@@ -465,7 +471,11 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             lbl, pk = max(ahead, key=lambda t: t[1]); trend = f", rising to {pk}% by {lbl}"
         else:
             trend = ""
-        risk_lead = f"Modeled beach-risk score today: {worst}% {where}{trend}."
+        if risks.get("advisories"):
+            highest = " and ".join(ZONES[z].label for z, risk in zr.items() if risk == worst)
+            risk_lead = f"Today’s highest beach-risk score is {worst}% in {highest}{trend}."
+        else:
+            risk_lead = f"Modeled beach-risk score today: {worst}% {where}{trend}."
     # Collection summaries exclude gray sites; their individual sample dates remain available.
     facts = []
     ages = sorted({s["sampled_age_days"] for tile in tiles for s in tile["stations"]

@@ -39,7 +39,7 @@ def test_fresh_expired_and_missing_status_are_independent_of_both_scores():
     stations = [SimpleNamespace(station_id=x["station_id"], station_name=x["raw_last"]["stationname"],
                                 status="posted", has_cso=False) for x in FIXTURE["map_days"]]
     with patch.object(page, "_read_row", return_value=cache), patch.object(page, "_utcnow", return_value=NOW), \
-         patch.object(live_policy, "onsets", return_value={"4608"}), patch.object(page.feed, "read") as read:
+         patch.object(live_policy, "onsets", return_value={"2026-11-20": ["4608"]}), patch.object(page.feed, "read") as read:
         for age in (0, 899, 900, -1, None):
             read.return_value = None if age is None else SimpleNamespace(
                 stations=stations, checked_at=NOW - timedelta(seconds=age))
@@ -57,7 +57,7 @@ def test_fresh_expired_and_missing_status_are_independent_of_both_scores():
 def test_pacific_midnight_and_expiry_are_consistent():
     cache = row()
     with patch.object(page, "_read_row", return_value=cache), patch.object(page.feed, "read", return_value=None), \
-         patch.object(live_policy, "onsets", return_value=set()), patch.object(page, "_utcnow") as clock:
+         patch.object(live_policy, "onsets", return_value={}), patch.object(page, "_utcnow") as clock:
         clock.return_value = NOW + timedelta(minutes=2)
         out = page._with_meta(cache["snapshot"], NOW)
         assert list(out["predictions"]) == ["2026-11-21"]
@@ -79,7 +79,7 @@ def test_refresh_records_a_fixed_comparison_but_re_reads_only_change_the_display
              patch.object(page, "_store_snapshot", return_value=True) as write, patch.object(page, "_record_history") as history, \
              patch.object(page, "_record_change"), patch.object(page, "_mirror_samples"), patch.object(page, "_poll_deliveries"), \
              patch.object(page, "_utcnow", return_value=NOW), patch.object(page.feed, "read", side_effect=TimeoutError), \
-             patch.object(live_policy, "onsets", side_effect=[set(), {"4608"}]):
+             patch.object(live_policy, "onsets", side_effect=[{}, {"2026-11-20": ["4608"]}]):
             body = json.loads(page._compute_and_store({}, NOW)[2])
         frozen = history.call_args.args[0]
         assert frozen == write.call_args.args[0]
