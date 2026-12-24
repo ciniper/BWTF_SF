@@ -49,7 +49,7 @@
   .nowdot.cso{background:#b5310a;animation:blink 1.5s infinite}
   @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
 
-  .seg{position:absolute;top:9px;height:14px;border-radius:4px;box-shadow:0 0 0 2px #fff;cursor:pointer}
+  .seg{position:absolute;z-index:2;top:9px;height:14px;border-radius:4px;box-shadow:0 0 0 2px #fff;cursor:pointer}
   .seg.posted{background:#d4763a}
   .seg.cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
   .seg.stub{opacity:.6;border-right:2px dashed #8a949b;border-radius:4px 0 0 4px}
@@ -93,11 +93,9 @@
   .state-posted{background:#d4763a}.state-cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
   .state-unknown{background:#eceff1;border:1px dotted #54576F}
   .state-uncertain{background:repeating-linear-gradient(135deg,#edf0f2 0 4px,#aab4bf 4px 5px);opacity:.75}
-  .color-mark.state-uncertain{height:8px;top:8px;border-radius:0}
+  .color-mark.state-uncertain{height:14px;top:9px;border-radius:0}
   .color-mark:not(.state-uncertain){z-index:1}
-  .row.drow{height:24px;border-top:0}
-  .row.drow .name{font-size:11px;color:#54576F;justify-content:flex-end;padding-right:10px}
-  .color-mark{position:absolute;top:6px;height:12px;border-radius:3px;cursor:help}
+  .color-mark{position:absolute;top:9px;height:14px;cursor:help}
   .color-mark:focus-visible,.smark:focus-visible,.seg:focus-visible{outline:2px solid #0072BC;outline-offset:3px}
   .loading{padding:48px;text-align:center;color:#8a949b}
 </style>
@@ -135,7 +133,7 @@
     <fieldset class="layer-controls">
       <legend>Show on the timeline</legend>
       <label><input type="checkbox" id="show-postings" checked> Postings &amp; discharge flags</label>
-      <label><input type="checkbox" id="show-colors" checked> Full map-state history</label>
+      <label><input type="checkbox" id="show-colors" checked> Gray, green &amp; observation gaps</label>
       <label><input type="checkbox" id="show-samples"> Sample dates</label>
       <label><input type="checkbox" id="show-arrivals"> Result arrivals</label>
     </fieldset>
@@ -148,10 +146,8 @@
         <span class="key"><span class="swatch posted"></span>posted — elevated bacteria</span>
         <span class="key"><span class="swatch cso"></span>CSO discharge flag</span>
         </div><div class="legend-group" id="color-legend">
-        <span class="key"><span class="swatch daily-gray"></span>Gray — no data on the map</span>
+        <span class="key"><span class="swatch daily-gray"></span>Gray — not sampled</span>
         <span class="key"><span class="swatch daily-green"></span>Green — no warning observed</span>
-        <span class="key"><span class="swatch state-posted"></span>Bacteria posting</span>
-        <span class="key"><span class="swatch state-cso"></span>CSO warning</span>
         <span class="key"><span class="swatch state-uncertain"></span>Hatched — uncertain between observations</span>
         <span class="key"><span class="swatch state-unknown"></span>Unknown recorded state</span>
         </div><div class="legend-group" id="sample-legend" hidden>
@@ -165,7 +161,7 @@
         <span class="key"><span class="swatch lag"></span>collection to DataSF observation</span>
       </div>
     </div>
-    <p class="chart-hint" id="color-explanation"><span id="color-source"></span> Solid colors run from the first observation through the last confirmation. Hatched intervals are unobserved: a change may have happened anywhere inside them. Even repeated observations do not rule out brief changes between checks. <a href="/cso-history/daily-colors">Older daily-summary view</a>.</p>
+    <p class="chart-hint" id="color-explanation"><span id="color-source"></span> Each station has one status bar. Watcher times take priority for postings and discharges. Map observations fill the remaining time. Hatched intervals are unobserved: a change may have happened anywhere inside them. Even repeated observations do not rule out brief changes between checks. <a href="/cso-history/daily-colors">Older daily-summary view</a>.</p>
     <p class="chart-hint">Right-edge dots show the saved watcher status at the end of the range when available. Scroll sideways for earlier dates. Use “View as table” for the selected range. Dates and times are Pacific.</p>
     <div class="board" tabindex="0" role="region" aria-label="Scrollable postings timeline">
       <div class="axis" id="axis-top" aria-hidden="true"></div>
@@ -200,6 +196,29 @@
     var h = Math.floor(m/60); m = m % 60;
     if (h < 48) return h + 'h' + (m ? ' ' + m + 'm' : '');
     return Math.round(h/24*10)/10 + ' days';
+  }
+
+  // Both inputs are chronological. Keep map observations only outside watcher
+  // windows, including isolated checkpoints that have no duration.
+  function uncoveredSpans(spans, warnings){
+    var result=[], index=0;
+    spans.forEach(function(span){
+      var start=Date.parse(span.start), end=Date.parse(span.end);
+      while(index<warnings.length && warnings[index][1]<=start) index++;
+      if(start===end){
+        if(index===warnings.length || warnings[index][0]>start) result.push(span);
+        return;
+      }
+      function add(a,b){
+        if(a<b) result.push(Object.assign({},span,{start:new Date(a).toISOString(),end:new Date(b).toISOString()}));
+      }
+      for(var i=index;i<warnings.length && warnings[i][0]<end;i++){
+        add(start,warnings[i][0]);
+        start=Math.max(start,warnings[i][1]);
+      }
+      add(start,end);
+    });
+    return result;
   }
 
   function render(){
@@ -258,7 +277,8 @@
       var row = document.createElement('div'); row.className = 'row';
       var name = document.createElement('div'); name.className = 'name'; name.textContent = s.station_name; name.title = s.station_name;
       var track = document.createElement('div'); track.className = 'track';
-      if (SHOW_POSTINGS) s.windows.forEach(function(w){
+      var warnings = [];
+      s.windows.forEach(function(w){
         var wStart = new Date(w.start).getTime();
         var segs = w.segments.map(function(sg, i){
           var sgStart = new Date(sg.start).getTime();
@@ -268,6 +288,8 @@
         });
         var wEnd = segs[segs.length-1].end;
         if (wEnd < t0 || wStart >= end) return;                    // outside the selected range
+        warnings.push([wStart,wEnd]);
+        if (!SHOW_POSTINGS) return;
         segs.forEach(function(sg){
           if (sg.end < t0 || sg.start >= end) return;
           var el = document.createElement('div');
@@ -289,12 +311,12 @@
       row.appendChild(name); row.appendChild(track); row.appendChild(dot);
       chart.appendChild(row);
 
-      if (SHOW_COLORS && COLORS) {
-        var history = (COLORS.tracks || []).find(function(t){return t.station_id === s.station_id;});
-        var drow = document.createElement('div'); drow.className='row drow';
-        var dname = document.createElement('div'); dname.className='name'; dname.textContent='map states';
-        var dtrack = document.createElement('div'); dtrack.className='track';
-        ((history || {}).spans || []).forEach(function(segment){
+      if (COLORS && (SHOW_COLORS || SHOW_POSTINGS)) {
+        var history = COLORS.tracks.find(function(t){return t.station_id === s.station_id;});
+        var spans = history ? history.spans : [];
+        uncoveredSpans(spans, warnings).forEach(function(segment){
+          var warning = segment.state==='posted' || segment.state==='cso';
+          if (warning ? !SHOW_POSTINGS : !SHOW_COLORS) return;
           var left=Date.parse(segment.start),right=Date.parse(segment.end);
           if(right<t0 || left>=end)return;
           var mark=document.createElement('span');
@@ -304,10 +326,8 @@
           mark.title=label;
           var show=function(ev){showColorTip(ev,label);};
           accessibleTip(mark,show,label);mark.addEventListener('mousemove',show);mark.addEventListener('mouseleave',hideTip);
-          dtrack.appendChild(mark);
+          track.appendChild(mark);
         });
-        var gap=document.createElement('span');gap.className='nowdot';gap.style.visibility='hidden';
-        drow.append(dname,dtrack,gap);chart.appendChild(drow);
       }
 
       // the samples row: collection day (dot) and, when we watched it arrive, the bar until it appeared online — every wait, even a day's
@@ -502,7 +522,7 @@
     document.getElementById('axis-top').innerHTML='';
     status.style.display=''; status.textContent='Loading saved history…';
     DATA=null;
-    if (!SHOW_COLORS) {COLORS=null; colorKey=""; if(colorRequest)colorRequest.abort();}
+    if (!SHOW_COLORS && !SHOW_POSTINGS) {COLORS=null; colorKey=""; if(colorRequest)colorRequest.abort();}
     bounds={start:pacificMidnight(a),end:Math.min(Date.now(),pacificMidnight(shiftDate(b,1)))};
     document.getElementById('chart').innerHTML='';
     document.getElementById('tablebox').innerHTML='';
@@ -565,8 +585,8 @@
   }
   function showColorTip(ev,label){var tip=document.getElementById('tooltip');tip.textContent=label;tip.style.display='block';tip.style.left=Math.max(8,Math.min(ev.clientX+14,window.innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.max(8,Math.min(ev.clientY+14,window.innerHeight-tip.offsetHeight-8))+'px';}
   function loadColors(){
-    var status=document.getElementById('color-status');status.hidden=!SHOW_COLORS;
-    if (!SHOW_COLORS) return;
+    var status=document.getElementById('color-status');status.hidden=!(SHOW_COLORS || SHOW_POSTINGS);
+    if (!SHOW_COLORS && !SHOW_POSTINGS) return;
     var start=pacificDay(bounds.start), end=pacificDay(bounds.end-1), key=start+'/'+end;
     if (colorKey === key) { status.hidden=!!COLORS; return; }
     colorKey=key; COLORS=null;
@@ -604,7 +624,7 @@
       SHOW_COLORS=document.getElementById('show-colors').checked;
       SHOW_SAMPLES=document.getElementById('show-samples').checked;
       SHOW_ARRIVALS=document.getElementById('show-arrivals').checked;
-      if(layer==='colors' && SHOW_COLORS && !COLORS) colorKey='';
+      if((layer==='colors' || layer==='postings') && (SHOW_COLORS || SHOW_POSTINGS) && !COLORS) colorKey='';
       if(DATA) {render();renderTable();}
     });
   });
