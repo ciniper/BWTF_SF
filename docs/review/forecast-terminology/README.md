@@ -7,7 +7,7 @@ All screenshots are **real local Chromium renders with synthetic fixture data**,
 - Water Quality Forecast preserves Stage 4: same-day mapped discharge risk plus lingering effects. Other bacteria causes are outside scope; scores are not calibrated contamination probabilities or lab measurements.
 - SewerCast uses the model’s same-day beach-zone scores. A newly reported discharge advisory sets
   only its own zone to 100% for that Pacific day with live corrections on. Current advisory status
-  stays separate. Water Quality Forecast uses local advisory histories even when zones share a basin.
+  stays separate. Water Quality Forecast retains the model score, including rainfall-driven lingering effects.
 - Model Check: “Learn how the model works and see how its predictions compare with what happened.” Existing controls, observed day-by-day records, gauge rainfall, discharge volumes/sources, watcher badges and sample links remain accessible. `#cso` and `#check` remain intact.
 - Today headlines are unchanged. Its supporting link is now: **“SewerCast shows same-day discharge impact risk by beach zone.”** `/forecast#cso`.
 

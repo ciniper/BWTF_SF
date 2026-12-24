@@ -16,11 +16,21 @@
   .board h1{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:42px;line-height:1;margin:8px 0 6px;letter-spacing:.02em;color:var(--ink)}
   .board h1 em{font-style:normal}
   .board h1 em.posted,.board h1 em.warn{color:var(--posted)}.board h1 em.discharge{color:var(--discharge)}.board h1 em.good{color:var(--safe)}
-  .board .lead{font-size:16px;color:var(--muted);margin:0 0 16px}
-  .board .facts{display:grid;gap:5px;margin:0 0 16px}
-  .board .facts div{display:flex;gap:12px;align-items:baseline;font-size:14px;line-height:1.4;color:var(--muted)}
-  .board .facts dt{flex:none;width:156px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .board .lead{font-size:15px;line-height:1.25;color:var(--ink);margin:0 0 14px}
+  .board .status-detail{display:block;margin:0 0 1px}
+  .board .status-detail strong{margin-right:5px;color:var(--ink);white-space:nowrap}
+  .board .status-detail strong::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+  .board .status-detail.discharge strong::before{background:var(--discharge)}
+  .board .status-detail.posted strong::before{background:var(--posted)}
+  .board .posting-note{display:inline;font-size:12px;line-height:1.25;color:var(--muted)}
+  .board .left{container-type:inline-size}
+  @container (min-width:540px){.board .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+  .board .facts{display:grid;gap:8px;margin:0 0 16px}
+  .board .facts div{display:flex;flex-direction:column;gap:3px;min-width:0;align-items:flex-start;font-size:14px;line-height:1.4;color:var(--muted)}
+  .board .facts dt{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:none;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
   .board .facts dd{margin:0}
+  .board .facts .sample-recency{display:inline-block;text-transform:none;letter-spacing:normal;color:var(--brand);font-size:11px;font-weight:700}
+  .board .facts .sample-recency[title]{cursor:help}
   .board.replaying .facts{display:none}   /* today's samples are not a past day's */
   .zones{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .zone{border:1px solid var(--line);border-radius:var(--r);padding:12px 13px 11px;color:inherit;background:#fff;display:block;width:100%;text-align:left;cursor:pointer;font:inherit}
@@ -35,7 +45,7 @@
   .zone .st{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
   .zone.posted .st{color:var(--posted)}.zone.discharge .st{color:var(--discharge)}.zone.unknown .st{color:var(--faint)}
   .zone .nm{font-size:16px;font-weight:900;margin:5px 0 1px;line-height:1.2}
-  .board .lead:empty{display:none}
+  .board .lead:empty,.board .lead:has(>.lead-text:only-child:empty){display:none}
   .forecast-body{margin-top:8px;font-size:13px;color:var(--muted)}
   .forecast-body[hidden]{display:none}
   .forecast-body .risk-lead{color:var(--ink);margin:0 0 6px}
@@ -224,19 +234,19 @@
 {%- endmacro %}
 
 {% macro city_email_trigger() -%}
-<a href="#city-email-dialog" class="city-email-trigger" data-city-email aria-haspopup="dialog" aria-controls="city-email-dialog">See Latest SFPUC update.</a>
+<a href="#city-email-dialog" class="city-email-trigger" data-city-email aria-haspopup="dialog" aria-controls="city-email-dialog">See latest SFPUC update.</a>
 {%- endmacro %}
 
 {% macro board_section(board, sites=false, controls=false, city_emails=false) -%}
   <section class="board tone-{{ board.tone }}" aria-labelledby="today-h">
     <div class="grid">
       <div class="left">
-        <div class="eyebrow">Beach status · {{ board.date }} · {% if board.feed_ok %}SFPUC map checked {{ board.checked }}{% else %}SFPUC map unreachable{% endif %}</div>
+        <div class="eyebrow">Beach status · {{ board.date }} · {% if board.checked %}SFPUC map last checked {{ board.checked }}{% else %}SFPUC map unavailable{% endif %}</div>
         <h1 id="today-h">{{ board.headline_html|safe }}</h1>
-        <p class="lead">{% if city_emails %}<span class="lead-text">{{ board.lead }}</span> {{ city_email_trigger() }}{% else %}{{ board.lead }}{% endif %}</p>
+        <p class="lead"><span class="lead-text">{% if board.status_details is defined %}{% for detail in board.status_details %}<span class="status-detail {{ detail.tone }}"><strong>{{ detail.label }}</strong> {{ detail.text }}</span>{% endfor %}{% if board.posted %}<span class="posting-note">SFPUC posts warnings at beaches with bacteria levels above state standards or as a precaution.</span>{% endif %}{% else %}{{ board.lead }}{% endif %}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
         {% if board.facts or city_emails %}<dl class="facts">
         {% set ns = namespace(has_city=false) %}
-        {% for f in board.facts %}<div><dt>{% if f.label == 'City samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
+        {% for f in board.facts %}<div><dt>{% if f.label == 'City samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}{% if board.newest_collection == f.label %}<span class="sample-recency" title="Compares the newest collection date from each source, not every beach.">· Newest</span>{% elif board.newest_collection == 'same' %}<span class="sample-recency">· Same latest date</span>{% endif %}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
         {% if city_emails and not ns.has_city %}<div><dt>City samples</dt><dd>Sample dates unavailable.</dd></div>{% endif %}
         </dl>{% endif %}
         {% if board.zones %}
@@ -404,9 +414,22 @@ function followZoomLimits() {
 // browser have it, and a phone scrolls the page even when the swipe starts on the map. A pinch still zooms in, a tap still
 // opens a station, and once zoomed in the map drags again (Chase, 2026-11-08).
 function dragOnlyZoomedIn() { if (MAP.getZoom() > MAP.getMinZoom()) MAP.dragging.enable(); else MAP.dragging.disable(); }
-function fitAll(animate = true) { const v = cityView(); if (v) MAP.setView(v.center, v.zoom, {animate}); }
-function focusZone(key) {
+function fitAll(animate = true) {
+  const v = cityView(); if (!v) return;
+  // Clamp the initial view to the fractional phone minimum before Leaflet snaps it.
+  // Otherwise setMinZoom starts a second zoom that can swallow the linked zone.
+  if (!animate) MAP.options.minZoom = v.zoom;
+  MAP.setView(v.center, v.zoom, {animate});
+}
+function focusZone(key, {initial = false} = {}) {
   ACTIVE = ACTIVE === key ? null : key;
+  if (!initial) {
+    // Keep the five-minute refresh on the view the reader chose.
+    const url = new URL(location.href);
+    if (ACTIVE) url.searchParams.set("zone", ACTIVE);
+    else url.searchParams.delete("zone");
+    history.replaceState(history.state, "", url);
+  }
   document.querySelectorAll(".zone").forEach(b => { const on = b.dataset.zone === ACTIVE; b.classList.toggle("focus", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   document.getElementById("zones").classList.toggle("has-focus", !!ACTIVE);   // the others dim while one is chosen
   // only the chosen zone's stations stay on the map (Chase, 2026-09-29: "if you click a zone, it only shows those sites"); re-added in rank order
@@ -417,7 +440,7 @@ function focusZone(key) {
   refreshLabels();
   if (!ACTIVE) return fitAll();
   const z = zoneView(ACTIVE);
-  MAP.setView(z.center, z.zoom);
+  MAP.setView(z.center, z.zoom, {animate: !initial});
 }
 // the chips stay hidden until a zone is chosen, then show that zone's stations and Surfrider sites (Chase, 2026-09-29)
 function filterSites() { const box = document.getElementById("zone-sites"); if (box) box.hidden = !ACTIVE; document.querySelectorAll("#zone-sites .site").forEach(c => { c.hidden = (!c.classList.contains("bwtf") && !CITY_ON) || (!!ACTIVE && c.dataset.zone !== ACTIVE); }); }
@@ -470,9 +493,29 @@ function initMap() {
   // Roboto arrives after the first labels are placed (the page asks for it with display=swap), and the labels were measured in
   // the fallback font: placed again once it is in, so the first view matches every later one (Chase, 2026-11-14)
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => refreshLabels());
-  document.getElementById("zones").addEventListener("click", e => { const b = e.target.closest(".zone"); if (b) focusZone(b.dataset.zone); });
+  document.getElementById("zones").addEventListener("click", e => {
+    const tile = e.target.closest(".zone");
+    if (!tile) return;
+    focusZone(tile.dataset.zone);
+    if (ACTIVE && window.matchMedia("(max-width: 980px)").matches) {
+      revealZoneMap(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+    }
+  });
   document.getElementById("map-reset").addEventListener("click", () => focusZone(ACTIVE));
   initLayers();
+  // Only position fresh links. Leave reloads and history navigation to browser scroll restoration.
+  if (ACTIVE && performance.getEntriesByType("navigation")[0]?.type === "navigate" && !window.scrollY) {
+    revealZoneMap("instant");
+  }
+}
+function revealZoneMap(behavior) {
+  const map = MAP.getContainer().getBoundingClientRect();
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  if (map.bottom <= height) return;
+  // Keep the tiles above the map when possible. Never pull someone back up the page.
+  const zones = document.getElementById("zones").getBoundingClientRect();
+  const offset = Math.min(map.top - 20, Math.max(zones.top - 20, map.bottom - height + 20));
+  if (offset > 0) window.scrollBy({top: offset, behavior});
 }
 // ── Layers (the /today page only; Main has no #layers strip) ───────────────────────────────
 // Each chip fetches its data once, draws a Leaflet group, and adds itself to the legend. Risk view and
@@ -1003,6 +1046,9 @@ function initLayers() {
   tog.addEventListener("click", () => openLayers(!fold.classList.contains("open")));
   new MutationObserver(count).observe(fold, {subtree: true, attributes: true, attributeFilter: ["class"]});
   const q = new URLSearchParams(location.search), want = new Set((q.get("layers") || "").split(",").filter(Boolean));
+  // Alert links such as /today?zone=east open the same view as a zone tile.
+  const zone = q.get("zone");
+  if (zone && Object.hasOwn(MARKERS, zone)) focusZone(zone, {initial: true});
   if (q.get("surfrider") === "1") want.add("bwtf");        // Surfrider is off by default (Chase, 2026-09-30); ?layers=bwtf or ?surfrider=1 turns it on
   if (q.get("city") === "0" && city) { city.checked = false; setCity(false); }
   for (const key of want) { const btn = key === "bwtf" ? bw : document.querySelector('.layer[data-layer="' + key + '"]'); if (btn && LAYER[key]) setLayer(key, true, btn); }

@@ -84,7 +84,10 @@ PEAK_SETS = ((8, "max3h", "s2v2d10"),)                # (size, addition, linger 
 GRID = ((8, None), (8, "max3h"))                      # the term-list overflow models kept (Part B 39), each on every STAGE2
 # an input rule a saved model's training and scoring rain read (Part B 40: gauge_outage_v2, dead gauges from MRMS).
 # It is the set's S1 part, not its overflow model's (Part B 41): the same terms refit on that rain keep their S2 id
-FILLS = {"mrmsfill": "gauge_outage_v2"}
+FILLS = {"mrmsfill": "gauge_outage_v2", "smrfill": "gauge_outage_v3"}
+FILL_WORDS = {"mrmsfill": "read MRMS at the gauge's cell (gauge_outage_v2, STAGES_DESIGN Part B 40) instead of the other gauge",
+              "smrfill": "read SFPUC's own daily total for the Oceanside gauge from its monthly SMR, then MRMS (gauge_outage_v3, "
+                         "SFPUC_GAUGES_PLAN.md §4), instead of the other gauge"}
 # protocol §2's post_seen reasons (candidates.tag_candidate): the record, and the linger table on more samples
 POST_SEEN = {"record": ("its training record (the older SFPUC reports from 2011, every discharge day) was chosen in "
                         "OLDER_REPORTS.md with the older-report sets' post-training scores in view"),
@@ -225,8 +228,7 @@ def save(sel: dict, k: int, got: dict, suffix: str = "s2v2", added: str | None =
         how += (f"; then {', '.join(ADDED[added])} forced on top of the {k} picks (Chase, 2026-10-07), a fold that picked "
                 f"it taking its next pick instead")
     if fill:
-        how += (f"; trained and scored on rain whose dead-gauge days read MRMS at the gauge's cell ({FILLS[fill]}, "
-                f"STAGES_DESIGN Part B 40) instead of the other gauge")
+        how += f"; trained and scored on rain whose dead-gauge days {FILL_WORDS[fill]}"
     note = (f"{how}. The served rain sources and C, the older SFPUC reports from 2011 (every discharge day), {table}. "
             f"Not served.")
     if added:

@@ -51,7 +51,7 @@ def test_today_and_admin_use_same_viewer_without_fetching_email(client):
         assert 'city_email.js?v=' in html and 'data-city-email-older' in html
         assert 'sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"' in html
         assert "allow-scripts" not in html
-        assert 'data-page-refresh' in html
+        assert 'data-page-refresh' not in html and 'sample-popover-close' in html
         assert '<noscript><meta http-equiv="refresh" content="300"></noscript>' in html
     unlock(client)
     response = client.get(PAGE)
@@ -59,7 +59,7 @@ def test_today_and_admin_use_same_viewer_without_fetching_email(client):
     assert response.headers["X-Robots-Tag"] == "noindex, nofollow"
     assert b'id="city-email-dialog"' in response.data
     assert b'/_vercel/insights/script.js' not in response.data
-    assert b'data-page-refresh' not in response.data and b'http-equiv="refresh"' not in response.data
+    assert b'sample-popover-close' not in response.data and b'http-equiv="refresh"' not in response.data
 
 
 def test_missing_sample_dates_keep_trigger_and_disabled_feature_hides_it(client, monkeypatch):
@@ -68,8 +68,8 @@ def test_missing_sample_dates_keep_trigger_and_disabled_feature_hides_it(client,
     monkeypatch.setenv("SFPUC_EMAIL_ENABLED", "false")
     html = client.get("/").data
     assert b'data-city-email' not in html
-    assert b'<meta http-equiv="refresh" content="300">' in html
-    assert b'<noscript><meta http-equiv="refresh"' not in html
+    assert b'<noscript><meta http-equiv="refresh" content="300"></noscript>' in html
+    assert html.count(b'http-equiv="refresh"') == 1 and b'sample-popover-close' in html
     assert client.get(API).status_code == 404
     assert client.get(f"{API}/{MID}/images/0").status_code == 404
 
@@ -85,7 +85,10 @@ def test_public_viewer_projects_pending_capture_without_original_headers(client,
     assert f'{API}/{MID}/images/0' in item["html"]
     assert b"PRIVATE" not in response.data and b"cloudfront" not in response.data and b"RawHtmlBody" not in response.data
     assert response.json["next_cursor"] is None
-    assert client.get("/alerts/api/sfpuc-updates").status_code == 401
+    assert client.get("/alerts/api/sfpuc-updates").status_code == 404
+
+    # Reading a public bulletin must not unlock Admin controls or original images.
+    assert client.post("/alerts/sfpuc-emails/visibility").status_code == 401
     assert client.get(f"/alerts/sfpuc-emails/images/{MID}/0").status_code == 401
 
 

@@ -3,7 +3,9 @@ import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / 'tests'))
-import copy
+from threading import Lock
+from datetime import datetime, timezone
+from features.forecast import live_policy as policy
 import unittest
 from datetime import timedelta
 from types import SimpleNamespace
@@ -24,104 +26,90 @@ class ObservedDischargeTests(unittest.TestCase):
         self.probs = [{b: .1 for b in R.BASINS} for _ in self.dates]
         self.vols = [{b: .5 for b in R.BASINS} for _ in self.dates]
         self.eng._live_corrections_enabled = lambda: (True, 'test')
-        self.eng._watcher_health = lambda: {'ok': True, 'mode': 'live'}
-        self.eng._cso_flag_days = lambda *args: {self.day: {'westside'}}
-        self.eng._sample_flags = lambda *args: {}
-        self.eng._feed_sample_flags = lambda *args: {}
-        self.eng._fetch_observed_cso = lambda *args, **kwargs: {self.day: {'4608'}, self.day + timedelta(days=1): {'4605'}}
-        self.eng.beach_status = [{'source': 'OCEAN#16_SL', 'has_cso': True}]
-        self.observed = {self.day: {'westside'}}
-        self.live = self.eng._live_context(self.frames, self.probs, self.vols, self.dates, self.observed, self.day)
+        self.eng._sample_flags = lambda *args: {("Ocean Beach", self.day): False, ("East", self.day): True}
+        self.eng._daily_frames = lambda *_: self.frames
+        self.eng._score_frames = lambda *_: (self.feats, self.probs, self.vols, self.dates)
+        self.eng._fetch_sfpuc = lambda: [{"source": "OCEAN#16_SL", "has_cso": True}]
+        self.eng._fetch_open_meteo = lambda: pd.DataFrame({"timestamp": [self.now]})
+        self.eng._overlay_observed_rain = lambda frame: frame
+        self.eng.lock = Lock()
+        self.now = datetime.combine(self.day, datetime.min.time())
+        self.eng._watcher_health = lambda: {"ok": True, "mode": "live"}
+        self.eng._feed_sample_flags = lambda *_: {("Ocean Beach", self.day): False}
+        self.eng._cso_flag_days = lambda *_: {d: {"westside"} for d in self.dates if d >= self.day}
+        self.eng._fetch_observed_cso = lambda *_: {self.day: {"westside"}}
+        self.eng.thresholds = {}
+        self.eng.model_stamp = lambda: {"name": "fixture", "live_corrections": "live_v2"}
 
-    def payload(self, idx=7, live=None):
-        return self.eng._day_payload(self.frames, idx, self.feats, self.probs, self.vols,
-                                     self.dates, self.observed, self.live if live is None else live)
+    def run_forecast(self, stations):
+        with patch.object(ld, "_now_local", return_value=self.now):
+            self.eng.refresh()
+        self.assertIsNone(self.eng.error)
+        now = self.now.replace(tzinfo=ld.LOCAL_TZ)
+        with patch.object(policy, "onsets", return_value=stations):
+            stored = policy.checkpoint(self.eng.get_snapshot(), now)
+            self.assertIn("experimental", stored)
+            self.assertEqual(stored["model"]["correction_policy"], policy.VERSION)
+            response = policy.public_snapshot(stored, now, live=True)
+            self.assertNotIn("experimental", response)
+            return response["predictions"]
 
-    def test_baker_onset_sets_only_baker_sewercast_to_one(self):
-        baseline = self.payload(live={**self.live, 'stations': {}})
-        corrected = self.payload()
-        self.assertEqual(corrected['stage3_zones']['baker_china'], 1.)
-        self.assertLess(baseline['stage3_zones']['baker_china'], 1.)
-        self.assertEqual(corrected['stage3_zones'], dict(corrected['plain']['stage3_zones'], baker_china=1.))
-        self.assertEqual(corrected['zones']['ocean'], corrected['plain']['zones']['ocean'])
-        self.assertGreater(corrected['zones']['baker_china'], corrected['plain']['zones']['baker_china'])
-        self.assertLess(corrected['zones']['baker_china'], 1.)
-        for field in ('zones', 'impact_groups', 'predictions', 'plain'):
-            self.assertEqual(corrected[field], baseline[field], field)
-        self.assertEqual(corrected['stage3_observations']['baker_china'][0]['station_id'], '4608')
-        self.assertEqual(corrected['stage3_observations']['baker_china'][0]['date'], str(self.day))
-        self.assertNotIn('ocean', corrected['stage3_observations'])
+    def test_one_and_multiple_onsets_are_local(self):
+        for events, affected in [({"4608"}, {"baker_china"}), ({"4601"}, {"ocean"}),
+                                 ({"4601", "4608", "4609"}, {"ocean", "baker_china"}),
+                                 ({"unknown"}, set()), (set(), set())]:
+            for key, day in self.run_forecast(events).items():
+                observed = affected if key == str(self.day) else set()
+                self.assertEqual(set(day["stage3_observations"]), observed)
+                self.assertEqual(day["stage3_zones"], {**day["plain"]["stage3_zones"], **dict.fromkeys(observed, 1.)})
+                self.assertLess(max(day["plain"]["stage3_zones"].values()), 1.)
+                for field in ("predictions", "zones", "impact_groups", "discharge_probs"):
+                    self.assertEqual(day[field], day["plain"][field])
+                self.assertEqual(day["live_corrections"]["version"], policy.VERSION)
+                self.assertIsNone(day["discharge_probs_live"])
+                self.assertFalse(day["observed_cso"])
 
-    def test_persistent_sign_and_future_station_do_not_create_new_event(self):
-        for idx in (6, 8, 9):
-            out = self.payload(idx)
-            self.assertEqual(out['stage3_observations'], {})
-            self.assertLess(out['stage3_zones']['baker_china'], 1.)
-            self.assertLess(out['stage3_zones']['ocean'], 1.)
-        # No station history / unknown station: don't infer the local event
-        # from the basin onset or the current sign alone.
-        for stations in ({}, {self.day: {'unknown'}}):
-            out = self.payload(live={**self.live, 'stations': stations})
-            self.assertEqual(out['stage3_observations'], {})
-            self.assertLess(out['stage3_zones']['baker_china'], 1.)
-        off = self.payload(live={'enabled': False, 'source': 'test'})
-        self.assertEqual(off['stage3_zones'], off['plain']['stage3_zones'])
-        self.assertEqual(off['stage3_observations'], {})
+    def test_persistent_advisory_next_day_and_independent_new_onset(self):
+        self.probs[7]["westside"] = .8
+        self.vols[7]["westside"] = 5.
+        self.probs[8]["westside"] = 0.
+        first = self.run_forecast({"4608"})
+        self.assertEqual(first[str(self.day)]["stage3_observations"]["baker_china"][0]["name"], "Baker Beach West")
+        self.now += timedelta(days=1)
+        key = str(self.now.date())
+        second = self.run_forecast(set())[key]
+        self.assertTrue(self.eng.beach_status[0]["has_cso"])
+        self.assertEqual(second["stage3_zones"]["baker_china"], 0.)
+        self.assertGreater(second["zones"]["ocean"], 0.)
+        self.assertEqual(first[key]["zones"], second["zones"])
+        # Heavy rain can independently elevate the model on day two.
+        self.probs[8]["westside"] = .95
+        rainy = self.run_forecast(set())[key]
+        self.assertGreater(rainy["stage3_zones"]["baker_china"], 0.)
+        self.assertEqual(rainy["stage3_observations"], {})
+        fresh = self.run_forecast({"4608"})[key]
+        self.assertEqual(fresh["stage3_zones"]["baker_china"], 1.)
+        self.assertEqual(fresh["zones"], rainy["zones"])
+        self.eng._live_corrections_enabled = lambda: (False, "env")
+        off = self.run_forecast({"4608"})[key]
+        self.assertEqual(off["stage3_zones"], rainy["stage3_zones"])
+        self.assertEqual(off["stage3_observations"], {})
 
-    def with_stations(self, events, idx):
-        self.eng._fetch_observed_cso = lambda start, stations: events
-        observed, stations = self.eng._observations(self.dates, self.day)
-        live = self.eng._live_context(self.frames, self.probs, self.vols, self.dates, observed,
-                                      self.day, stations=stations)
-        return self.eng._day_payload(self.frames, idx, self.feats, self.probs, self.vols,
-                                     self.dates, observed, live)
-
-    def test_baker_does_not_change_ocean_rain_anchor_or_lingering(self):
-        # Extend the test through the entire seven-day persistence window.
-        self.dates = self.dates + [self.day + timedelta(days=i) for i in range(3, 8)]
-        self.frames['avg'] = pd.DataFrame({'precip_inches': [0.] * len(self.dates)})
-        self.frames['avg'].iloc[6, 0] = .4
-        self.probs[6]['westside'] = .38
-        self.probs += [dict(self.probs[-1]) for _ in range(5)]
-        self.vols += [dict(self.vols[-1]) for _ in range(5)]
-        self.feats += [self.feats[-1]] * 5
-        for idx in range(6, len(self.dates)):
-            with self.subTest(idx=idx):
-                day = self.with_stations({self.day: {'4608'}}, idx)
-                self.assertEqual(day['zones']['ocean'], day['plain']['zones']['ocean'])
-                self.assertEqual(day['stage3_zones']['ocean'], day['plain']['stage3_zones']['ocean'])
-                self.assertEqual(day['live_corrections']['stage1_by_zone']['ocean'], {})
-                self.assertEqual(day['predictions']['westside'],
-                                 max(day['zones']['ocean'], day['zones']['baker_china']))
-                if idx == 6:
-                    self.assertEqual(day['live_corrections']['stage1']['westside']['rule'], 'cso_anchor_prev_day')
-                if idx != 7:
-                    self.assertEqual(day['stage3_zones'], day['plain']['stage3_zones'])
-
-    def test_separate_local_events_preserve_each_zones_own_history(self):
-        ocean = {self.dates[5]: {'4605'}}
-        baker = {self.day: {'4608'}}
-        for idx in (7, 8, 9):
-            both = self.with_stations({**ocean, **baker}, idx)
-            for z, local in [('ocean', ocean), ('baker_china', baker)]:
-                control = self.with_stations(local, idx)
-                self.assertEqual(both['zones'][z], control['zones'][z])
-                self.assertEqual(both['stage3_zones'][z], control['stage3_zones'][z])
-            if idx == 7:
-                self.assertGreater(both['zones']['ocean'], both['plain']['zones']['ocean'])
-                self.assertEqual(set(both['stage3_observations']), {'baker_china'})
-        simultaneous = self.with_stations({self.day: {'4605', '4608'}}, 7)
-        self.assertEqual(set(simultaneous['stage3_observations']), {'ocean', 'baker_china'})
-        self.assertEqual(simultaneous['stage3_zones'],
-                         dict(simultaneous['plain']['stage3_zones'], ocean=1., baker_china=1.))
-
-    def test_next_pacific_day_keeps_status_but_needs_another_onset(self):
-        yesterday = self.dates[6]
-        today = self.with_stations({yesterday: {'4608'}}, 7)
-        self.assertEqual(today['stage3_zones'], today['plain']['stage3_zones'])
-        self.assertEqual(today['stage3_observations'], {})
-        self.assertGreater(today['zones']['baker_china'], today['plain']['zones']['baker_china'])
-        self.assertEqual(today['zones']['ocean'], today['plain']['zones']['ocean'])
+    def test_no_anchor_volume_hold_quiet_discount_or_sample_rules_across_seven_days(self):
+        self.probs[6]["westside"] = .38
+        self.frames["avg"].iloc[6, 0] = .4
+        for i in range(3, 8):
+            self.dates = self.dates + [self.day + timedelta(days=i)]
+            self.frames["avg"].loc[len(self.frames["avg"])] = 0.
+            self.probs.append(dict(self.probs[-1]))
+            self.vols.append(dict(self.vols[-1]))
+            self.feats.append(self.feats[-1])
+        for offset in range(8):
+            self.now = datetime.combine(self.day + timedelta(days=offset), datetime.min.time())
+            day = self.run_forecast({"4608"} if offset == 0 else set())[str(self.now.date())]
+            self.assertEqual(day["zones"], day["plain"]["zones"])
+            self.assertEqual(day["discharge_probs"], self.probs[7 + offset])
+            self.assertEqual(day["stage3_zones"]["ocean"], day["plain"]["stage3_zones"]["ocean"])
 
     def test_station_event_parser_keeps_location_and_pacific_date(self):
         rows = [{'created_at': '2026-11-30T01:00:00Z', 'station_ids': ['4608', '4605'],
@@ -131,16 +119,19 @@ class ObservedDischargeTests(unittest.TestCase):
                                               {'station_id': '4604', 'to': 'cso', 'simulated': True}]}},
                 {'created_at': '2026-11-30T02:00:00Z', 'station_ids': ['4605'],
                  'results': {'transitions': [{'station_id': '4605', 'to': 'posted'}]}}]
-        db = SimpleNamespace(is_configured=lambda: True, select=lambda *args: rows)
-        from datetime import date
-        with patch.object(ld, '_supabase', db):
-            events = ld.LiveData.__new__(ld.LiveData)._fetch_observed_cso(date(2026, 11, 29), stations=True)
-        self.assertEqual(events, {date(2026, 11, 29): {'4608'}})
+        rows += [{"created_at": ts, "results": {"transitions": [{"station_id": "4601", "to": "cso"}]}}
+                 for ts in ("2026-11-29T07:59:59Z", "2026-11-30T05:00:00Z", "invalid")]
+        now = datetime(2026, 11, 30, 3, tzinfo=timezone.utc)
+        with patch.object(policy.sb, "is_configured", return_value=True), patch.object(policy.sb, "select", return_value=rows) as read:
+            self.assertEqual(policy.onsets(now), {"4608"})
+            self.assertEqual(read.call_args.args[1]["simulated"], "eq.false")
+            self.assertNotIn("manual", read.call_args.args[1]["source"])
+            read.side_effect = TimeoutError
+            self.assertEqual(policy.onsets(now), set())
 
     def test_current_status_retains_zone_and_cso_flag(self):
         station = SimpleNamespace(station_name='Baker Beach West', has_cso=True, sample_date=None)
-        with patch('shared.sfpuc_api.SFPUCRealTimeAPI.fetch_stations', return_value=[station]):
-            out = self.eng._fetch_sfpuc()[0]
+        out = policy.beach_rows([station])[0]
         self.assertEqual(out['zone'], 'baker_china')
         self.assertEqual(out['status'], 'cso')
         self.assertTrue(out['has_cso'])

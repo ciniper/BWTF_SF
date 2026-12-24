@@ -21,7 +21,8 @@ Stage 1 (per basin-day, before composition — ``adjust_stage1``):
                           Westside's recall is unmeasured. Only while the
                           watcher is live and healthy — absence of a flag is
                           evidence only if someone was watching.
-  Advisory duration does not change the estimated discharge volume.
+  large_when_flag_persists  a flag up for ≥ 2 days means a large event: the
+                          onset day's volume is raised to the large curve
 
 Stage 2 (per group-day, after composition — ``adjust_groups``):
   sample_elevated_floor   an elevated sample in a discharge tail floors the
@@ -44,8 +45,8 @@ Stage 2 (per group-day, after composition — ``adjust_groups``):
                           floor the risk at the dry-weather repeat rate — every
                           zone's is under 0.5, so today this rule is off (the
                           rates stay in SAMPLE_RATES for the record)
-  Continuing advisories are displayed without imposing a risk floor.
-  The former duration rules remain available for explicit historical replays.
+  flag_hold               while the feed's CSO flag stays up after the onset,
+                          the group's risk holds at the large-event curve
 
 Where the samples come from (live_v2, 2026-09-29): SFPUC's beach map, as the
 pg_cron watcher records it (Supabase ``feed_station_days``) — a station posted
@@ -70,9 +71,6 @@ import copy
 from datetime import date, timedelta
 
 VERSION = "live_v2"
-# A model family can span multiple serving policies. Keep the revision on
-# checkpoints so grading can distinguish the old duration rules.
-ADVISORY_POLICY = "no_duration_v1"
 
 # Zone-level next-sample transition rates from the scorecard's sample record
 # (pairs of sampled days ≤ 3 days apart; "tail" = a discharge in the zone within
@@ -96,11 +94,9 @@ RULES = {
     "cso": {
         "onset_p": 1.0,
         "anchor_prev_day": {"min_p": 0.25, "min_rain_in": 0.25},
-        # Posting duration can reflect advisory policy alone. Keep the original
-        # volume estimate and let the normal persistence curve run.
-        "large_when_flag_persists_days": None,
+        "large_when_flag_persists_days": 2,
         "large_volume_mg": 1e6,        # far above any group's median → the large curve
-        "hold_while_flagged": False,
+        "hold_while_flagged": True,
         "hold_max_days": 7,
     },
     "downgrade": {
@@ -159,9 +155,10 @@ def adjust_stage1(probs: list, vols: list, dates: list, onsets: dict, flags_acti
             if b in onsets.get(d, ()):
                 probs2[j][b] = cso["onset_p"]
                 note(d, b, "cso_onset", p, cso["onset_p"])
-                threshold = cso["large_when_flag_persists_days"]
-                if (threshold and vols2[j].get(b, 0.0) < cso["large_volume_mg"]
-                        and all(b in flags_active.get(d + timedelta(days=k), ()) for k in range(threshold))):
+                run = 0
+                while b in flags_active.get(d + timedelta(days=run), ()):
+                    run += 1
+                if run >= cso["large_when_flag_persists_days"] and vols2[j].get(b, 0.0) < cso["large_volume_mg"]:
                     vols2[j][b] = cso["large_volume_mg"]
                     notes.setdefault(str(d), {}).setdefault("_volume", {})[b] = "large_when_flag_persists"
                 continue
@@ -201,7 +198,7 @@ def in_tail(basin: str, day: date, probs_by_date: dict, onsets: dict, rules: dic
 
 def adjust_groups(group_risks: dict, persist_risks: dict, today_terms: dict, day: date, samples: dict,
                   probs_by_date: dict, onsets: dict, flags_active: dict, zone_of_group: dict, basin_of_group: dict,
-                  large_curve, rules: dict = RULES, *, flag_groups: dict | None = None, local_tails: dict | None = None):
+                  large_curve, rules: dict = RULES):
     """(risks', notes) for one day. ``group_risks`` = the composed risk per group;
     ``persist_risks`` = the same with the day's own discharge term removed;
     ``today_terms`` = {group: that day's own discharge term as the composition
@@ -227,9 +224,7 @@ def adjust_groups(group_risks: dict, persist_risks: dict, today_terms: dict, day
                  if gg == g and sd + timedelta(days=s["known_lag_days"]) <= day <= sd + timedelta(days=s["horizon_days"])]
         if cands and zone:
             sd, elevated = max(cands)
-            # A shared-basin report elsewhere cannot enable a local lab correction.
-            tail = (str(sd) in local_tails[g] if local_tails is not None and g in local_tails
-                    else in_tail(basin, sd, probs_by_date, onsets, rules))
+            tail = in_tail(basin, sd, probs_by_date, onsets, rules)
             if elevated and tail:
                 if s["floor_elevated_tail"].get(zone, 0.0) > 0.0:   # a zero rate = no floor for that zone
                     apply(g, "sample_elevated_floor", max(out[g], s["floor_elevated_tail"][zone]))
@@ -243,8 +238,7 @@ def adjust_groups(group_risks: dict, persist_risks: dict, today_terms: dict, day
                 today_p = float(today_terms.get(g, 0.0) or 0.0)
                 apply(g, "sample_clean_cap", min(out[g], 1.0 - (1.0 - persist) * (1.0 - today_p)))
         # the feed's flag still up after the onset: hold at the large-event curve
-        if (cso["hold_while_flagged"] and basin in flags_active.get(day, ()) and basin not in onsets.get(day, ())
-                and (flag_groups is None or g in flag_groups.get(day, ()))):
+        if cso["hold_while_flagged"] and basin in flags_active.get(day, ()) and basin not in onsets.get(day, ()):
             k = next((k for k in range(1, cso["hold_max_days"] + 1) if basin in onsets.get(day - timedelta(days=k), ())), None)
             if k is not None:
                 apply(g, "flag_hold", max(out[g], float(large_curve(g, k))))

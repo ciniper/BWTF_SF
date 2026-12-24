@@ -81,8 +81,6 @@ from src.models.groups import (  # noqa: E402
 )
 _ZONE_OF_GROUP = {g: zk for zk, gs in ZONE_GROUPS.items() for g in gs}
 _BASIN_OF_GROUP = {g: bk for bk, gs in GROUPS_BY_BASIN.items() for g in gs}
-_BASIN_ZONES = {b: {_ZONE_OF_GROUP[g] for g in groups} for b, groups in GROUPS_BY_BASIN.items()}
-_SHARED_BASINS = {b: zones for b, zones in _BASIN_ZONES.items() if len(zones) > 1}
 from src.models.impact import day_terms as _day_terms  # noqa: E402
 from src.models.impact import impact_fraction as _impact_fraction  # noqa: E402
 from src.models.impact import smooth_table as _smooth_table  # noqa: E402
@@ -438,12 +436,11 @@ class LiveData:
                 # already excludes any row containing a simulated transition
                 # (it's bool_or over transitions), but skip per-transition
                 # simulated flags too in case that semantic ever changes
-                if isinstance(t, dict) and t.get("to") == "cso" and t.get("from") != "cso" and not t.get("simulated"):
+                if isinstance(t, dict) and t.get("to") == "cso" and not t.get("simulated"):
                     station_ids.append(t.get("station_id", ""))
-            if not transitions:
+            if not station_ids:
                 station_ids = row.get("station_ids") or []
             for sid in station_ids:
-                sid = str(sid)
                 basin = OBSERVED_STATION_BASIN.get(sid)
                 if basin:
                     observed.setdefault(local_date, set()).add(sid if stations else basin)
@@ -691,7 +688,6 @@ class LiveData:
             return []
         return [{"name": st.station_name, "status": self._beach_status(st),
                  "has_cso": bool(st.has_cso),
-                 "zone": ZONE_OF_SOURCE.get((SFPUC_TO_SFGOV_SOURCES.get(st.station_name) or [None])[0]),
                  "sample_date": st.sample_date.strftime("%m/%d/%y") if getattr(st, "sample_date", None) else None,
                  # for the sample popover: the DataSF station id and the feed's sample date as ISO
                  "source": (SFPUC_TO_SFGOV_SOURCES.get(st.station_name) or [None])[0],
@@ -931,7 +927,7 @@ class LiveData:
         it (Supabase ``feed_station_days``, migration 012) — live_v2. A station
         posted for bacteria (status 'posted', not the precautionary 'cso') says
         its latest sample, dated by the map, was over standard; a station the map
-        showed clear all day does NOT establish a passing laboratory result.
+        showed clear all day with a sample date says that sample came back clean.
         A day the sign came down is ambiguous and says nothing. The map shows a
         result one to two days after sampling, DataSF about five days after, so
         this is what lets a result reach the forecast days at all."""
@@ -952,11 +948,11 @@ class LiveData:
             sd = _parse_feed_date(raw.get("sample_date"))
             if not g or sd is None or not (start <= sd <= end):
                 continue
-            last = r.get("status_last")
+            last, worst = r.get("status_last"), r.get("status_max")
             if last == "posted":                      # posted for bacteria: the latest sample was over standard
                 out[(g, sd)] = True
-            # The watcher's `ok` also includes unsampled stations. Neither it
-            # nor a cleared advisory is evidence of a passing laboratory panel.
+            elif last == "ok" and worst == "ok":      # clear all day, with this sample date: that sample was clean
+                out.setdefault((g, sd), False)        # an elevated sibling station in the group wins
         return out
 
     def _sample_flags(self, start, end) -> dict:
@@ -979,16 +975,7 @@ class LiveData:
             out[(g, d)] = bool(out.get((g, d), False) or x.get("exceeds"))
         return out
 
-    def _observations(self, dates, today):
-        """Derive station and basin evidence from the same set of Pacific-day transitions."""
-        raw = self._fetch_observed_cso(min(dates), stations=True) if dates else {}
-        stations = {d: ids for d, ids in raw.items() if d <= today and d in dates}
-        basins = {d: {OBSERVED_STATION_BASIN[s] for s in ids if s in OBSERVED_STATION_BASIN}
-                  for d, ids in stations.items()}
-        return basins, stations
-
-    def _live_context(self, frames: dict, probs: list, vols: list, dates: list, observed: dict, today,
-                      *, stations=None) -> dict | None:
+    def _live_context(self, frames: dict, probs: list, vols: list, dates: list, observed: dict, today) -> dict | None:
         """Everything the live rules need for one run, fetched once: watcher
         health, CSO flag windows, published samples, and the stage-1
         probabilities and volumes after the CSO and no-flag rules. Every
@@ -1004,61 +991,21 @@ class LiveData:
         start, end = min(dates), min(max(dates), today)
         health = self._watcher_health()
         self._live_watcher = health
-        # Keep the event's station location for SewerCast's same-day override.
-        # A currently posted sign alone is not evidence of another onset today.
-        if stations is None:
-            _, stations = self._observations(dates, today)
-        else:
-            stations = {d: ids for d, ids in stations.items() if start <= d <= end}
         if getattr(self, "corrections", None):   # A7, link_zone_v1: the day a station's CSO flag goes up, its link = 1 after the split
+            stations = {d: s for d, s in self._fetch_observed_cso(start, stations=True).items() if d <= end}
             return {"enabled": True, "source": source, "rule": LINK_ZONE, "stations": stations,
                     "onsets": observed or {}, "health": health, "today": today}
         flags = self._cso_flag_days(start, end, today) if health.get("mode") else {}
         datasf = self._sample_flags(start, end) if str(end) >= self.DATASF_FLOOR else {}
         feed = self._feed_sample_flags(start, end)
-        # Until complete station-level evidence is available, never lower a
-        # group from a partial result or a map-status inference. Union positive
-        # evidence: a partial DataSF group must not erase a sibling's posting.
-        samples = {key: True for flags_by_source in (feed, datasf)
-                   for key, elevated in flags_by_source.items() if elevated}
+        samples = {**feed, **datasf}   # live_v2: the map's results first, DataSF's lab record overriding wherever it has published
         sample_sources = {"feed": len(feed), "datasf": len(datasf)}
-        # Keep current status distinct from evidence of a new event.
-        flag_groups = {today: {GROUP_OF_STATION[b["source"]]
-                              for b in (getattr(self, "beach_status", None) or [])
-                              if b.get("has_cso") and b.get("source") in GROUP_OF_STATION}}
         rain = {d: float(frames["avg"].iloc[i].get("precip_inches", 0.0) or 0.0) for i, d in enumerate(dates)}
         watcher_from = datetime.strptime(self.WATCHER_SINCE, "%Y-%m-%d").date()
-
-        def adjusted(onsets):
-            p, v, notes = _lr.adjust_stage1(probs, vols, dates, onsets, flags, rain, today,
-                                             watcher_from=watcher_from, watcher_ok=bool(health.get("ok")))
-            return {"probs": p, "vols": v, "notes": notes, "onsets": onsets}
-
-        # Preserve the basin report for basin readers. Re-run the correction rules
-        # without other zones' events before computing a local anchor or tail.
-        # No station location means no local credit in a shared basin.
-        overrides = {}
-        for zone in sorted(set().union(*_SHARED_BASINS.values())):
-            local = {}
-            for d, basins in (observed or {}).items():
-                here = {OBSERVED_STATION_BASIN[s] for s in stations.get(d, ())
-                        if ZONE_OF_STATION.get(s) == zone and s in OBSERVED_STATION_BASIN}
-                local[d] = {b for b in basins if zone not in _SHARED_BASINS.get(b, ()) or b in here}
-            if local != (observed or {}):
-                overrides[zone] = adjusted(local)
-        return {"enabled": True, "source": source, **adjusted(observed or {}), "flags": flags,
-                "samples": samples, "sample_sources": sample_sources, "flag_groups": flag_groups,
-                "zone_overrides": overrides, "stations": stations, "health": health, "today": today}
-
-    def _water_terms(self, context, dates, idx):
-        """Compute group scores and both inputs to the sample cap from one history."""
-        p, v = context["probs"], context["vols"]
-        groups = self._compose_impact(p, v, idx, dates, context["onsets"])["_groups"]
-        prior = list(p)
-        prior[idx] = {b: 0.0 for b in p[idx]}
-        persist = self._compose_impact(prior, v, idx, dates, {})["_groups"]
-        today = _day_terms(self.BASIN_IMPACT_GROUPS, p[idx], v[idx], split=getattr(self, "split", None))
-        return groups, persist, today
+        probs2, vols2, notes = _lr.adjust_stage1(probs, vols, dates, observed or {}, flags, rain, today,
+                                                 watcher_from=watcher_from, watcher_ok=bool(health.get("ok")))
+        return {"enabled": True, "source": source, "probs": probs2, "vols": vols2, "notes": notes, "flags": flags,
+                "samples": samples, "sample_sources": sample_sources, "onsets": observed or {}, "health": health, "today": today}
 
     def _day_payload(self, frames: dict, idx: int, feats: list, probs: list, vols: list,
                      dates: list, observed: dict, live: dict | None = None) -> dict:
@@ -1070,23 +1017,17 @@ class LiveData:
         plain_block = {"predictions": plain_predictions, "impact_groups": plain_groups, "zones": zone_risks(plain_groups), "discharge_probs": probs[idx], "stage3_zones": plain_stage3}
         if live is None or not live.get("enabled"):
             day_predictions, impact_groups = dict(plain_predictions), dict(plain_groups)
+            stage3_zones = dict(plain_stage3)
             rules_block = None if live is None else {"version": _lr.VERSION, "enabled": False, "source": live.get("source")}
             probs_live = None
         elif live.get("rule") == LINK_ZONE:
-            # A7 uses station evidence after the split. Only within-zone
-            # co-firing can affect the served forecast. No lab rules run here.
+            # A7: the flags enter after the split (compose_v2 zone injections, stages_s5's link_zone_swap): the
+            # flagged station's link = 1 on the flag day, its basin's other links at least their co-firing share,
+            # the days after through the lingering table. No live_v2 rule runs; a lab result moves no percent (A1).
             comp = self._compose_run(probs, vols, dates, stations=live["stations"])
-            impact_groups = _C.payload_blocks(_GEO, self.specs["s4"], comp, dates[idx])["impact_groups"]
-            # The alternative link model uses co-firing within a basin. Do not
-            # propagate that observation across the zone boundary when serving.
-            for basin, zones in _SHARED_BASINS.items():
-                for zone in zones:
-                    local = {d: {s for s in ids if OBSERVED_STATION_BASIN.get(s) != basin
-                                 or ZONE_OF_STATION.get(s) == zone} for d, ids in live["stations"].items()}
-                    if local != live["stations"]:
-                        run = self._compose_run(probs, vols, dates, stations=local)
-                        groups = _C.payload_blocks(_GEO, self.specs["s4"], run, dates[idx])["impact_groups"]
-                        impact_groups.update({g: groups[g] for g in ZONE_GROUPS[zone]})
+            stage3_zones = self._stage3_zones(comp, dates[idx])
+            block = _C.payload_blocks(_GEO, self.specs["s4"], comp, dates[idx])
+            day_predictions, impact_groups = dict(block["predictions"]), dict(block["impact_groups"])
             seen = {s for d, ss in live["stations"].items() if 0 <= (dates[idx] - d).days <= 7 for s in ss}
             carriers = {lk.legacy_group for lk in _GEO.links if seen & set(lk.stations)}
             gnotes = {g: {"rule": "overflow_observed" if g in carriers else "overflow_nearby",
@@ -1097,51 +1038,29 @@ class LiveData:
                            "watcher_ok": bool(live["health"].get("ok")), "sample_sources": None}
             probs_live = None
         else:
-            p2 = live["probs"]
-            impact_groups, persist_groups, today_terms = self._water_terms(live, dates, idx)
-            local_tails = {}
-            zone_notes = {}
-            for zone, context in live.get("zone_overrides", {}).items():
-                zone_notes[zone] = context["notes"].get(str(dates[idx]), {})
-                local = self._water_terms(context, dates, idx)
-                history = dict(zip(dates, context["probs"]))
-                for g in ZONE_GROUPS[zone]:
-                    impact_groups[g], persist_groups[g], today_terms[g] = (values[g] for values in local)
-                    # A later getCSV panel must use the same local history as
-                    # the initial score, even if the basin had another event.
-                    local_tails[g] = [str(d) for d in dates if d <= dates[idx] and
-                                      _lr.in_tail(_BASIN_OF_GROUP[g], d, history, context["onsets"])]
+            p2, v2 = live["probs"], live["vols"]
+            stage3_zones = {}
+            day_predictions = self._compose_impact(p2, v2, idx, dates, observed, stage3_zones=stage3_zones)
+            impact_groups = day_predictions.pop("_groups", {})
+            # the persistence-only composition (the day's own discharge term removed) — what a clean sample caps
+            p_only = [dict(p) for p in p2]
+            p_only[idx] = {b: 0.0 for b in p_only[idx]}
+            persist_groups = self._compose_impact(p_only, v2, idx, dates, {})["_groups"]
             large_curve = lambda g, k: _impact_fraction(self.impact_table, g, k, _lr.RULES["cso"]["large_volume_mg"])  # noqa: E731
+            # the day's own term per group, after the stage 2 split — what a clean sample's capped persistence recombines with
+            today_terms = _day_terms(self.BASIN_IMPACT_GROUPS, p2[idx], v2[idx], split=getattr(self, "split", None))
             probs_by_date = {d: p2[j] for j, d in enumerate(dates)}
-            impact_groups, gnotes = _lr.adjust_groups(
-                impact_groups, persist_groups, today_terms, dates[idx], live["samples"], probs_by_date,
-                live["onsets"], live["flags"], _ZONE_OF_GROUP, _BASIN_OF_GROUP, large_curve,
-                flag_groups=live.get("flag_groups"), local_tails=local_tails)
+            adjusted, gnotes = _lr.adjust_groups(impact_groups, persist_groups, today_terms, dates[idx], live["samples"],
+                                                 probs_by_date, live["onsets"], live["flags"], _ZONE_OF_GROUP, _BASIN_OF_GROUP, large_curve)
+            if gnotes:
+                impact_groups = adjusted
+                day_predictions = {bk: (max(adjusted[g] for g in gs if g in adjusted) if gs else 0.0) for bk, gs in self.BASIN_IMPACT_GROUPS.items()}
+                day_predictions["citywide"] = max(day_predictions.values()) if day_predictions else 0.0
             rules_block = {"version": _lr.VERSION, "enabled": True, "source": live.get("source"),
                            "stage1": live["notes"].get(str(dates[idx]), {}), "groups": gnotes,
                            "flags_active": sorted(live["flags"].get(dates[idx], ())), "watcher_ok": bool(live["health"].get("ok")),
                            "sample_sources": live.get("sample_sources")}
-            if zone_notes:
-                rules_block["stage1_by_zone"] = zone_notes
             probs_live = p2[idx]
-        if live and live.get("enabled"):
-            day_predictions = {b: max((impact_groups[g] for g in groups if g in impact_groups), default=0.)
-                               for b, groups in self.BASIN_IMPACT_GROUPS.items()}
-            day_predictions["citywide"] = max(day_predictions.values(), default=0.)
-        # SewerCast starts with the unchanged weather model. Only an onset
-        # at a station in this zone on this Pacific date replaces its score.
-        stage3_zones = dict(plain_stage3)
-        stage3_observations = {}
-        if live and live.get("enabled"):
-            for sid in sorted(live.get("stations", {}).get(dates[idx], ())):
-                source = STATION_BY_SFPUC_ID.get(str(sid))
-                zone = ZONE_OF_STATION.get(str(sid))
-                if source and zone:
-                    stage3_zones[zone] = 1.0
-                    stage3_observations.setdefault(zone, []).append({
-                        "station_id": str(sid), "source": source, "name": STATIONS[source].name,
-                        "evidence": "sfpuc_advisory_onset", "date": str(dates[idx]),
-                    })
         f = feats[idx]["avg"]
         row = frames["avg"].iloc[idx]
         return {
@@ -1155,7 +1074,6 @@ class LiveData:
             "impact_groups": impact_groups,
             "zones": zone_risks(impact_groups),
             "stage3_zones": stage3_zones,
-            "stage3_observations": stage3_observations,
             "discharge_probs": probs[idx],
             "discharge_probs_live": probs_live,
             "observed_cso": sorted(observed.get(dates[idx], ())),
@@ -1176,8 +1094,8 @@ class LiveData:
         today = now.date()
         frames = self._daily_frames(rain_df, today)
         feats, probs, vols, dates = self._score_frames(frames)
-        observed, stations = self._observations(dates, today)
-        live = self._live_context(frames, probs, vols, dates, observed, today, stations=stations)
+        observed = self._fetch_observed_cso(min(dates)) if dates else {}
+        live = self._live_context(frames, probs, vols, dates, observed, today)
 
         results = {}
         for day_offset in range(0, 6):
@@ -1238,11 +1156,10 @@ class LiveData:
         rain_df["precip_inches"] = rain_df["precip_mm"] / 25.4
         rain_df["rain_source"] = "model"
 
-        today = _now_local().date()
-        frames = self._daily_frames(rain_df, today)
+        frames = self._daily_frames(rain_df, _now_local().date())
         feats, probs, vols, dates = self._score_frames(frames)
-        observed, stations = self._observations(dates, today)
-        live = self._live_context(frames, probs, vols, dates, observed, today, stations=stations)
+        observed = self._fetch_observed_cso(min(dates)) if dates else {}
+        live = self._live_context(frames, probs, vols, dates, observed, _now_local().date())
 
         target_date = target.date()
         filtered = {}
@@ -1775,9 +1692,6 @@ class LiveData:
             "input_rules": list(INPUT_RULES_LIVE),
             "build": None,
         }
-        stamp["observation_scope"] = "local_zone_v1"
-        if stamp["live_corrections"] == _lr.VERSION:
-            stamp["advisory_policy"] = _lr.ADVISORY_POLICY
         try:
             report = MODEL_DIR / "eval_report.json"
             if report.exists():
