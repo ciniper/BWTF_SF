@@ -137,7 +137,8 @@ def summarize(rows):
     for group in GROUPS:
         r = rows[rows.group == group]
         y = r.elevated
-        item = {"n": len(r), "elevated": int(y.sum())}
+        item = {"n": len(r), "elevated": int(y.sum()),
+                "few_elevations": int(y.sum()) < B.X.POWER_MIN_POSITIVES}
         for arm in ARMS:
             high = r[arm] >= risk_levels.edges()[0]
             item[arm] = {"brier": round(float(((r[arm] - y) ** 2).mean()), 4) if len(r) else None,

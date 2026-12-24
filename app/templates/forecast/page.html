@@ -328,7 +328,55 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 {# Model check: the stage builder on top; everything below it (date, timeline, zones, scorecard) folds under "Day by day" #}
 <section class="sb" id="builder" hidden aria-label="Stage builder"></section>
 <div class="day-fold" id="dayFold" hidden>
-    {% if comparison %}{% include "forecast/_live_comparison.html" %}{% endif %}
+{% if comparison %}
+{% set groups = comparison.groups %}
+{% set cases = [
+    ('Discharge start', groups.start),
+    ('Days 1–7 after', groups.later),
+    ('Of those, after training', comparison.post),
+    ('Neighboring zone', groups.neighbor)
+] %}
+{% set metrics = [
+    ('brier', 'Brier error', 'Average squared difference from lab outcomes. Lower is better.'),
+    ('under', 'Misses', 'Low score despite an elevated sample. Fewer misses are better.'),
+    ('over', 'Extra warnings', 'Medium or higher with no elevated sample at the sites tested. A sample cannot clear an advisory.')
+] %}
+<section id="correctionReplay" tabindex="-1" class="sb replay" aria-labelledby="replayTitle">
+    <h2 id="replayTitle">Water Quality replay · Live Corrections V3</h2>
+    <p>Same rain, same sampled days. Compare the model alone, V2 basin flags and V3 local advisories. This replay stays fixed when you change the stages above.</p>
+    <div class="metrics" role="radiogroup" aria-label="Compare Water Quality scores"
+         onchange="for (const table of this.parentNode.querySelectorAll('table')) table.hidden = table.dataset.metric !== event.target.value">
+        {% for key, label, caption in metrics %}
+        <label><input type="radio" name="replayMetric" value="{{ key }}"{% if loop.first %} checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+    </div>
+    {% for key, label, caption in metrics %}
+    <table data-metric="{{ key }}"{% if not loop.first %} hidden{% endif %}>
+        <caption>{{ caption }}</caption>
+        <thead><tr><th scope="col">Sampled days</th><th scope="col">Model</th><th scope="col">V2</th><th scope="col">V3</th></tr></thead>
+        <tbody>
+        {% for name, row in cases %}
+        <tr>
+            <th scope="row">{{ name }}<small>{{ row.n }} zone-days{% if row.few_elevations %} · too few to judge{% endif %}</small></th>
+            {% for arm in ['model', 'v2', 'v3'] %}
+            {% set val = row[arm][key] %}
+            <td>{% if row.n %}
+                {{ '%.3f'|format(val) if key == 'brier' else val }}
+                <div aria-hidden="true" class="measure"><span style="width: {{ (100 * (val if key == 'brier' else val / row.n))|round(1) }}%"></span></div>
+                {% else %}—{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endfor %}
+    <details class="sb-how"><summary>Which days count?</summary>
+        <p>{{ comparison.start }} to {{ comparison.end }}. Each zone gets one result per day. An elevated sample at any tested site counts as elevated. Some sites went untested. Medium starts at {{ comparison.threshold }}%.</p>
+        <p>Filed outfall records identify discharge starts. Days 1–7 exclude a new local start and use only earlier advisories. The after-training row includes only those days from November 2025 onward. Neighboring zones share a basin with a new advisory in the last eight days but had no local advisory or recorded discharge in that window.</p>
+        <p>We used measured rain and BeachWatch posting dates as a proxy for live reports. On discharge and neighboring days the sign may have appeared after sampling. This replay cannot establish which came first. The bars show error or the share of sampled zone-days.</p>
+    </details>
+</section>
+{% endif %}
     <button type="button" class="day-fold-btn" id="dayFoldBtn" aria-expanded="false" aria-controls="dayView" onclick="toggleDayFold()">Day by day <small>compare predictions or browse observed records</small></button>
 </div>
 
