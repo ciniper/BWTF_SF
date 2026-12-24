@@ -1,0 +1,85 @@
+{
+  "model": "icon-t9wind3h-osplit-lt2more-bflags",
+  "policy": "live_v3",
+  "start": "2023-07-01",
+  "end": "2026-02-28",
+  "threshold": 21,
+  "groups": {
+    "start": {
+      "n": 60,
+      "elevated": 54,
+      "model": {
+        "brier": 0.1211,
+        "over": 5,
+        "under": 1
+      },
+      "v2": {
+        "brier": 0.0711,
+        "over": 6,
+        "under": 0
+      },
+      "v3": {
+        "brier": 0.0744,
+        "over": 6,
+        "under": 0
+      }
+    },
+    "later": {
+      "n": 162,
+      "elevated": 85,
+      "model": {
+        "brier": 0.2024,
+        "over": 46,
+        "under": 8
+      },
+      "v2": {
+        "brier": 0.2171,
+        "over": 56,
+        "under": 9
+      },
+      "v3": {
+        "brier": 0.1853,
+        "over": 53,
+        "under": 4
+      }
+    },
+    "neighbor": {
+      "n": 3,
+      "elevated": 1,
+      "model": {
+        "brier": 0.3356,
+        "over": 0,
+        "under": 1
+      },
+      "v2": {
+        "brier": 0.4633,
+        "over": 1,
+        "under": 1
+      },
+      "v3": {
+        "brier": 0.3356,
+        "over": 0,
+        "under": 1
+      }
+    }
+  },
+  "post": {
+    "n": 38,
+    "elevated": 14,
+    "model": {
+      "brier": 0.1996,
+      "over": 12,
+      "under": 3
+    },
+    "v2": {
+      "brier": 0.255,
+      "over": 16,
+      "under": 5
+    },
+    "v3": {
+      "brier": 0.2169,
+      "over": 13,
+      "under": 2
+    }
+  }
+}

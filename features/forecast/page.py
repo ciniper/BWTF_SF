@@ -169,6 +169,30 @@ def _forecast_date(snap: dict, now: datetime) -> str:
     return now.astimezone(_PACIFIC).strftime("%Y-%m-%d")
 
 
+def _grading_snapshot(snap: dict) -> dict:
+    """Name the model and the public correction independently for the fixed-slot export.
+
+    The historical exporter reads model.name and model.live_corrections. Its
+    legacy flat stage fields identify a trained lineup, where V3 is not a
+    fitted part. Preserve that full stamp separately, including the weather
+    source, without changing the reader cache or reinterpreting old rows.
+    """
+    stamp = snap.get("model") or {}
+    policy = stamp.get("correction_policy")
+    if not policy:
+        return snap
+    from shared import lineup
+
+    name = stamp.get("name")
+    if all(stamp.get(k) for k in ("stage1", "stage2", "weather_model", "live_corrections")):
+        name = lineup.set_id(lineup.geo_v1_lineup(stamp["stage1"], stamp["stage2"],
+                                                 stamp["weather_model"], stamp["live_corrections"]))
+    enabled = (snap.get("live_corrections") or {}).get("enabled", True)
+    return {**snap, "model": {"name": name, "live_corrections": policy if enabled else "off",
+                              "correction_policy": policy, "weather_model": stamp.get("weather_model"),
+                              "engine": stamp}}
+
+
 def _record_history(snap: dict, now: datetime) -> bool:
     """forecast_checkpoints (migrations 023, 024): the earliest snapshot in
     each Pacific slot from 00:05, 06:05, 12:05 and 18:05; slot 0 is the
@@ -176,7 +200,7 @@ def _record_history(snap: dict, now: datetime) -> bool:
     so every refresh can send. One rpc, never raises (a missing table or a
     hiccup must not fail the refresh)."""
     try:
-        clean = json.loads(json.dumps(snap, default=str))
+        clean = json.loads(json.dumps(_grading_snapshot(snap), default=str))
         sb.rpc("bwtf_record_forecast", {"p_date": _forecast_date(snap, now),
                                         "p_snapshot": clean, "p_generated_at": _iso(now)})
         return True
@@ -385,6 +409,17 @@ def _unavailable_html() -> str:
 </div></body></html>"""
 
 
+def _live_comparison(served: str):
+    """Only display the offline study with its matching model and policy."""
+    try:
+        study = json.loads((_FORECAST_ROOT / "data/models/live_comparison.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if study.get("model") == served and study.get("policy") == live_policy.VERSION:
+        return study
+    return None
+
+
 def _render_page() -> str:
     _load_engine()
     if _engine is None and _read_row() is None:
@@ -394,9 +429,11 @@ def _render_page() -> str:
     # engine's HTML_TEMPLATE with the /forecast/api namespacing + back-to-dashboard
     # button baked in); live_dashboard.py is left untouched. Predictions load
     # client-side via the /forecast/api/* endpoints.
+    served = _served_name()
     return render_template(
         "forecast/page.html",
-        served_name=_served_name(),
+        served_name=served,
+        comparison=_live_comparison(served),
         correction_policy=live_policy.VERSION,
         min_date="2016-03-19",   # Poo Bot archive floor (discharges + samples); DataSF bacteria from 2020-07-27
         max_date=today,

@@ -744,7 +744,7 @@ def report_works(S: dict, reg: dict, wx_model: str) -> str:
 <div class="grid2 rules">{rule_cards}</div>
 <div class="card wide"><b>Example · Baker &amp; China Beach</b>
 <p>In a test with a new Baker advisory, Water Quality rises from 64% to 100%. On the next dry day the score rises from 19% to 30% because the effect can linger. SewerCast returns to 0% in this example. Ocean Beach stays at its original 62% and 32% on those days.</p>
-<p>The <a href="{STAGES_URL}#s5">historical S5 comparison</a> tests earlier rules, including Basin flags (V2). Its scores do not measure V3.</p></div></section>
+<p>The <a href="{STAGES_URL}#s5">historical S5 comparison</a> tests earlier rules, including Basin flags (V2). See <a href="/forecast#check">Model Check’s Water Quality replay</a> for a separate comparison of V3, V2 and the model alone on the same sampled days.</p></div></section>
 
 <section id="out"><h2>OUT · What goes out</h2>
 <div class="grid3">

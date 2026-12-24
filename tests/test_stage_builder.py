@@ -361,7 +361,14 @@ def test_original_s5_benchmark_and_current_policy_are_labeled_separately():
         rendered = page._render_page()
     assert live_policy.VERSION == "live_v3"
     assert 'const publicPolicy = "live_v3"' in rendered
-    assert 'Live Corrections V3' in rendered and 'The historical scores below exclude V3' in rendered
+    assert 'Live Corrections V3' in rendered and 'The original stage scores exclude V3' in rendered
+    assert 'id="correctionReplay"' in rendered and '162 zone-days' in rendered
+    assert 'too few to judge' in rendered and '38 zone-days' in rendered
+    for metric in ('brier', 'over', 'under'):
+        assert f'data-metric="{metric}"' in rendered
+    assert page._live_comparison("other-model") is None
+    with patch.object(live_policy, "VERSION", "another-policy"):
+        assert page._live_comparison(page._served_name()) is None
     archive = json.loads(JSON_PATH.read_text())
     assert next(c for c in archive['chains'] if c['live'])['parts']['s5'] == 'live_v2'
     guide = (ROOT / 'reports' / '2026-09_forecast_how_it_works.html').read_text()

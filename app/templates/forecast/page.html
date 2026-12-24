@@ -246,6 +246,25 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .sb-how summary::after { content: " ▸"; } .sb-how[open] summary::after { content: " ▾"; }
 .sb-how ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; max-width: 100ch; }
 .sb-how li { margin: 0 0 5px; }
+.replay { font-size: 14px; line-height: 1.45; scroll-margin-top: 70px; }
+.replay h2 { margin: 0; font-size: 18px; }
+.replay p { margin: 5px 0 10px; color: var(--muted); }
+.replay .metrics { display: flex; flex-wrap: wrap; gap: 5px; }
+.replay .metrics label { font-weight: 600; font-size: 13px; cursor: pointer; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.replay .metrics input { margin: 0 5px 0 0; accent-color: var(--brand); vertical-align: middle; }
+.replay .metrics label:has(:checked) { background: #edf6fd; color: var(--brand); border-color: currentColor; }
+.replay table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.replay table[hidden] { display: none; }
+.replay caption { text-align: left; padding: 10px 0; }
+.replay td, .replay th { padding: 8px 3px; border-bottom: 1px solid var(--line); text-align: center; }
+.replay th:first-child { text-align: left; width: 39%; }
+.replay td:last-child, .replay thead th:last-child { color: #673590; background: #f7f2fe; font-weight: bold; }
+.replay small { display: block; font-weight: normal; color: var(--muted); font-size: 12px; }
+.replay .measure { margin: 3px auto 0; width: 82%; border-radius: 5px; height: 4px; background: #e3ebf2; }
+.replay .measure span { display: block; height: 100%; background: #5281a2; border-radius: 5px; }
+.replay td:last-child .measure span { background: #8354ad; }
+.replay .sb-how { margin-top: 8px; }
+@media(max-width:520px) { .replay { font-size: 13px; } .replay .metrics label { padding: 7px 5px; font-size: 12px; } }
 .day-fold { margin: 0 0 14px; }
 .day-fold-btn { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font: inherit; font-size: 14px; font-weight: 700; color: var(--brand); background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; text-align: left; }
 .day-fold-btn::before { content: "▸"; } .day-fold-btn[aria-expanded="true"]::before { content: "▾"; }
@@ -288,7 +307,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 <p><b>What is outside its scope?</b> The public beach-risk calculation has no separate background or runoff contribution. It does not independently predict other pollution sources or explain why an individual sample is elevated. Actual lab measurements and SFPUC postings remain separate observations; posted signs and official advisories take precedence.</p>
 <p><b>Reading the number.</b> SewerCast shows same-day mapped discharge impact scores; Water Quality Forecast also includes lingering effects. Both use a model risk scale, not a calibrated probability of contamination. The word with each percentage is a fixed risk level, the same on every page: {% for l in RISK_LEVELS.levels %}{{ l.label }} {{ l.lo }}–{{ l.hi }}%{{ ', ' if not loop.last else '.' }}{% endfor %} No alert reads this number: alerts follow what the city's beach map shows.</p>
 <p><b>Observed records.</b> Model check → Day by day → What happened keeps gauge rainfall, reported discharge volumes and sources, watcher postings and station sample links together, including days without model predictions.</p>
-<p><b>Is it any good?</b> Model Check compares the model with filed discharges and lab results. The stage scores and stored day-by-day comparisons do not grade Live Corrections V3. See <a href="/reports/2026-10_forecast_stages.html">the forecast, stage by stage</a> and <a href="/reports/2026-09_forecast_how_it_works.html">how the forecast works</a> for details, or <a href="/reports/">browse all reports</a>.</p>
+<p><b>Is it any good?</b> Model Check compares the model with filed discharges and lab results. The Water Quality replay compares Live Corrections V3 with V2 and the model alone. The original stage scores and day-by-day comparisons stay separate. See <a href="/reports/2026-10_forecast_stages.html">the forecast, stage by stage</a> and <a href="/reports/2026-09_forecast_how_it_works.html">how the forecast works</a> for details, or <a href="/reports/">browse all reports</a>.</p>
 {% endcall %}
 </div>
 
@@ -309,6 +328,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 {# Model check: the stage builder on top; everything below it (date, timeline, zones, scorecard) folds under "Day by day" #}
 <section class="sb" id="builder" hidden aria-label="Stage builder"></section>
 <div class="day-fold" id="dayFold" hidden>
+    {% if comparison %}{% include "forecast/_live_comparison.html" %}{% endif %}
     <button type="button" class="day-fold-btn" id="dayFoldBtn" aria-expanded="false" aria-controls="dayView" onclick="toggleDayFold()">Day by day <small>compare predictions or browse observed records</small></button>
 </div>
 
@@ -466,7 +486,7 @@ function renderPageIntro(view) {
     const copy = {
         live: ['Water Quality Forecast', 'What’s the risk of high bacteria at the beach from current or recent combined sewer discharges?', 'A new local sewage discharge advisory sets the zone’s score to 100% on day one. Its effect can linger for up to seven days. A continuing sign adds nothing. Scores do not measure bacteria or include other sources.'],
         cso: ['SewerCast', 'What is the chance of a combined sewer discharge today?', 'Shown by beach zone using historical outfall patterns. Same-day discharges only, without lingering effects. Scores are not calibrated probabilities of contamination.'],
-        check: ['Model Check', 'Learn how the model works and see how its predictions compare with what happened.', 'Live Corrections V3 uses the first day of a local sewage advisory. The historical scores below exclude V3. Open Day by day to compare past predictions with observations.']
+        check: ['Model Check', 'Learn how the model works and see how its predictions compare with what happened.', 'Live Corrections V3 uses the first day of a local sewage advisory. The original stage scores exclude V3. {% if comparison %}See the Water Quality replay below for a direct comparison.{% else %}Open Day by day to compare past predictions with observations.{% endif %}']
     }[view];
     document.querySelector('#forecastHead h1').textContent = copy[0];
     document.querySelector('#forecastHead .lead').innerHTML = esc(copy[1]) + '<span class="forecast-intro-note">' + esc(copy[2]) + '</span>';
@@ -1189,9 +1209,9 @@ function sbS5Top(sw) {
     return top || 1;
 }
 function sbS5Slot(st, p, win) {
-    if (p.id === publicPolicy) return `<div class="sb-cell"><div class="sb-val"><b>Not graded here</b></div>
+    if (p.id === publicPolicy) return `<div class="sb-cell"><div class="sb-val"><b>Separate replay</b></div>
         <div class="sb-sub">A new sewage advisory sets only its zone to 100% on day one. Only Water Quality carries the modeled effect forward.</div>
-        <a class="sb-link" href="/reports/2026-09_forecast_how_it_works.html#s5">How V3 works</a></div>`;
+        {% if comparison %}<button class="sb-link" type="button" onclick="document.getElementById('correctionReplay').focus()">Compare results ↓</button> · {% endif %}<a class="sb-link" href="/reports/2026-09_forecast_how_it_works.html#s5">How V3 works</a></div>`;
     const sw = win.shows.s5;
     if (!sw) return sbNone('not graded yet');
     const x = ((p.scores || {})[sbPick.basins] || {})[sw];

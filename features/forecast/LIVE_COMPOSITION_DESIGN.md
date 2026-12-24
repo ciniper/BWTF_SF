@@ -38,7 +38,41 @@ The model lineup preserves its original S5 identifier. Basin flags
 (`live_v2`) remains a historical benchmark. Model Check labels V3 separately
 because the archived S5 comparisons and the S2–S4 scorecard do not grade it.
 The day-by-day replay uses the original model engine and its earlier rules.
-The sections below the divider document those historical experiments.
+
+For fixed grading slots only, `page._grading_snapshot` records the effective
+lineup ID in `model.name` and the public policy (`live_v3`, or `off` when
+disabled) in `model.live_corrections`. The full original stamp stays under
+`model.engine`. This preserves weather-model identity and lets the historical
+exporter read new and old slots without touching recorded scores or the
+shared reader cache.
+
+## Water Quality replay in Model Check
+
+Run `python features/forecast/src/models/live_comparison.py --write` offline.
+Add `--csv /tmp/paired.csv` to inspect the matched rows. Only the two
+measured-rain windows are rebuilt in memory. The historical holdout uses a
+fit from before July 2023. The later window uses the trained model from
+November 2025 onward. Only the comparison summary is published. The panel
+is hidden if its model or policy changes.
+
+For each eligible sampled zone-day the model, V2 and V3 share rain, model
+inputs and a single lab outcome. Any station over a limit counts as elevated.
+V2 uses the original station starts, sign holds and prior lab rules. V3 uses
+the first day of a local sewage advisory. BeachWatch posting dates approximate
+the live feed and assume coverage within the archive. Filed outfall starts
+select the groups. They never trigger the corrections.
+
+- Start days include signs reported that day. Sampling order is unknown.
+- Days 1–7 exclude a new local start and use only earlier signs. The
+  post-training subset overlaps these days.
+- Neighboring zones share a basin with a new advisory that day or in the
+  prior week. We exclude local postings and recorded local discharge activity
+  over that window. Only three sampled cases qualify, all at Ocean Beach.
+
+The panel compares Brier error against samples, plus missed elevations and
+extra warnings at the Medium threshold. A below-limit sample cannot establish
+conditions at untested sites. The sections below the divider document the
+historical experiments.
 
 ## Live lab evidence
 

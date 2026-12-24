@@ -124,12 +124,12 @@ const s5 = () => vm.runInContext("sbSlot('s5', SB.windows.find(w=>w.key==='T2'))
 const v3 = s5();
 assert.match(v3, /value="live_v3" selected>Live Corrections V3/);
 assert.match(v3, /class="sb-live"/);
-assert.match(v3, /Not graded here/);
+assert.match(v3, /Separate replay/);
 assert.doesNotMatch(v3, /perfect feed/);
 vm.runInContext("sbPick.s5 = sbS5Id('live_v2')", builder);
 const v2 = s5();
 assert.match(v2, /selected>Basin flags \(V2\)/);
 assert.match(v2, /perfect feed/);
-assert.doesNotMatch(v2, /class="sb-live"|Not graded here/);
+assert.doesNotMatch(v2, /class="sb-live"|Separate replay/);
 assert.equal(JSON.stringify(archive), before);
 console.log('PASS Model Check keeps the live V3 label separate from archived V2 scores');

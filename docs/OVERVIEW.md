@@ -236,7 +236,9 @@ precautionary, and the East is often dirty with no posting and no rain.
   [live policy](../features/forecast/LIVE_COMPOSITION_DESIGN.md).
 - **What Model Check grades.** The stored scorecard evaluates S2–S4 on measured rain.
   The day-by-day replay can show earlier correction rules. The historical S5 comparison
-  includes Basin flags (V2) and alternative rules. None of those scores grades V3.
+  includes Basin flags (V2) and alternative rules. The separate Water Quality replay
+  compares the model, V2 and V3 on identical sampled days, with counts of missed
+  elevations and extra warnings. It uses actual rain and archived posting dates.
 - **Versioning.** The recorded model name in [served.json](../features/forecast/data/models/served.json)
   is `icon-t9wind3h-osplit-lt2more-bflags`. The final component identifies the rule at
   training time. Public snapshots record `model.correction_policy` separately as `live_v3`.
@@ -251,6 +253,7 @@ precautionary, and the East is often dirty with no posting and no rain.
 | Run tests | Each file is standalone, no pytest: `venv/bin/python tests/<file>.py` — `test_scorecard_window` (forecast + explorers), `test_beachwatch`, `test_build_info`, `test_feature_parity`, `test_forecast_geometry`, `test_outfalls`, `test_rain_overlay`, `test_single_source`, `test_stations` |
 | Refresh discharge records | Quarterly: the CIWQS pipeline (`collectors/csd_ciwqs/README.md`), then `train_v4.py --rescore --promote` adds the new months to the Model check as post-training days (no retraining) |
 | Refresh postings | `collectors/beachwatch.py --refresh`, then `tests/test_beachwatch.py` |
+| Refresh the Water Quality replay in Model Check | `venv/bin/python features/forecast/src/models/live_comparison.py --write` creates the matched V3 summary. Add `--csv /tmp/paired.csv` to inspect individual days. |
 | Replay the historical correction rules (excludes V3) | `venv/bin/python features/forecast/src/models/replay_live.py` → `reports/2026-09_live_replay.html` (the 2016-17 real feed) and `--synthetic` → `reports/2026-09_live_replay_synthetic.html` (every out-of-sample day, feed built from the filed discharges and degraded); re-run after a rescore (the watcher era joins once the artifact extends past Aug 2026) |
 | Retrain / new candidates | `RETRAIN_PLAN.md`; candidates via `leaderboard.py`, `candidates.py`, `stage2_variants.py`; regenerate explorers (`export_model_explorer.py [--model NAME]`, `export_stage2_explorer.py`) after any rescore; after a promotion, rescore or rule change also `export_how_it_works.py` (the two plain reports: how it works / how it is graded) |
 | Database changes | `db/migrations/NNN_*.sql`, applied by hand in Supabase with no simulation active |

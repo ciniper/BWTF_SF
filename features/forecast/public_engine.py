@@ -9,8 +9,12 @@ def impact_terms(engine, probs, vols, dates):
     fractions at the *predicted* volume. A reader can substitute an occurrence
     without rerunning inference, loading ML on Today, or mixing model versions.
     """
-    spec = engine.specs["s4"]
-    history = engine._compose_run(probs, vols, dates).s3.history(spec)
+    return composition_terms(engine.specs["s4"], engine._compose_run(probs, vols, dates), dates)
+
+
+def composition_terms(spec, composition, dates):
+    """Use identical unrounded inputs in the public reader and offline replay."""
+    history = composition.s3.history(spec)
     units = list(history.p.columns)
     curves = dashboard._C.x_curves(spec, units, history.v.to_numpy(), day_of=1.)
     return {
