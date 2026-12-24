@@ -120,6 +120,46 @@ class RecordedBatchTests(unittest.TestCase):
             self.assertEqual(result['zones']['ocean'], .784)
             self.assertNotIn('Ocean Beach', result['live_corrections']['groups'])
 
+    def test_baker_onset_cannot_change_ocean_when_cached_panels_arrive(self):
+        import pandas as pd
+        import test_live_rules as R
+        from features.forecast import live_dashboard as ld
+        eng = ld.LiveData.__new__(ld.LiveData)
+        eng.stage2, eng.split, eng.impact_table = R._stage2_v2()
+        eng.specs = eng._load_specs()
+        eng._live_corrections_enabled = lambda: (True, 'test')
+        eng._watcher_health = lambda: {'ok': True, 'mode': 'live'}
+        eng._sample_flags = eng._feed_sample_flags = eng._cso_flag_days = lambda *args: {}
+        today = datetime(2026, 11, 20).date()
+        dates = [today - timedelta(days=i) for i in reversed(range(8))]
+        frames = {'avg': pd.DataFrame({'precip_inches': [0.] * len(dates)})}
+        feats = [{'avg': {'precip_avg': 0., 'rain_2d_cum': 0., 'rain_3d_cum': 0.}}] * len(dates)
+        vols = [{b: 60. for b in R.BASINS}] * len(dates)
+
+        def cached(events, wet):
+            probs = [{b: .01 for b in R.BASINS} for _ in dates]
+            probs[6]['westside'] = .95 if wet else .1
+            observed = {d: {'westside'} for d in events}
+            live = eng._live_context(frames, probs, vols, dates, observed, today, stations=events)
+            day = eng._day_payload(frames, 7, feats, probs, vols, dates, observed, live)
+            snap = snapshot()
+            snap['predictions'][str(today)] = day
+            return json.loads(json.dumps(snap))
+
+        for wet in (False, True):
+            control = cached({}, wet)
+            baker = cached({dates[6]: {'4608'}}, wet)
+            self.assertEqual('2026-11-19' in ocean(baker)['sample_model']['local_tails']['Ocean Beach'], wet)
+            for early in (early_at(NOW), passing(), {'state': 'unavailable', 'records': []}):
+                a, b = [ocean(E.overlay_snapshot(snap, early, NOW)) for snap in (control, baker)]
+                self.assertEqual(a['zones']['ocean'], b['zones']['ocean'])
+                self.assertEqual(a['stage3_zones']['ocean'], b['stage3_zones']['ocean'])
+                self.assertEqual(a['live_corrections']['groups'].get('Ocean Beach'),
+                                 b['live_corrections']['groups'].get('Ocean Beach'))
+            if wet:
+                result = ocean(E.overlay_snapshot(baker, passing(), NOW))
+                self.assertEqual(result['live_corrections']['groups']['Ocean Beach']['rule'], 'sample_clean_cap')
+
     def test_absent_or_older_station_and_new_pending_sample_block_cap(self):
         for mode in ('absent', 'older', 'pending'):
             snap, early = snapshot(), passing()

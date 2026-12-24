@@ -49,10 +49,17 @@ Read: in the East a clean sample during a discharge tail is followed by an eleva
 a single clean bottle is weak evidence of recovery there. On the Westside an elevated result rarely repeats.
 (The "otherwise / clean → elevated" cells are resamples that followed a clean routine sample; small n.)
 
-## 2. Upgrade on a confirmed CSO
+## 2. Local discharge advisories
 
-- **Onset day → p = 1** for the basin, as now. Rationale: 67% of onsets sit within a day of a filed discharge,
-  and the cost of an under-call on a real discharge day is the higher one.
+- **SewerCast.** Start with the unadjusted same-day zone model. With live corrections enabled, a station
+  transition into a discharge advisory sets only its zone to 100% on the Pacific date of the transition.
+  The observation is an advisory report. It cannot establish that flow is still active.
+- **Water Quality Forecast.** Use the normal model and geographic split. When applying the existing
+  basin upgrade to 100%, include only reports in the target zone for basins spanning multiple zones.
+  Baker & China and Ocean Beach share rain inputs but keep independent event histories. Apply the same
+  restriction to the previous-day anchor, persistence, lab eligibility and displayed correction notes.
+  The local water quality score still depends on the modeled outfall share and lingering effects.
+  The offline basin-wide reference remains available for historical comparisons.
 - **Anchor the day before too.** Because the feed onset lags the filed date by a day in 10 of 16 archive cases,
   a flag first seen on day D most likely means a discharge on D−1. Proposal: on onset, set p(D−1) = 1 as well
   when the model had p(D−1) ≥ 0.25 or ≥ 0.25" fell on D−1; otherwise leave D−1 alone. The replay (§5) decides

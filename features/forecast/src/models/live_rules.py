@@ -198,7 +198,7 @@ def in_tail(basin: str, day: date, probs_by_date: dict, onsets: dict, rules: dic
 
 def adjust_groups(group_risks: dict, persist_risks: dict, today_terms: dict, day: date, samples: dict,
                   probs_by_date: dict, onsets: dict, flags_active: dict, zone_of_group: dict, basin_of_group: dict,
-                  large_curve, rules: dict = RULES, *, flag_groups: dict | None = None):
+                  large_curve, rules: dict = RULES, *, flag_groups: dict | None = None, local_tails: dict | None = None):
     """(risks', notes) for one day. ``group_risks`` = the composed risk per group;
     ``persist_risks`` = the same with the day's own discharge term removed;
     ``today_terms`` = {group: that day's own discharge term as the composition
@@ -224,7 +224,9 @@ def adjust_groups(group_risks: dict, persist_risks: dict, today_terms: dict, day
                  if gg == g and sd + timedelta(days=s["known_lag_days"]) <= day <= sd + timedelta(days=s["horizon_days"])]
         if cands and zone:
             sd, elevated = max(cands)
-            tail = in_tail(basin, sd, probs_by_date, onsets, rules)
+            # A shared-basin report elsewhere cannot enable a local lab correction.
+            tail = (str(sd) in local_tails[g] if local_tails is not None and g in local_tails
+                    else in_tail(basin, sd, probs_by_date, onsets, rules))
             if elevated and tail:
                 if s["floor_elevated_tail"].get(zone, 0.0) > 0.0:   # a zero rate = no floor for that zone
                     apply(g, "sample_elevated_floor", max(out[g], s["floor_elevated_tail"][zone]))

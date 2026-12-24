@@ -149,7 +149,8 @@ def overlay_snapshot(snapshot, early, now=None):
         combined_samples.update(sample_flags)
         adjusted, notes = rules.adjust_groups(model['groups'], model['persist'], model['today_terms'], target,
             combined_samples, probs, onsets, flags, ZONE_OF_GROUP, BASIN_OF_GROUP,
-            lambda g, k: model['large_curves'][g][str(k)], flag_groups=flag_groups)
+            lambda g, k: model['large_curves'][g][str(k)], flag_groups=flag_groups,
+            local_tails=model.get('local_tails'))
         day['impact_groups'] = adjusted
         day['zones'] = zone_risks(adjusted)
         day['predictions'] = {b: max((adjusted[g] for g in gs), default=0.) for b, gs in GROUPS_BY_BASIN.items()}

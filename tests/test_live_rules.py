@@ -376,11 +376,8 @@ def test_replay_report_exists_and_its_self_check_held():
 
 
 def test_link_zone_v1_puts_a_station_flag_in_after_the_split():
-    """A7's rule (data/models/s5.json, written by promote.py --corrections link_zone_v1), dormant
-    until promoted: a station's CSO flag sets the link posting it to 1 on the flag day, its basin's
-    other links at least their co-firing share, the days after through the lingering table. The
-    payload is compose_v2 with that zone injection, exactly what stages_s5 scored as link_zone_swap,
-    and no live_v2 rule runs."""
+    """Serving preserves a local link injection and excludes cross-zone co-firing.
+    The historical experimental model still computes its own unmodified shares."""
     import pandas as pd
     sys.path.insert(0, str(ROOT / "features" / "forecast"))
     from features.forecast import live_dashboard as ld
@@ -412,15 +409,18 @@ def test_link_zone_v1_puts_a_station_flag_in_after_the_split():
     group = {lk.id: lk.legacy_group for lk in ld._GEO.links}
     for i in (5, 6, 7):
         pay = eng._day_payload(frames, i, feats, probs, vols, DATES, {}, live)
-        assert pay["impact_groups"] == {group[u]: float(want.iat[i, j]) for j, u in enumerate(want.columns)}, i
+        expected = {group[u]: float(want.iat[i, j]) for j, u in enumerate(want.columns)}
+        if i == 5:
+            assert expected["Baker-China"] >= eng.corrections["cofire"]["westside>baker_china|westside>ocean"] - 0.0005
+        expected["Baker-China"] = pay["plain"]["impact_groups"]["Baker-China"]
+        assert pay["impact_groups"] == expected, i
         assert pay["live_corrections"]["version"] == ld.LINK_ZONE and pay["live_corrections"]["stage1"] == {}
         notes = pay["live_corrections"]["groups"]
         assert notes["Ocean Beach"]["rule"] == "overflow_observed" and notes["Ocean Beach"]["to"] > notes["Ocean Beach"]["from"]
         if i == 5:
             assert pay["impact_groups"]["Ocean Beach"] == 1.0          # the flag day: the flagged link is certain
-            assert notes["Baker-China"]["rule"] == "overflow_nearby"   # its sibling rises to the co-firing share
-            assert pay["impact_groups"]["Baker-China"] >= eng.corrections["cofire"]["westside>baker_china|westside>ocean"] - 0.0005
-        assert all(g in ("Ocean Beach", "Baker-China") for g in notes), notes   # a Westside flag moves no other basin
+        assert set(notes) == {"Ocean Beach"}
+        assert pay["stage3_zones"]["baker_china"] == pay["plain"]["stage3_zones"]["baker_china"]
 
 
 def test_corrections_switch_writes_s5_and_switches_back():

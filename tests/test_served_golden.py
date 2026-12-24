@@ -136,7 +136,9 @@ def test_live_payload_with_corrections_matches_the_golden():
     # them. Verify the new default independently against the same event below.
     _fresh_payloads()
     from features.forecast import live_dashboard as ld
-    with patch.dict(ld._lr.RULES["cso"], large_when_flag_persists_days=2, hold_while_flagged=True):
+    # Those pins predate local attribution and treated a basin as one observation.
+    with patch.dict(ld._lr.RULES["cso"], large_when_flag_persists_days=2, hold_while_flagged=True), \
+            patch.object(ld, "_SHARED_BASINS", {}):
         got = G.live_payloads()["live"]
     assert list(got) == list(PAYLOAD["live"]), (list(got), list(PAYLOAD["live"]))
     problems = []
@@ -163,7 +165,10 @@ def test_live_default_matches_the_same_storm_without_an_extended_advisory():
         assert day["predictions"] == expected["predictions"]
         assert day["live_corrections"]["groups"] == expected["live_corrections"]["groups"]
     assert active["2026-02-17"]["zones"]["ocean"] == 0.555
-    assert active["2026-02-17"]["zones"]["baker_china"] == 0.556
+    # The fixture reports Ocean Beach only. Baker keeps the weather-driven tail.
+    assert active["2026-02-17"]["zones"]["baker_china"] == 0.422
+    for day in active.values():
+        assert day["zones"]["baker_china"] == day["plain"]["zones"]["baker_china"]
 
 
 def test_the_two_cases_pin_different_things():
