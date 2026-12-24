@@ -208,3 +208,43 @@ def test_old_cache_can_show_new_sign_but_never_invents_a_lag():
 def test_cleared_carrier_with_no_outfall_code_cannot_prove_zone_clear():
     rows = history(DAY-ONE, {"4613"})
     assert policy.zone_starts({DAY: {"4612", "4619", "4608"}}, rows) == {str(DAY): ["4608"]}
+
+
+def test_first_refresh_upgrades_the_old_cache_without_relabeling_the_benchmark():
+    raw = snapshot(*model_case())
+    raw["live_corrections"]["version"] = "live_v2"
+    previous = deepcopy(raw)
+    previous["predictions"][str(DAY)].pop("_impact_terms")
+    row = {"id": 1, "generated_at": NOW.isoformat(), "snapshot": previous}
+
+    def update(table, filters, values):
+        assert table == "forecast_predictions" and filters["id"] == "eq.1"
+        row.update(deepcopy(values))
+        return [row]
+
+    def read_tomorrow(response):
+        assert response[0] == 200
+        doc = json.loads(response[2])
+        assert not {"_impact_terms", "_zone_starts", "experimental"} & doc.keys()
+        assert doc["live_corrections"]["version"] == doc["model"]["correction_policy"] == "live_v3"
+        assert doc["predictions"][str(DAY)]["zones"]["baker_china"] == 1.
+        day = doc["predictions"][str(DAY+ONE)]
+        assert day["zones"]["ocean"] == day["plain"]["zones"]["ocean"] == .316
+        assert day["stage3_zones"]["baker_china"] == 0.
+        return day["zones"]["baker_china"]
+
+    with patch.object(page, "_engine") as engine, patch.object(page, "_utcnow", return_value=NOW), \
+         patch.object(page, "_read_row", side_effect=lambda: deepcopy(row)), \
+         patch.object(page, "_cache_writable", return_value=True), patch.object(page.sb, "update", side_effect=update), \
+         patch.object(page.sb, "rpc"), patch.object(page, "_mirror_samples"), patch.object(page, "_poll_deliveries"), \
+         patch.object(page.feed, "read", return_value=None), patch.object(page.sample_evidence, "read", return_value=None), \
+         patch.object(policy, "onsets", return_value={str(DAY): ["4608"]}):
+        engine.LIVE.get_snapshot.return_value = raw
+        assert read_tomorrow(page.handle_data({}, None)) == .192
+        assert read_tomorrow(page.handle_refresh({}, None)) == .299
+        assert read_tomorrow(page.handle_data({}, None)) == .299
+        engine.LIVE.refresh.assert_called_once()
+        assert row["snapshot"]["experimental"]["policy"] == "live_v2"
+        assert row["snapshot"]["_impact_terms"]
+        assert row["snapshot"]["_zone_starts"] == {str(DAY): ["4608"]}
+        assert landing._forecast_risks()["zones"]["baker_china"] == 100

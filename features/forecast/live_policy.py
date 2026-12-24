@@ -12,7 +12,7 @@ from shared.cso_mapping import DOGPATCH_CSO
 from shared.stations import SFPUC_TO_SFGOV_SOURCES, STATIONS
 from shared.zones import ZONE_OF_SOURCE, ZONE_OF_STATION, ZONES
 
-VERSION = "zone_advisory_v2"
+VERSION = "live_v3"
 WINDOW = 7
 _ZONE_BY_GROUP = {g: z for z, groups in ZONE_GROUPS.items() for g in groups}
 _BY_ID = {s.sfpuc_id: code for code, s in STATIONS.items()}

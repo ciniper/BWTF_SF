@@ -1,4 +1,4 @@
-# Public live policy · zone_advisory_v2
+# Live Corrections V3 (`live_v3`)
 
 Today and Forecast use the same local correction. A real SFPUC station
 transition into a sewage discharge advisory qualifies on its Pacific reporting
@@ -27,6 +27,19 @@ former policy under `experimental` for paired analysis. The public API strips
 that field and the private inputs. Historical replays retain their original
 protocols.
 
+## Versioning and rollout
+
+The first successful model refresh under V3 writes `_impact_terms` and
+`_zone_starts` into the existing JSON snapshot. A preview that only reads
+older production snapshots can show day one but cannot reconstruct the
+incremental lingering effect. Ordinary weather-driven persistence still works.
+
+The model lineup preserves its original S5 identifier. Basin flags
+(`live_v2`) remains a historical benchmark. Model Check labels V3 separately
+because the archived S5 comparisons and the S2–S4 scorecard do not grade it.
+The day-by-day replay uses the original model engine and its earlier rules.
+The sections below the divider document those historical experiments.
+
 ## Live lab evidence
 
 The Forecast response adds the latest station panels separately from model days.
@@ -39,7 +52,7 @@ Neither feed is used to revise scores or saved grading snapshots.
 
 ---
 
-# Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
+# Historical design · Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
 
 **Status (2026-09-26, later the same day): §2–§4 are built as `src/models/live_rules.py` (version `live_v1`, "live corrections" — not a third stage: edits before and after stage 2), wired
 into `live_dashboard` for the live forecast and the live-mode hindcast. The downgrade is a schedule by quiet days (Chase):

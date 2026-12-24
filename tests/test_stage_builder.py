@@ -352,6 +352,23 @@ def test_the_page_reads_the_builder_and_names_no_set_todays():
     assert "function sbRainPart(st, p)" in html and "sbSkillSlot(st, sbRainPart(st, p), win)" in html and "rainIn(match.parts.s1) !== rainIn(sbPick.s1)" in html
 
 
+def test_original_s5_benchmark_and_current_policy_are_labeled_separately():
+    from features.forecast import live_policy
+    from app.wsgi import app
+    from unittest.mock import patch
+    from features.forecast import page
+    with app.test_request_context('/forecast'), patch.object(page, '_engine', object()):
+        rendered = page._render_page()
+    assert live_policy.VERSION == "live_v3"
+    assert 'const publicPolicy = "live_v3"' in rendered
+    assert 'Live Corrections V3' in rendered and 'The historical scores below exclude V3' in rendered
+    archive = json.loads(JSON_PATH.read_text())
+    assert next(c for c in archive['chains'] if c['live'])['parts']['s5'] == 'live_v2'
+    guide = (ROOT / 'reports' / '2026-09_forecast_how_it_works.html').read_text()
+    assert 'S5 · Live Corrections V3' in guide and 'SFPUC getCSV' in guide
+    assert 'the rules act here' not in guide and 'new ones feed S5' not in guide
+
+
 if __name__ == "__main__":
     import traceback
     failed = 0

@@ -397,6 +397,7 @@ def _render_page() -> str:
     return render_template(
         "forecast/page.html",
         served_name=_served_name(),
+        correction_policy=live_policy.VERSION,
         min_date="2016-03-19",   # Poo Bot archive floor (discharges + samples); DataSF bacteria from 2020-07-27
         max_date=today,
         default_date=today,

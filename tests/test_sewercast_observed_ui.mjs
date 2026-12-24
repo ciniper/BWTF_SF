@@ -76,7 +76,7 @@ ctx.renderLiveToggle({enabled:true});
 assert.equal(elements.liveToggle.style.display,'inline-flex');
 ctx.currentView='basins';
 ctx.renderLiveToggle({enabled:true});
-assert.match(elements.liveBtn.innerHTML,/Local reports on/);
+assert.match(elements.liveBtn.innerHTML,/Live Corrections V3/);
 ctx.renderLiveToggle({enabled:false});
 assert.equal(elements.liveBtn.disabled,true);
 console.log('PASS independent map expiry and local report control on both views');
@@ -112,3 +112,24 @@ assert.doesNotMatch(facts,/staying near 100%/);
 ctx.showLiveCorrections=false;
 assert.match(ctx.liveFacts(today,ctx.zonesOf(today).baker_china),/64% at Baker &amp; China.*32%/);
 console.log('PASS forecast summary distinguishes the first day from later scores');
+
+// Model Check overlays the current policy without rewriting the archived stage reports.
+const archive = JSON.parse(fs.readFileSync(new URL('../features/forecast/data/models/stage_builder.json', import.meta.url), 'utf8'));
+const before = JSON.stringify(archive);
+const builder = vm.createContext({archive, esc, fmtMonth:s=>s});
+const builderCode = source.slice(source.indexOf('let SB = null'), source.indexOf('function sbControls('))
+    .replace('{{ correction_policy | tojson }}', '"live_v3"');
+vm.runInContext(builderCode + '\nSB = archive; sbUse(SB.chains.find(c=>c.live).set, true);', builder);
+const s5 = () => vm.runInContext("sbSlot('s5', SB.windows.find(w=>w.key==='T2'))", builder);
+const v3 = s5();
+assert.match(v3, /value="live_v3" selected>Live Corrections V3/);
+assert.match(v3, /class="sb-live"/);
+assert.match(v3, /Not graded here/);
+assert.doesNotMatch(v3, /perfect feed/);
+vm.runInContext("sbPick.s5 = sbS5Id('live_v2')", builder);
+const v2 = s5();
+assert.match(v2, /selected>Basin flags \(V2\)/);
+assert.match(v2, /perfect feed/);
+assert.doesNotMatch(v2, /class="sb-live"|Not graded here/);
+assert.equal(JSON.stringify(archive), before);
+console.log('PASS Model Check keeps the live V3 label separate from archived V2 scores');

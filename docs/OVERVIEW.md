@@ -219,31 +219,29 @@ precautionary, and the East is often dirty with no posting and no rain.
 
 ## 5. The forecast in one page
 
-- **Stage 1 — rain → discharge.** One model per basin predicts the probability that the basin's outfalls discharge
-  today from 19 rain features (`rain_features.py`: daily totals, trailing sums, lags, antecedent moisture, peak
-  1/3/6-hour intensity). The served set is **`gb_v1`** (gradient-boosted trees, trained 2026-09-12 on 2016-03 →
-  2025-10, holdout from 2023-07). A weights model, **`logit_v1`**, is a candidate. A citywide model gives context.
-- **Stage 2 — discharge → beach risk.** For each beach group, today's risk = 1 − Π over the last 8 days of
-  (1 − p × x), where x is the impact table's chance the beach is still fouled k days after a discharge of that size
-  (fit from samples; volume heads predict size). Zone risk = max over its groups. **v1** composes the basin probability
-  directly; **v2** (the outfall split) first scales it by the share of the basin's discharges that reach the group's
-  own outfalls. A set is named by its five stages' codes at the time it was made (`shared/lineup.py`; the live
-  forecast is `icon-w38-osplit-lt2-bflags`: ICON · 38-weight · Outfall split · Linger table 2 · Basin flags).
-- **Live.** Past complete days use the two NOAA gauges (with the outage rule); today uses NWS hours so far plus the
-  ICON forecast (since 2026-09-30; ECMWF before); forecast days use ICON. Live corrections (`live_v2` since 2026-09-29: the sample rules read SFPUC's beach map first and DataSF overrides where published; `live_v1`, 2026-09-26, read DataSF alone; `src/models/live_rules.py`) then adjust the
-  composition from what was observed: a watcher CSO onset sets that basin-day to 1 (and anchors the day before), an
-  expected discharge the feed never flagged is downgraded by Bayes with a recall that grows with each quiet day after it
-  (0.60 the morning after, 0.87, then 0.95; bayside only, while the watcher is ticking), a flag still up holds the beach at the large-event curve, and published samples cap (clean) the persistence term at
-  empirical next-sample rates or floor it (elevated, only where the rate is ≥ 0.5 — today the East's tail floor alone). Every adjustment is recorded and shown as a badge; a page toggle shows the model alone, and the env var `LIVE_CORRECTIONS` or the `watcher_config` key `live_corrections` turns the layer off server-side. Not a third stage: edits before and after stage 2.
-- **Evaluation.** `scorecard.json.gz` stores every day's probabilities and labels since 2016; the Model check grades
-  any window at any line, per model set. Three rulers (2026-09-26): **discharge days + samples** is primary (a discharge day
-  is bad, an elevated sample in the week after confirms persistence, a clean sample is good, unsampled tail days are not graded,
-  dry-weather elevated samples are out of scope), discharge days only, and beach postings — a "graded against" selector
-  switches the cards. Stage 1 alone is always graded on discharge days. Nothing ranks sets or picks a line by weighing misses against false
-  alarms (STAGES_DESIGN.md A3, 2026-10-01): How it is graded counts days and gives POD, FAR, POFD and CSI at the risk-level edges, and the five stages report (`reports/2026-10_forecast_stages.html`) scores every set stage by stage with the Brier score. Explorer pages open every set's arithmetic in the browser and self-check against the artifact.
-- **Served set (from 2026-09-28): `icon-w38-osplit-lt2-bflags`** = stage 1 `logit_v1` (L2 logistic regression with hinge terms on the 19 rain features) + stage 2 `v2` (the outfall split with its refit impact table), operating line 25%. Described once in `features/forecast/data/models/served.json`, written by `src/models/promote.py`; `candidates.SERVED` reads it and every page, explorer and report labels the served set from it. `gb_v1` (served 2026-09-12 → 2026-09-28) is a candidate now, still graded beside the others. Promotion = `promote.py <candidate> --line L`: the candidate's pickles, scorecard and stage2.json replace the served ones, the retired set moves to `candidates/<name>/`, then re-export explorers and the plain reports (`export_how_it_works.py`) and run `train_v4.py --rescore --replace-post` as the fidelity gate.
-- **Nomenclature (2026-09-26, amended 2026-09-28):** stage 1 sets `gb_v1` (trees; pickles/dir still say "v4" — file names only) and `logit_v1` (weights); stage 2 `v1` (basin composition), `v2` (outfall split, map shares), `v3` (split, shares from the water — a recorded negative result, no candidate). A set is named `<stage1>_s2<variant>` unless it is stage 2 v1.
-  release label "v4" survives only in file names (`train_v4.py`, `data/models/v4/`).
+- **S1 · Weather.** The two NOAA gauges supply complete days. Hourly observations and
+  ICON supply the current day, and ICON supplies the forecast days.
+- **S2 · SewerCast inputs.** The four basin models estimate discharge likelihood and volume.
+  The current nine-term model uses recent rain, three-hour intensity and wind.
+- **S3 · Geography.** The outfall split maps each basin to beach groups. SewerCast shows
+  the same-day score for each zone. Each zone takes the highest score among its groups.
+- **S4 · Water Quality.** Past samples inform how much a discharge can affect each beach
+  group as it ages. The forecast combines the current day with the preceding seven days
+  using the estimated volume and each group’s decay curve.
+- **S5 · Live Corrections V3.** The first Pacific day of a new SFPUC sewage advisory sets
+  both scores to 100% in its zone. This requires prior-day records for all stations there
+  and no sewage advisory that day. A continuing sign or a new station joining on a later
+  day adds no increase. Only Water Quality carries the modeled effect forward. Routine
+  postings and lab results, including getCSV, are display-only. See the
+  [live policy](../features/forecast/LIVE_COMPOSITION_DESIGN.md).
+- **What Model Check grades.** The stored scorecard evaluates S2–S4 on measured rain.
+  The day-by-day replay can show earlier correction rules. The historical S5 comparison
+  includes Basin flags (V2) and alternative rules. None of those scores grades V3.
+- **Versioning.** The recorded model name in [served.json](../features/forecast/data/models/served.json)
+  is `icon-t9wind3h-osplit-lt2more-bflags`. The final component identifies the rule at
+  training time. Public snapshots record `model.correction_policy` separately as `live_v3`.
+  The existing `LIVE_CORRECTIONS` setting or `watcher_config.live_corrections` controls the switch.
+  [SWAPS.md](../features/forecast/SWAPS.md) describes the model and replay tooling.
 
 ## 6. Operating it
 
@@ -253,7 +251,7 @@ precautionary, and the East is often dirty with no posting and no rain.
 | Run tests | Each file is standalone, no pytest: `venv/bin/python tests/<file>.py` — `test_scorecard_window` (forecast + explorers), `test_beachwatch`, `test_build_info`, `test_feature_parity`, `test_forecast_geometry`, `test_outfalls`, `test_rain_overlay`, `test_single_source`, `test_stations` |
 | Refresh discharge records | Quarterly: the CIWQS pipeline (`collectors/csd_ciwqs/README.md`), then `train_v4.py --rescore --promote` adds the new months to the Model check as post-training days (no retraining) |
 | Refresh postings | `collectors/beachwatch.py --refresh`, then `tests/test_beachwatch.py` |
-| Grade the live corrections | `venv/bin/python features/forecast/src/models/replay_live.py` → `reports/2026-09_live_replay.html` (the 2016-17 real feed) and `--synthetic` → `reports/2026-09_live_replay_synthetic.html` (every out-of-sample day, feed built from the filed discharges and degraded); re-run after a rescore (the watcher era joins once the artifact extends past Aug 2026) |
+| Replay the historical correction rules (excludes V3) | `venv/bin/python features/forecast/src/models/replay_live.py` → `reports/2026-09_live_replay.html` (the 2016-17 real feed) and `--synthetic` → `reports/2026-09_live_replay_synthetic.html` (every out-of-sample day, feed built from the filed discharges and degraded); re-run after a rescore (the watcher era joins once the artifact extends past Aug 2026) |
 | Retrain / new candidates | `RETRAIN_PLAN.md`; candidates via `leaderboard.py`, `candidates.py`, `stage2_variants.py`; regenerate explorers (`export_model_explorer.py [--model NAME]`, `export_stage2_explorer.py`) after any rescore; after a promotion, rescore or rule change also `export_how_it_works.py` (the two plain reports: how it works / how it is graded) |
 | Database changes | `db/migrations/NNN_*.sql`, applied by hand in Supabase with no simulation active |
 | Secrets | Env vars only (`DEPLOY.md`): Supabase URL/key, Brevo, `ADMIN_DASHBOARD_PASSPHRASE`, healthchecks URL. Nothing in the repo |

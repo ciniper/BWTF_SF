@@ -337,15 +337,21 @@ satisfy.
 
 ## The live correction rule (stage 5)
 
-The rules that move the forecast when the watcher sees an overflow flag or a
-lab result: `live_v2` ("Basin flags") is the live rule (`src/models/live_rules.py`). The candidates
+**Live Corrections V3** (`live_v3`) runs in `live_policy.py` after the geographic
+split. Its switch and [rollout](LIVE_COMPOSITION_DESIGN.md) are independent of
+model promotion. The S5 identifier in the trained lineup belongs to the historical
+comparison. Changing it does not select the public correction policy.
+
+### Historical model and replay tooling
+
+`live_v2` ("Basin flags") is the recorded benchmark in `src/models/live_rules.py`. The candidates
 are replay variants in `src/models/stages_s5.py`: no correction, `basin_swap`
 (= `live_v2`), `link_swap`, `zone_swap`, `link_zone_swap`, `sample_swap` and
 `downgrade`. The stages build scores them all on the days after each
 observation, with a perfect feed and with realistic late or missed flags. Its
 S5 table is in `scores.json`.
 
-To switch the live rule (A7) to `link_zone_v1` (the rule the replay scores as `link_zone_swap`; both read "link/zone"): a station's CSO flag sets the
+To switch the experimental engine (A7) to `link_zone_v1` (the rule the replay scores as `link_zone_swap`; both read "link/zone"): a station's CSO flag sets the
 beaches posted by that station's outfalls to certain on the flag day, raises the
 basin's other beaches to how often they overflow together, and lets the
 lingering table carry the days after. No lab result moves the percentage.
@@ -359,7 +365,7 @@ venv/bin/python tests/fixtures/make_stages_goldens.py
 The second command writes `data/models/s5.json`, which holds the rule and its
 co-firing shares, fit on the overflow record through the served set's
 training end. It also records the rule in `served.json` and renames the served
-set, whose S5 is now `lzflags` instead of `bflags`. The live page reads
+set, whose S5 is now `lzflags` instead of `bflags`. The experimental engine reads
 that file and composes the flags through `compose_v2` instead of `live_rules`.
 The third command re-pins the served forecast, and belongs in the same commit.
 `promote.py --corrections live_v2` switches back.
