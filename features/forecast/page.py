@@ -32,7 +32,7 @@ from pathlib import Path
 
 from flask import render_template
 
-from features.forecast import live_policy
+from features.forecast import live_policy, sample_evidence
 from features.today.feed import EXPIRE, feed
 from shared import supabase as sb
 from shared.clock import now_utc, today_pacific
@@ -296,7 +296,15 @@ def _with_meta(snap, generated_at, refreshing=False, stale_note=None):
     valid = check and timedelta(0) <= age < EXPIRE
     out["beach_status"] = live_policy.beach_rows(check.stations) if valid else []
     out["beach_checked_at"] = _iso(check.checked_at) if valid else None
-    out["beach_expires_in"] = (EXPIRE - age).total_seconds() if valid else 0
+    if any(day.get("is_today") for day in out["predictions"].values()):
+        try:
+            out["lab_evidence"] = sample_evidence.read(out["beach_status"])
+        except Exception:
+            out["lab_evidence"] = {"state": "unavailable", "zones": {}}
+    remaining = EXPIRE - (_utcnow() - check.checked_at) if valid else timedelta(0)
+    if remaining <= timedelta(0):
+        out.update(beach_status=[], beach_checked_at=None)
+    out["beach_expires_in"] = max(0, remaining.total_seconds())
     return out
 
 

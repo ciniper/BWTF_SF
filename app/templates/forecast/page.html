@@ -130,6 +130,13 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 }
 .card-badges .badge { font-size: 0.82em; }
 .day-card.bad { border-color: var(--discharge); } .day-card.clear { border-color: var(--safe); } .day-card.unknown { border-color: var(--line); }
+.lab-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; color: #34465a; }
+.lab-panel summary { cursor: pointer; font-weight: 700; }
+.lab-panel summary span, .lab-panel small { display: block; font-weight: 400; }
+.lab-panel .high-result { color: #9e3522; font-weight: 700; }
+.lab-panel ul { padding: 0; list-style: none; margin: 8px 0; }
+.lab-panel li { padding: 6px 0; border-top: 1px solid var(--line); }
+.lab-panel small { font-size: .8rem; }
 .status-line { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .tbl th { text-align: left; font-size: 0.75em; letter-spacing: .08em; text-transform: uppercase; color: #54576F; padding: 6px 8px; border-bottom: 1px solid #d9e4e8; }
@@ -328,7 +335,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 </div>
 
 <div class="foot">   {# the page's own source note; the site footer is the frame's #}
-    <p><svg class="ic"><use href="#i-info"/></svg> Rain: NOAA gauges (Downtown 047772, Oceanside 047767), KSFO hourly, ICON forecast (Open-Meteo) · Discharges: SFPUC CIWQS reports · Beach status: SFPUC · Bacteria: DataSF</p>
+    <p><svg class="ic"><use href="#i-info"/></svg> Rain: NOAA gauges (Downtown 047772, Oceanside 047767), KSFO hourly, ICON forecast (Open-Meteo) · Discharges: SFPUC CIWQS reports · Beach status: SFPUC · Bacteria: DataSF and early SFPUC getCSV</p>
     <p>Community-science tool, not an official advisory — posted signs and SFPUC or health-department notices take precedence. <a href="/">Back to Today</a> · <a href="/api/build" title="{{ build.message or '' }}">{{ build.label }}</a></p>
 </div>
 </div>
@@ -628,6 +635,18 @@ function forecastRisk(day) {
     const values = Object.values(stage3Zones(day));
     return values.length === ZONE_ORDER.length ? Math.max(...values) : null;
 }
+let labExpiry;
+function watchLabs(data) {
+    clearTimeout(labExpiry);
+    const labs = data.lab_evidence;
+    if (!labs || labs.expires_in == null) return;
+    // Expire early readings even if the next poll stalls or the tab goes offline.
+    labExpiry = setTimeout(() => {
+        if (lastLiveData !== data || currentMode !== 'live') return;
+        data.lab_evidence = labs.published_only || {state:'stale', zones:{}};
+        if (current && current.selected) selectDay(current.selected);
+    }, labs.expires_in * 1000);
+}
 function renderLive(data) {
     const preds = data.predictions || {};
     // forecast only: a cached snapshot from before 2026-09-06 may still carry yesterday
@@ -635,6 +654,7 @@ function renderLive(data) {
     if (!days.length) { setBanner(null, { eyebrow: forecastTitle(), sub: 'Forecast is being computed.' }); return; }
     const today = days.find(d => d.is_today) || days[0];
     lastLiveData = data;
+    watchLabs(data);
     if (data.model) SERVED_NAME = data.model.name || SERVED_NAME;   // the served set's descriptor (model stamp): its name for the copy
     renderLiveToggle(data.live_corrections);
     const refreshEl = document.getElementById('refreshInfo');
@@ -767,9 +787,42 @@ function renderStage3Cards(day) {
             <div class="status-line">${currentDischargeBadge(day, key)}</div></div>`;
     }).join('');
 }
+const labNames = {ENTERO:'Enterococcus', COLI_FECAL:'Fecal coliform', COLI_TOTAL:'Total coliform', COLI_E:'E. coli'};
+function labPanel(day, key) {
+    if (!day.is_today || currentMode !== 'live') return '';
+    const labs = (lastLiveData || {}).lab_evidence;
+    if (!labs) return '';
+    const zone = (labs.zones || {})[key];
+    if (!zone) return '<div class="lab-panel">Lab results unavailable</div>';
+    const c = zone.counts;
+    const dates = [...new Set(zone.stations.map(p => p.date).filter(Boolean))];
+    const counts = [['elevated','elevated'], ['below_limits','below limits'], ['partial','pending'], ['unavailable','unavailable']]
+        .filter(([k]) => c[k]).map(([k,label]) => c[k] + ' ' + label).join(' · ');
+    const title = c.partial ? 'Lab results arriving' : c.elevated && c.below_limits ? 'Mixed lab results' : 'Latest lab results';
+    const checked = labs.state === 'current' && labs.checked_at
+        ? 'Early SFPUC getCSV checked ' + new Date(labs.checked_at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Los_Angeles'}) + ' PT'
+        : 'Early SFPUC results unavailable';
+    const stations = zone.stations.map(p => {
+        const values = Object.entries(p.indicators).map(([code, rows]) =>
+            esc(labNames[code] || code) + ' ' + rows.map(v => esc(v.raw) + (v.source === 'getcsv' ? ' (getCSV)' : ' (DataSF)')).join(', '));
+        const pending = p.pending.map(code => labNames[code] || code);
+        const verdict = {elevated:'Elevated', below_limits:'Below limits', partial:'Pending', unavailable:'No recent sample'}[p.state];
+        return '<li><b>' + esc(p.name) + '</b> · ' + esc(verdict) + (p.date ? ' · ' + esc(p.date) : '') +
+            (values.length ? '<small>' + values.join(' · ') + '</small>' : '') +
+            (p.date && pending.length ? '<small>Awaiting ' + esc(pending.join(', ')) + '</small>' : '') +
+            (p.uncertain ? '<small>Reported range is inconclusive</small>' : '') +
+            (p.previous_elevated ? '<small>Earlier elevated result on ' + esc(p.previous_elevated) + '</small>' : '') + '</li>';
+    });
+    const sampled = dates.length === 1 ? 'Sampled ' + esc(dates[0]) + ' · ' : dates.length ? 'Sample dates vary · ' : '';
+    return '<details class="lab-panel" data-lab="' + esc(key) + '"><summary>' + title +
+        '<span class="' + (c.elevated ? 'high-result' : '') + '">' + esc(counts) + '</span><small>' + sampled + esc(checked) +
+        (labs.datasf_available ? '' : ' · DataSF unavailable') + '</small></summary>' +
+        '<ul>' + stations.join('') + '</ul><small>MPN per 100 mL · Lab results do not change the model score.</small></details>';
+}
 function renderPredictionCards(day, actual) {
     if (current.mode === 'live' && currentView === 'basins') { renderStage3Cards(day); return; }
     const el = document.getElementById('detail');
+    const expanded = new Set(Array.from(el.querySelectorAll('[data-lab][open]'), node => node.dataset.lab));
     el.innerHTML = '';
     if (currentView === 'zones') {
         const zr = zonesOf(day);
@@ -785,8 +838,11 @@ function renderPredictionCards(day, actual) {
                 <div class="basin-detail">Model risk score · ${ic('droplets')} ${fmtIn(zoneRain(day, zk))} today · 3d ${fmtIn(day.rain_3d_cum)} · ${esc(z.gauge)} gauge</div>
                 <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
                 <div class="status-line">${currentDischargeBadge(day, zk)}</div>
+                ${labPanel(day, zk)}
                 ${liveBadgesZone(day, zk) ? '<div class="status-line">' + liveBadgesZone(day, zk) + '</div>' : ''}
                 ${actual ? verdictLine(p, actual.zones && actual.zones[zk]) : ''}`;
+            const panel = card.querySelector('[data-lab]');
+            if (panel && expanded.has(zk)) panel.open = true;
             el.appendChild(card);
         }
     } else {

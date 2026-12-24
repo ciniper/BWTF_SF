@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+import pytest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,6 +14,12 @@ from features.forecast import live_policy, page
 
 NOW = datetime(2026, 11, 21, 7, 58, tzinfo=timezone.utc)
 FIXTURE = json.loads((Path(__file__).parent / 'fixtures/nov20_getcsv_batches.json').read_text())
+
+
+@pytest.fixture(autouse=True)
+def no_lab_network():
+    with patch.object(page.sample_evidence, "read", return_value=None):
+        yield
 
 
 def row():

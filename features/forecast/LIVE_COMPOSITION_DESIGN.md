@@ -15,6 +15,16 @@ still computes the prior rule set. New snapshots isolate its results under
 `experimental` for paired analysis. The API strips that field. Model checks and
 historical replays continue to use their original protocols.
 
+## Live lab evidence
+
+The Forecast response adds the latest station panels separately from model days.
+The existing collector supplies early getCSV readings for six minutes after a
+successful check. Published DataSF values win per station, date and indicator.
+The display reads a 30-day DataSF window, cached for three minutes per process.
+A later pending collection cannot borrow values from a prior day. Results and
+their source labels expire independently of the weather and advisory clocks.
+Neither feed is used to revise scores or saved grading snapshots.
+
 ---
 
 # Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
