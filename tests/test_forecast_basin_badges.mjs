@@ -22,6 +22,14 @@ day.live_corrections.stage1.westside.rule = 'cso_anchor_prev_day';
 html = ctx.liveBadgesZone(day, 'ocean');
 assert.match(html, /Westside basin model adjustment.*advisory recorded next day/);
 assert.doesNotMatch(html, /discharge observed|posted here/);
+// The older fixture above has no zone breakdown. Scoped corrections must never
+// show Baker's own onset or backdated adjustment on Ocean Beach.
+day.live_corrections.stage1_by_zone = {ocean: {}};
+for (const rule of ['cso_onset','cso_anchor_prev_day']) {
+  day.live_corrections.stage1.westside.rule = rule;
+  assert.equal(ctx.liveBadgesZone(day,'ocean'), '');
+  assert.match(ctx.liveBadgesZone(day,'baker_china'), /Westside basin model adjustment/);
+}
 day.live_corrections.stage1 = {};
 assert.equal(ctx.liveBadgesZone(day, 'ocean'), '');
 assert.match(source, /basinRuleBadge\(key, s1\)/);

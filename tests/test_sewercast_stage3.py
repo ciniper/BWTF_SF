@@ -33,6 +33,7 @@ def test_stage3_paths_and_no_lingering():
     assert payload(8)['zones']['ocean']>0  # Stage 4 still lingers.
     assert payload(live={'enabled':False})['stage3_zones']==expected
     eng._live_corrections_enabled=lambda:(True,'fixture')
+    eng._fetch_observed_cso=lambda *args,**kwargs:{}
     eng._watcher_health=lambda:{'ok':False,'mode':None,'reason':'test'}
     eng._cso_flag_days=lambda *args:{}
     eng._sample_flags=lambda *args:{('Ocean Beach',dates[6]):False}
@@ -47,16 +48,17 @@ def test_stage3_paths_and_no_lingering():
     observed={dates[7]:{'westside'}}
     live=eng._live_context(frames,probs,vols,dates,observed,R.TODAY)
     corrected=payload(live=live,observed=observed)
-    direct=eng._compose_run(live['probs'],live['vols'],dates,observed)
-    assert corrected['stage3_zones']==eng._stage3_zones(direct,dates[7])
+    # A basin alone does not identify a local report.
+    assert corrected['stage3_zones']==expected
+    assert corrected['zones']==plain['zones']
     assert corrected['plain']['stage3_zones']==expected
     import test_compose_v2 as CTests
     eng.specs['s3']['cofire'] = CTests._shares('geo_v1')
     stations={dates[7]:{'4601'}}
     link_live={'enabled':True,'rule':ld.LINK_ZONE,'stations':stations,'health':{'ok':True},'source':'fixture'}
     linked=payload(live=link_live)
-    direct=eng._compose_run(probs,vols,dates,stations=stations)
-    assert linked['stage3_zones']==eng._stage3_zones(direct,dates[7])
+    assert linked['stage3_zones']==dict(expected, ocean=1.)
+    assert linked['zones']['baker_china']==plain['zones']['baker_china']
     assert linked['plain']['stage3_zones']==expected
     assert linked['stage3_zones']['ocean']==1.
 
