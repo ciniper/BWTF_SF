@@ -59,7 +59,7 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 /* Basin detail */
 .basins { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
 @media (max-width: 700px) { .basins { grid-template-columns: 1fr; } }
-.basin-card { background: #fff; border-radius: var(--r); padding: 16px; border: 2px solid var(--line); }
+.basin-card { min-width: 0; background: #fff; border-radius: var(--r); padding: 16px; border: 2px solid var(--line); }
 .basin-name { font-size: 0.9em; color: #54576F; margin-bottom: 6px; }
 .basin-prob { font-size: 1.8em; font-weight: 700; }
 .basin-bar { height: 6px; border-radius: 3px; background: #d9e4e8; margin-top: 8px; overflow: hidden; }
@@ -120,6 +120,14 @@ body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; background: #E3EBF2; c
 .view-toggle button.active { background: var(--brand); color: #fff; }
 .zone-stations { font-size: 0.82em; color: #8a93a3; margin-top: 6px; line-height: 1.45; }
 .card-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 8px; min-height: 22px; }
+.status-line .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.status-line .badge svg { flex-shrink: 0; }
+@media (max-width: 440px) {
+    .secnav a { padding: 7px 8px; font-size: 12px; }
+    .topbar .mark { min-width: 0; }
+    .topbar .mark span { min-width: 0; }
+    .topbar .mark b { white-space: normal; }
+}
 .card-badges .badge { font-size: 0.82em; }
 .day-card.bad { border-color: var(--discharge); } .day-card.clear { border-color: var(--safe); } .day-card.unknown { border-color: var(--line); }
 .lab-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; color: #34465a; }
