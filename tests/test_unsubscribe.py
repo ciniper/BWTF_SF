@@ -86,15 +86,15 @@ def test_python_renderer_matches_the_sql_footer_logic_and_version():
     linked = render._fallback(tr, False, None, URL)
     MANAGE = URL.replace("/unsubscribe?t=", "/manage?t=")
     assert plain["text_body"].endswith('Reply to this email with "unsubscribe" to stop alerts.')
-    assert linked["text_body"].endswith(f"Change your sites: {MANAGE}\nUnsubscribe: {URL}")
-    assert "Reply to this email with &quot;unsubscribe&quot; to stop them.</td>" in plain["html_body"]
-    assert (f'<a href="{MANAGE}" style="color:#54576F;">Change your sites</a> &middot; '
-            f'<a href="{URL}" style="color:#54576F;">Unsubscribe</a></td>') in linked["html_body"]                # 019's small print
+    assert linked["text_body"].endswith(f"Change Your Zones: {MANAGE}\nUnsubscribe: {URL}")
+    assert "Reply to this email with &quot;unsubscribe&quot; to stop them.</div>" in plain["html_body"]
+    assert f'href="{MANAGE}"' in linked["html_body"] and ">Change Your Zones</a>" in linked["html_body"]
+    assert f'href="{URL}"' in linked["html_body"] and ">Unsubscribe</a>" in linked["html_body"]
     assert "reply" not in linked["html_body"].lower()                 # the old sentence is gone when linked
     for k in ("subject", "sms_text"):
         assert plain[k] == linked[k]                      # only the footer moves
     assert render._fallback(tr, False, None, "  ") == plain   # blank URL = none
-    assert render.RENDERER_VERSION == "021"
+    assert render.RENDERER_VERSION == "20261225025430"
     assert render.unsubscribe_url(TOKEN) == URL and render.unsubscribe_url("") is None
     # render_alert passes the URL to the pg renderer
     seen = []

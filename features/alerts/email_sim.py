@@ -202,20 +202,13 @@ MAX_PREVIEWS = 100   # each preview carries a whole email's HTML; a long range k
 PREVIEW_UNSUB = "https://bwtf-sf.vercel.app/unsubscribe?t=00000000-0000-0000-0000-000000000000"   # a real email has a token; this one goes nowhere
 
 
-def preview(email: Email, zone: str | None = None, still: list[tuple[str, str]] | None = None) -> dict:
-    """What the subscriber would see: subject, text message and HTML, from the live renderer's Python port
-    (features/alerts/render._fallback, held byte-for-byte to the SQL bwtf_render_alert by
-    db/scripts/test_render_parity.py), stamped with the email's send time. Local, so a range of
-    emails costs no database calls.
-
-    ``still`` (the running list): the subscriber's other stations still posted or discharging,
-    added as a "Still in effect" section after the new alerts. The SQL dispatcher includes the same section."""
+def preview(email: Email, zone: str | None = None, still: list[dict] | None = None,
+            all_zones: bool = False) -> dict:
+    """Render historical changes locally, retaining station IDs for Today links."""
     from features.alerts.render import STAMP_FORMAT, _fallback
     transitions = [{"station_id": sid, "station_name": name, "to": to} for sid, (name, to) in email.worst.items()]
-    out = _fallback(transitions, False, zone, PREVIEW_UNSUB, email.send_at.astimezone(PACIFIC).strftime(STAMP_FORMAT))
-    from features.alerts.render import with_still_in_effect
-    return with_still_in_effect(out, still, zone) if still else out
-
+    return _fallback(transitions, False, zone, PREVIEW_UNSUB,
+                     email.send_at.astimezone(PACIFIC).strftime(STAMP_FORMAT), still, all_zones)
 
 
 def status_at(changes: list[Change], station_ids, when: datetime) -> dict[str, tuple[str, str]]:
@@ -229,12 +222,13 @@ def status_at(changes: list[Change], station_ids, when: datetime) -> dict[str, t
     return {sid: v for sid, v in state.items() if v[1] != "ok"}
 
 
-def still_in_effect(changes: list[Change], station_ids, email: Email) -> list[tuple[str, str]]:
+def still_in_effect(changes: list[Change], station_ids, email: Email) -> list[dict]:
     """The subscriber's stations still posted or discharging when ``email`` goes out, other than the ones it's about;
     discharges first, as the template orders them."""
     own = email.worst
-    rest = [v for sid, v in status_at(changes, station_ids, email.send_at).items() if sid not in own]
-    return sorted(rest, key=lambda v: (v[1] != "cso", v[0]))
+    rest = [{"station_id": sid, "station_name": name, "to": status}
+            for sid, (name, status) in status_at(changes, station_ids, email.send_at).items() if sid not in own]
+    return sorted(rest, key=lambda v: (v["to"] != "cso", v["station_name"]))
 
 
 def run(changes: list[Change], settings: dict) -> dict:
@@ -253,12 +247,12 @@ def run(changes: list[Change], settings: dict) -> dict:
         days.append({"day": d, "now": now["by_day"].get(d, 0), "plan": plan["by_day"].get(d, 0)})
         d += timedelta(days=1)
     # one list in time order: the proposal's emails, and the status repeats the same-day rule skipped
-    running = settings.get("content") == "running"
+    running = settings.get("content", "running") == "running"
     rows = []
     for i, e in enumerate(plan["emails"]):
         still = still_in_effect(changes, ids, e) if running else []
-        rows.append({"kind": "email", "at": e.send_at, "email": e, "still": still,
-                     "preview": preview(e, zone, still) if i < MAX_PREVIEWS else None})
+        rows.append({"kind": "email", "at": e.send_at, "email": e, "still": [(t["station_name"], t["to"]) for t in still],
+                     "preview": preview(e, zone, still, settings["sub"] == "all") if i < MAX_PREVIEWS else None})
     rows += [{"kind": "skipped", "at": c.at, "change": c} for c in plan["skipped"]]
     rows.sort(key=lambda r: r["at"])
     return {"now": now, "plan": plan, "days": days, "rows": rows, "label": opts[settings["sub"]]["label"],

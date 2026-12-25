@@ -11,7 +11,7 @@ const ctx = vm.createContext({
     document: {getElementById: id => elements[id]},
     currentMode: 'live', current: {selected: 'old'}, lastLiveData: {},
     getJSON: async () => payload,
-    showPanels() {}, renderBeaches: value => { beaches = value; },
+    watchBeachStatus() {}, showPanels() {}, renderBeaches: value => { beaches = value; },
     renderLive: value => { rendered = value; },
     forecastTitle: () => 'Water Quality Forecast', esc: String,
 });

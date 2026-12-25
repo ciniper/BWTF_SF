@@ -65,7 +65,7 @@
   {% call page_head("BWTF email analysis", "Replay past changes for one subscriber. Compare today’s sender with your settings. This analysis never sends email.") %}
     <p><b>Today's sender</b> starts a fixed {{ current_hold }}-minute window when a station first gets worse. Later changes through the deadline join the same email without extending the wait. Each station appears at its worst status. Clears alone send nothing.</p>
     <p><b>Same-day rule</b> skips a repeat posting or discharge at the same station on the same Pacific day. A first escalation from posted to discharge still qualifies.</p>
-    <p><b>Running list</b> adds the subscriber’s other active postings and discharges under “Still in effect.” This changes the contents only.</p>
+    <p><b>Running list</b> includes the subscriber’s other active postings and discharges under “Alerts Still in Effect.” Choose “Only new alerts” to hide those sites without changing the count.</p>
     <p>To compare with the original sender, set the hold to zero and turn off the same-day rule. To wait for a quiet period, select <b>Restart on each change</b>.</p>
     <p>The <a href="/cso-history">Online Postings Timeline</a> supplies observed changes with duplicate detections merged. The replay estimates scheduled sends and excludes delivery retries.</p>
   {% endcall %}
@@ -155,7 +155,7 @@
     <p class="note">No emails for {{ r.label }} in this range.</p>
     {% endif %}
     <p class="note">Each row is one email. When a hold is set, it goes out when the window closes, and "First change" is the change that opened it.{% if history_since %} History starts {{ history_since }}.{% endif %}</p>
-    <p class="note">Open a subject line to see the email as the live sender would write it today: the same template, stamped with the send time{% if s.sub.startswith('zone:') %}, with the zone line a {{ r.label }} subscriber gets{% endif %}. The unsubscribe link is a placeholder.{% if s.content == 'running' %} The “Still in effect” section lists other subscribed stations still posted or discharging at send time.{% endif %}{% if r.previews_cut %} Previews stop after the first 100 emails; {{ r.previews_cut }} more aren't shown.{% endif %}</p>
+    <p class="note">Open a subject to preview the email at its simulated send time. Subscription links use a placeholder token. {% if r.previews_cut %} Previews stop after the first 100 emails; {{ r.previews_cut }} more aren't shown.{% endif %}</p>
   </section>
 </div>
 {{ footer() }}
