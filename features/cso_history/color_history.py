@@ -201,5 +201,7 @@ def payload(query, now=None):
     sources = sorted({span['source'] for track in tracks for span in track['spans']
                       if span['kind'] == 'observed'})
     return {'start': iso(start), 'end': iso(end), 'tracks': tracks,
+            # A preceding checkpoint means the collector already covered this range.
+            'forecast_until': iso(min(end, max(start, cutoff))) if reads else None,
             'source': 'mixed' if len(sources) > 1 else next(iter(sources), None),
             'checkpoints': [r['observed_at'] for r in reads if start <= timestamp(r['observed_at']) < end]}, 200
