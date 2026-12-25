@@ -94,7 +94,8 @@ def test_page_renders_its_sections_and_has_its_own_tab():
     assert 'id="archive"' not in h and 'id="compare"' not in h                                             # the then-and-now placeholder is gone (2026-10-20)
     assert '<meta name="robots" content="noindex">' in h and "prefers-reduced-motion:reduce" in h        # out of search; motion respects the setting
     learn = next(h2 for h2 in nav_model() if h2["key"] == "learn")
-    assert learn["paths"] == ["/learn", "/learn/collect"] and 'class="learn" href="/learn"' not in home   # its own tab (2026-10-18); Today's Learn bar moved to Admin's UI overflow (2026-11-04)
+    assert learn["paths"] == ["/learn", "/learn/collect", "/learn/record"]
+    assert 'class="learn" href="/learn"' not in home   # its own tab (2026-10-18); Today's Learn bar moved to Admin's UI overflow (2026-11-04)
     # Collect has its own page and tests since 2026-10-18 (tests/test_collect.py); the Lab SOP is an Admin tab (tests/test_sop.py)
     assert 'class="proto"' not in h and "Prototype notes" not in h
 
