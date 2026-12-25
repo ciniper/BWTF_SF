@@ -202,15 +202,21 @@ def test_migration_preserves_official_grades_and_schedules_candidates_separately
     assert "from public.forecast_model_checkpoints where was_promoted" in sql
     assert "where excluded.generated_at < fc.generated_at" in sql
     assert "generated always as (id = 1)" in sql
-    assert "cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *'" in sql
+    assert "cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *'" in sql
     staging = (ROOT / "db/staging.sql").read_text()
     assert "cron.schedule('bwtf-forecast-refresh', '5,35 * * * *'" in staging
-    assert "cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *'" in staging
+    assert "cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *'" in staging
     assert "where enabled and not promoted" in sql and "net.http_post" in sql
     assert "bwtf_record_forecast_change" not in sql and "bwtf-forecast-refresh'" not in sql
     assert "security_invoker = true" in sql
     assert "revoke all on function public.bwtf_refresh_alternatives() from public, anon, authenticated" in sql
-    assert ECMWF_ID in sql and GFS_ID not in sql
+    for model_id in (ECMWF_ID, GFS_ID):
+        weather = candidate(model_id)["lineup"]["s1"]
+        assert f"('{model_id}', '{weather}')" in sql
+    assert "'bwtf-forecast-gfs'" in staging.split("perform cron.unschedule")[0]
+    for script in (sql, staging):
+        assert "cron.schedule('bwtf-forecast-gfs'" not in script
+        assert script.count("cron.schedule('bwtf-forecast-alternatives'") == 1
 
 
 def test_incomplete_inputs_and_shared_artifact_drift_fail_closed():

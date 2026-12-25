@@ -37,7 +37,8 @@ begin
   -- Only manage this application's jobs. Do not disturb other project tasks.
   for job_id in select jobid from cron.job where jobname in (
     'bwtf-shadow-tick', 'bwtf-check-deliveries', 'bwtf-getcsv-tick',
-    'bwtf-keepalive', 'bwtf-forecast-refresh', 'bwtf-forecast-alternatives'
+    'bwtf-keepalive', 'bwtf-forecast-refresh', 'bwtf-forecast-alternatives',
+    'bwtf-forecast-gfs'  -- temporary standalone job from the three-model trial
   ) loop
     perform cron.unschedule(job_id);
   end loop;
@@ -58,7 +59,7 @@ begin
   if preview_origin is not null then
     perform cron.schedule('bwtf-forecast-refresh', '5,35 * * * *',
                           'select public.bwtf_forecast_refresh()');
-    perform cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *',
+    perform cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *',
                           'select public.bwtf_refresh_alternatives()');
   end if;
 end $$;

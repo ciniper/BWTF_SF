@@ -221,7 +221,7 @@ recovery behavior. Without the registry migration only the official model appear
 The existing official job and feed-triggered refresh still run through
 `/forecast/api/refresh`. Only these official publications write the change log,
 mirror samples or poll deliveries. The official schedule stays at :05 and :35.
-A separate Supabase job at :10 and :40
+At those same times, a separate Supabase job
 dispatches one POST per enabled alternative to `/forecast/api/refresh-alternative`.
 Each request has a single-use UUID in its body, claimable for three minutes.
 The production handler claims that model's row before loading the engine.
@@ -238,11 +238,12 @@ wind speeds still reject the alternative snapshot.
 
 For the [Open-Meteo usage audit and 429 diagnostics](../../docs/open-meteo-usage.md), see the caller inventory and matched staging and production refreshes.
 
-The migration seeds ECMWF. To register another supported model, insert a row
-with its packaged candidate's exact `model_id` and `lineup` JSON and set
-`enabled` to true. Leave the numeric ID to the database. For example,
-`gfs-t9wind3h-osplit-lt2more-bflags` ships with the same supported stages and
-GFS weather. It is not seeded. No per-model migration is required.
+The migration enables ECMWF IFS and GFS alongside the official ICON forecast.
+All three use Live Corrections V3. The schedules align at the minute, but
+provider calls and publication times can differ. To register another supported
+model, insert a row with its packaged candidate's exact `model_id` and `lineup`
+JSON and set `enabled` to true. Leave the numeric ID to the database.
+The alternative job picks it up automatically on the next cycle.
 `live_options.py` checks the name, family and five stages against the packaged
 manifest. New providers, unshipped artifacts or new stage implementations
 require code or artifact changes. The engine checks shared volume and threshold
@@ -279,6 +280,17 @@ the migration starts the alternative schedule. Verify the first successful
 publication for each enabled model, one checkpoint per slot, and the official
 view and change log. To pause a candidate, disable its row. Its history stays
 available for evaluation.
+
+The San Francisco staging trial added GFS manually and used separate cron jobs
+for GFS and ECMWF. Do not replay this migration on an existing registry.
+On a fresh installation verify one official job and one alternative job at
+:05 and :35, with two distinct alternative requests per cycle. The manual
+`db/staging.sql` setup also removes the trial's standalone GFS job on rerun.
+
+For an offline rehearsal, run `node tests/forecast_registry.cjs` with
+`@electric-sql/pglite` 0.5.16 available to Node. It uses an in-memory database
+with simulated cron and HTTP calls to check the seeded lineups, schedules,
+dispatch tokens, checkpoint isolation and staging pause.
 
 ## References
 

@@ -37,8 +37,13 @@ alter table public.forecast_predictions
     and lineup ?& array['geography','s1','s2','s3','s4','s5']),
   add constraint official_enabled check (id <> 1 or enabled);
 insert into public.forecast_predictions (model_id, lineup)
-select 'ecmwf-t9wind3h-osplit-lt2more-bflags', jsonb_set(lineup,'{s1}','"ecmwf_ifs025"')
-from public.forecast_predictions where id = 1;
+select candidate.model_id, jsonb_set(official.lineup, '{s1}', to_jsonb(candidate.weather))
+from public.forecast_predictions official
+cross join (values
+  ('ecmwf-t9wind3h-osplit-lt2more-bflags', 'ecmwf_ifs025'),
+  ('gfs-t9wind3h-osplit-lt2more-bflags', 'gfs_seamless')
+) as candidate(model_id, weather)
+where official.id = 1;
 -- Existing service-only grants and RLS remain. Never expose dispatch tokens.
 revoke all on public.forecast_predictions from public, anon, authenticated;
 
@@ -138,6 +143,7 @@ begin
     update public.forecast_predictions
        set dispatch_token = gen_random_uuid(), dispatched_at = now()
      where enabled and not promoted
+       and (dispatch_token is null or dispatched_at < now() - interval '3 minutes')
        and (refresh_started_at is null or refresh_started_at < now() - interval '3 minutes')
     returning model_id, dispatch_token
   loop
@@ -148,6 +154,6 @@ begin
 end $$;
 revoke all on function public.bwtf_refresh_alternatives() from public, anon, authenticated;
 grant execute on function public.bwtf_refresh_alternatives() to service_role;
-select cron.schedule('bwtf-forecast-alternatives', '10,40 * * * *', 'select public.bwtf_refresh_alternatives()');
+select cron.schedule('bwtf-forecast-alternatives', '5,35 * * * *', 'select public.bwtf_refresh_alternatives()');
 
 commit;

@@ -5,11 +5,11 @@
 | Caller | Weather request | Frequency |
 | --- | --- | --- |
 | Official refresh in [page.py](../features/forecast/page.py) and [live_dashboard.py](../features/forecast/live_dashboard.py) | Forecast API, ICON, one SF point, four hourly variables, seven past and six forecast days | Scheduled at :05 and :35. Feed updates, direct refresh requests and recovery from missing or stale data can also trigger it. |
-| [Alternative refresh](../features/forecast/alternative_forecast.py) | Same request with the registered weather model, currently ECMWF | One authorized request per enabled alternative at :10 and :40. No provider call on dropdown selection. |
+| [Alternative refresh](../features/forecast/alternative_forecast.py) | Same request with the registered weather model, ECMWF and GFS by default | One authorized request per enabled alternative at :05 and :35. No provider call on dropdown selection. |
 | Historical mode in [live_dashboard.py](../features/forecast/live_dashboard.py) | Archive API if the requested window ends more than five days ago, otherwise the forecast API with ICON | One per valid historical lookup. No application cache on this path. |
 | [Learn conditions](../features/learn/collect.py) | Forecast and Marine APIs in parallel, one site, default models | Two calls per valid conditions lookup. No application cache on this path. |
 
-The normal schedule starts 48 calls per model per day. During the test that means 96 in staging and 48 in production. These are HTTP requests before retries, other traffic or provider weighting. The official and alternative live paths can each retry once. They skip waits above six seconds or beyond the remaining time budget. Ordinary reads of a fresh snapshot, polling, checkpoint grading, and the SFPUC color collector do not fetch Open-Meteo data.
+The normal schedule starts 48 calls per model per day. The three-model configuration starts 144 per day. The original two-model staging test started 96 per day alongside 48 in production. These are HTTP requests before retries, other traffic or provider weighting. The official and alternative live paths can each retry once. They skip waits above six seconds or beyond the remaining time budget. Ordinary reads of a fresh snapshot, polling, checkpoint grading, and the SFPUC color collector do not fetch Open-Meteo data.
 
 ## Other callers
 
@@ -25,7 +25,22 @@ Vercel logs from 07:49:38 UTC December 18 through 16:53 UTC December 23 show 35 
 
 This evidence favors investigating regional egress before changing the refresh schedule. [Vercel outbound addresses](https://vercel.com/docs/networking/static-ips) can vary, and [Open-Meteo's free concurrency queue](https://github.com/open-meteo/open-meteo/issues/1650) is per IP. The region does not identify the outbound IP, and the old logs cannot distinguish concurrency from a time-window quota.
 
-## How to compare after an approved preview update
+## San Francisco staging trial
+
+Between December 23 at 9:53 AM and December 25 at 8:10 AM Pacific, all 260
+logged forecast weather requests in the San Francisco previews succeeded on
+the first attempt. This includes verification requests. The trial started
+with ICON and ECMWF, then added GFS, synchronized all three schedules and
+finally switched to the build with Live Corrections V3. The latest build
+contributed 63 of the requests (one verification cycle and 20 scheduled cycles).
+All 23 expected checkpoints were present at that check.
+
+The region change is a plausible explanation for the improvement. The trial
+did not identify the outbound IP or control for provider load. Verify the
+runtime region in Vercel logs when comparing deployments. The preview used
+a deployment-only `sfo1` override.
+
+## How to compare future runs
 
 1. Filter Vercel logs for `open_meteo` and `status=429`. Group by deployment, region, source, model and limit. The categories are concurrent, minute, hour, day and unknown. `retry_after_s` is the provider's normalized delay (or absent or invalid). `retry_in_s` is the live client's chosen wait. Unknown reasons stay redacted.
 2. Count first attempts separately from retries. For live refreshes, match by request ID to the final result and check snapshot generation times. Learn and historical diagnostics report 429s only.

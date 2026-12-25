@@ -291,8 +291,8 @@ last fetch, process, record feed day, trigger a refresh on a real transition, is
 unscheduled), `set_updated_at`.
 
 `bwtf-shadow-tick` runs every minute. At :05 and :35, `bwtf-forecast-refresh` calls
-`/forecast/api/refresh`. At :10 and :40, `bwtf-forecast-alternatives` dispatches one request per enabled
-candidate with a 55-second timeout. See the [live registry](../features/forecast/README.md#live-model-registry).
+`/forecast/api/refresh`. At the same times, `bwtf-forecast-alternatives` dispatches one request per enabled
+candidate (ECMWF and GFS by default) with a 55-second timeout. See the [live registry](../features/forecast/README.md#live-model-registry).
 
 ## 7. Known gaps and cautions
 
