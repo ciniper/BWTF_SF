@@ -65,7 +65,7 @@
   {% call page_head("BWTF email analysis", "How many alert emails one subscriber would have got over a past stretch: from the sender as it works today, and with a hold, a window rule and the same-day rule. Nothing here changes what is sent.") %}
     <p><b>Today's sender</b> sends a subscriber one email for each minute in which any of their stations got worse: clear → posted, clear → discharge, or posted → discharge. Clears send nothing.</p>
     <p><b>Hold</b> waits that many minutes after a change and sends one email for everything that changed meanwhile. <b>From the first change</b> keeps the window fixed, so an alert waits at most the hold. <b>Restart on each change</b> sends once things have been quiet for the hold, which can wait longer.</p>
-    <p><b>Each email lists</b>: today's email names only the stations that just got worse. A <b>running list</b> (an idea, held) adds a "Still in effect" section with the subscriber's other stations that are still posted or discharging when it goes out.</p>
+    <p><b>Running list</b> includes other alerts still in effect for this subscription. Choose only new alerts to see the same messages without ongoing sites.</p>
     <p><b>Same-day rule</b>: a station that already had a discharge flag earlier the same Pacific day doesn't email a discharge again that day. A flag that comes back the next day emails as usual.</p>
     <p>History is the <a href="/cso-history">Online Postings Timeline</a>'s: the alert log's real (not simulated) changes, with duplicate detections merged.</p>
   {% endcall %}
@@ -89,7 +89,7 @@
       <label class="opt"><input type="radio" name="window" value="restart"{% if s.window == 'restart' %} checked{% endif %}> Restart on each change</label>
     </fieldset>
     <fieldset><legend>Each email lists</legend>
-      <label class="opt"><input type="radio" name="content" value="new"{% if s.content == 'new' %} checked{% endif %}> Only new alerts <small>(today)</small></label>
+      <label class="opt"><input type="radio" name="content" value="new"{% if s.content == 'new' %} checked{% endif %}> Only new alerts</label>
       <label class="opt"><input type="radio" name="content" value="running"{% if s.content == 'running' %} checked{% endif %}> Running list <small>(+ still in effect)</small></label>
     </fieldset>
     <fieldset><legend>Rules</legend>
@@ -154,7 +154,7 @@
     <p class="note">No emails for {{ r.label }} in this range.</p>
     {% endif %}
     <p class="note">Each row is one email. When a hold is set, it goes out when the window closes, and "First change" is the change that opened it.{% if history_since %} History starts {{ history_since }}.{% endif %}</p>
-    <p class="note">Open a subject line to see the email as the live sender would write it today: the same template, stamped with the send time{% if s.sub.startswith('zone:') %}, with the zone line a {{ r.label }} subscriber gets{% endif %}. The unsubscribe link is a placeholder.{% if s.content == 'running' %} The "Still in effect" section is a mock-up added on top of today's template: the subscriber's other stations still posted or discharging when the email goes out. A running list changes what's in each email, not how many go out.{% endif %}{% if r.previews_cut %} Previews stop after the first 100 emails; {{ r.previews_cut }} more aren't shown.{% endif %}</p>
+    <p class="note">Open a subject to preview the email at its simulated send time. Subscription links use a placeholder token. {% if r.previews_cut %} Previews stop after the first 100 emails; {{ r.previews_cut }} more aren't shown.{% endif %}</p>
   </section>
 </div>
 {{ footer() }}
