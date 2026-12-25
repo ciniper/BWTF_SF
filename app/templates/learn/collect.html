@@ -20,7 +20,8 @@
   .btn:disabled{opacity:.5;cursor:default}
 
   /* ── 1. Your site: pick one, see only it ── */
-  .picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .picks{display:flex;flex-wrap:wrap;gap:10px}
+  .picks .pick{flex:1 1 0;min-width:0}
   .pick{display:flex;gap:10px;align-items:center;text-align:left;padding:12px 14px;border:2px solid var(--line);border-radius:var(--r);background:#fff;color:var(--ink);font:700 15px/1.25 Roboto,sans-serif;cursor:pointer}
   .pick:hover{border-color:var(--sky)}
   .pick .n,.site-card h2 .n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font:900 13.5px Roboto,sans-serif;display:grid;place-items:center}
@@ -94,7 +95,9 @@
   .obs span{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
   .obs textarea{font:400 15px/1.45 Roboto,sans-serif;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:10px;resize:vertical;min-height:84px}
 
-  @media (max-width:1023px){.how{grid-template-columns:1fr}.diagram{max-width:600px}.picks{grid-template-columns:repeat(2,minmax(0,1fr))}.cx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:1023px){.how{grid-template-columns:1fr}.diagram{max-width:600px}.picks .pick{flex-basis:30%}.cx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:620px){.picks .pick{flex-basis:45%}}
+  @media (max-width:379px){.picks .pick{flex-basis:100%}}
   @media (max-width:760px){
     .wrap{padding:14px 14px 30px}.sec{padding:18px 16px}
     .site-top{grid-template-columns:1fr;gap:14px}.pick{font-size:14px;padding:10px 12px}
