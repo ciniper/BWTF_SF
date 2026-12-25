@@ -14,7 +14,7 @@ const ctx = vm.createContext({
     AbortController, encodeURIComponent,
     getJSON(url, options) { return new Promise((resolve, reject) => requests.push({url, options, resolve, reject})); },
     clearForecast() { ctx.current = null; ctx.lastLiveData = null; for (const id of ['timeline', 'detail', 'refreshInfo']) elements[id].innerHTML = ''; },
-    showPanels() {}, renderBeaches() {},
+    watchBeachStatus() {}, showPanels() {}, renderBeaches() {},
     renderLive(value) { ctx.lastLiveData = value; elements.detail.innerHTML = value.model.name; },
     forecastTitle: () => 'Water Quality Forecast', esc: String,
     showBuilder() {}, dayOpen: false,
@@ -63,7 +63,7 @@ assert.equal(requests[6].options.signal.aborted, true);
 requests[6].resolve(payload(id)); await leaving;
 
 // Both views poll read-only endpoints. Polling leaves the prior result visible.
-vm.runInContext(source.match(/setInterval\(\(\) => \{ if \(currentMode === 'live'.*?300000\);/)[0], ctx);
+vm.runInContext(source.match(/setInterval\(\(\) => \{ if \(currentMode === 'live'.*?60000\);/)[0], ctx);
 const count = requests.length;
 ctx.currentMode = 'live'; timer();
 assert.equal(requests.length, count + 1);

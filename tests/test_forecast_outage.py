@@ -92,14 +92,14 @@ def test_failed_refresh_never_stores_or_restamps_old_predictions():
     snap = {'error': 'Weather unavailable', 'predictions': {'old': {}}, 'beach_status': [{'status': 'posted'}]}
     live = SimpleNamespace(refresh=Mock(), get_snapshot=lambda: snap, last_refresh=old)
     row = {'snapshot': {'predictions': {'stored': {}}}, 'generated_at': page._iso(old)}
-    with patch.object(page, '_engine', SimpleNamespace(LIVE=live)), \
+    with patch.object(page.feed, 'read', return_value=None), patch.object(page, '_engine', SimpleNamespace(LIVE=live)), \
          patch.object(page, '_release_claim') as release, \
          patch.object(page, '_store_snapshot') as store, \
          patch.object(page, '_record_history') as history:
         for cached in [row, None]:
             result = json.loads(page._compute_and_store(cached, now)[2])
             assert result['generated_at'] == page._iso(old)
-            assert result['beach_status'] == snap['beach_status']
+            assert result['beach_status'] == []  # an expired or unavailable shared check cannot confirm a posting
         release.assert_called_once()
         store.assert_not_called()
         history.assert_not_called()
@@ -110,7 +110,7 @@ def test_four_hour_limit_applies_to_all_live_responses():
     now = datetime(2026, 11, 24, 12, tzinfo=timezone.utc)
     snap = {'predictions': {'today': {'date': '2026-11-24'}},
             'beach_status': [{'status': 'posted'}], 'error': None}
-    with patch.object(page, '_utcnow', return_value=now):
+    with patch.object(page, '_utcnow', return_value=now), patch.object(page.feed, 'read', return_value=None):
         for age, expired in [(0, False), (14399, False), (14400, True), (14401, True)]:
             stamp = now - timedelta(seconds=age)
             for refreshing in [False, True]:
@@ -119,7 +119,7 @@ def test_four_hour_limit_applies_to_all_live_responses():
                 assert bool(result['predictions']) is not expired
                 assert result.get('forecast_expired', False) is expired
                 assert result['generated_at'] == page._iso(stamp)
-                assert result['beach_status'] == snap['beach_status']
+                assert result['beach_status'] == []  # an expired or unavailable shared check cannot confirm a posting
                 if expired:
                     assert 'four hours' in result['error']
                     assert 'stale_note' not in result

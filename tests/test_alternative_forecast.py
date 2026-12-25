@@ -59,6 +59,9 @@ def test_five_stages_with_ecmwf_inputs_and_no_promoted_mutation():
         third = alt.compute(GFS_ID)
         assert third["model"]["name"] == GFS_ID and get.call_args.kwargs["params"]["models"] == "gfs_seamless"
     assert first["model"]["name"] == ECMWF_ID and first["model"]["alternative"]
+    for result in (first, third):
+        today = next(day for day in result["predictions"].values() if day["is_today"])
+        assert today["_impact_terms"]
     assert len(first["predictions"]) == 6
     assert any(d["live_corrections"]["stage1"] or d["live_corrections"]["groups"] for d in first["predictions"].values())
     for day in first["predictions"].values():
@@ -99,6 +102,8 @@ def test_alternative_read_never_computes_or_writes():
     row = {"snapshot": snap, "lineup": snap["model"]["lineup"], "generated_at": page._iso(now)}
     with ExitStack() as stack:
         writes = [stack.enter_context(patch.object(page.sb, fn)) for fn in ("update", "rpc", "insert")]
+        stack.enter_context(patch.object(page.feed, "read", return_value=None))
+        stack.enter_context(patch.object(page.live_policy, "onsets", return_value={}))
         compute = stack.enter_context(patch.object(alt, "compute"))
         get = stack.enter_context(patch.object(page.sb, "select", return_value=[row]))
         client = app.test_client()
@@ -132,7 +137,9 @@ def test_dispatch_is_production_only_single_use_and_scoped_to_one_model():
     client = app.test_client()
     path = "/forecast/api/refresh-alternative"
     job = {"model": ECMWF_ID, "token": str(uuid4())}
-    row = {"lineup": candidate(ECMWF_ID)["lineup"]}
+    previous = {"live_corrections": {"version": "live_v3"},
+                "_zone_starts": {str(page._utcnow().astimezone(page._PACIFIC).date()): [next(iter(page.live_policy._BY_ID))]}}
+    row = {"lineup": candidate(ECMWF_ID)["lineup"], "snapshot": previous}
     with patch.object(page, "_cache_writable", return_value=False) as production, \
          patch.object(page.sb, "update", side_effect=[[row], [row], []]) as update, \
          patch.object(page.sb, "rpc") as rpc, patch.object(alt, "compute", return_value=snapshot()) as compute:
@@ -140,14 +147,18 @@ def test_dispatch_is_production_only_single_use_and_scoped_to_one_model():
         production.return_value = True
         assert client.post(path, json={"model": ECMWF_ID}).status_code == 400
         update.assert_not_called()
-        assert client.post(path, json=job).json == {"updated": ECMWF_ID}
+        with patch.object(page.live_policy, "onsets", return_value={}):
+            assert client.post(path, json=job).json == {"updated": ECMWF_ID}
         claim, publish = update.call_args_list
         assert claim.args[1]["dispatch_token"] == "eq." + job["token"] and claim.args[2]["dispatch_token"] is None
         assert "dispatched_at" in claim.args[1] and "refresh_started_at.lt." in claim.args[1]["or"]
         assert publish.args[1]["refresh_started_at"] == "eq." + claim.args[2]["refresh_started_at"]
         for call in (claim, publish):
             assert call.args[1]["model_id"] == "eq." + ECMWF_ID and call.args[1]["promoted"] == "eq.false"
-        assert publish.args[2]["snapshot"] == snapshot()
+        saved = publish.args[2]["snapshot"]
+        assert saved["model"] == {**snapshot()["model"], "correction_policy": "live_v3"}
+        assert saved["_zone_starts"] == previous["_zone_starts"]
+        assert len(saved["predictions"]) == 6
         assert client.post(path, json=job).status_code == 403
         compute.assert_called_once_with(ECMWF_ID)
         rpc.assert_not_called()  # checkpoint trigger only, no promoted side effects

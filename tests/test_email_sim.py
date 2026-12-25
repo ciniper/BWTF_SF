@@ -118,11 +118,11 @@ def test_each_email_previews_as_the_live_template_writes_it():
          ch(13, 6, 35, "4609", "ok", "posted", "Baker Beach East")]
     e = E.simulate(c, ["4608", "4609"], START, END, 15)["emails"][0]
     p = E.preview(e)
-    assert p["subject"] == "Beach alert: sewage discharge at 1 beach, posted at 1 beach"   # Baker West at its worst, in one email
+    assert p["subject"] == "Beach Alert: Baker Beach West, Baker Beach East"   # Baker West at its worst, in one email
     assert "Fri Nov 13, 6:47 AM PST" in p["html_body"] and "Baker Beach West" in p["sms_text"]   # stamped when it would go out
     r = E.run(storm_week(), {"from": date(2026, 11, 13), "to": date(2026, 11, 17), "hold": 15, "window": "first", "same_day": True, "sub": "zone:baker_china"})
     first = next(x for x in r["rows"] if x["kind"] == "email")["preview"]
-    assert "Fri Nov 13, 6:47 AM PST &middot; Baker & China Beach zone" in first["html_body"] and r["previews_cut"] == 0   # the template doesn't escape the zone
+    assert "Fri Nov 13, 6:47 AM PST" in first["html_body"] and "Baker &amp; China Beach" in first["html_body"] and r["previews_cut"] == 0
 
 
 def test_a_running_list_adds_what_is_still_in_effect_and_keeps_the_count():
@@ -139,10 +139,10 @@ def test_a_running_list_adds_what_is_still_in_effect_and_keeps_the_count():
     sun = next(r for r in run["rows"] if r["kind"] == "email" and r["at"] == at(15, 19, 16))
     assert ("Ocean Beach at Vicente Street", "cso") in sun["still"]   # the discharge the same-day rule didn't email still shows here
     p = tue["preview"]
-    assert "Still in effect &middot; " in p["html_body"] and p["html_body"].index("Still in effect") < p["html_body"].index("From SFPUC:")
-    assert "\n\nStill in effect:\n- " in p["text_body"] and ". Still in effect: " in p["sms_text"] and len(p["sms_text"]) <= 320
+    assert "4 Still in Effect" in p["html_body"] and p["html_body"].index("Alerts Still in Effect") < p["html_body"].index("What the Alerts Mean")
+    assert "\n\nAlerts Still in Effect\n- " in p["text_body"] and ". Still in effect: " in p["sms_text"] and len(p["sms_text"]) <= 320
     assert E.parse_settings({"go": ["1"], "content": ["running"]}, date(2026, 11, 17))["content"] == "running"
-    assert E.parse_settings({}, date(2026, 11, 17))["content"] == "new"
+    assert E.parse_settings({}, date(2026, 11, 17))["content"] == "running"
 
 
 def test_the_page_renders_and_sits_behind_the_passphrase():

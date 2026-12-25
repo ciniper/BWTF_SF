@@ -4,7 +4,7 @@ import logging
 
 import numpy as np
 import pandas as pd
-import live_dashboard as ld
+from . import live_dashboard as ld, public_engine
 
 from .live_options import MODELS, candidate
 
@@ -17,7 +17,7 @@ SHARED_ARTIFACTS = {
 }
 
 
-class CandidateForecast(ld.LiveData):
+class CandidateForecast(public_engine.PublicLiveData):
     def __init__(self, model_id):
         self.manifest = candidate(model_id)
         self.model_id = model_id

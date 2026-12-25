@@ -1,4 +1,92 @@
-# Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
+# Live Corrections V3 (`live_v3`)
+
+Today and Forecast use the same local correction. A real SFPUC station
+transition into a sewage discharge advisory qualifies on its Pacific reporting
+day only if the previous day has observations for every station in the zone
+and no sewage advisory there. A continuing sign or another station joining on
+a later day cannot restart the correction. Routine bacterial postings and lab
+results never trigger it. The map shows current advisories separately. An
+advisory does not establish the timing, volume or duration of actual flow.
+
+On the first day, SewerCast and Water Quality both show 100% for the affected
+zone. Only the reporting beach groups receive the occurrence after the model's
+geographic split. For the next seven days Water Quality uses the existing
+volume estimates and decay curves for those groups. SewerCast returns to the
+model. No backdating, assumed volume, hold floor or quiet-day discount applies.
+The comparison switch shows the unadjusted model for both forecasts.
+
+The web adapter saves unrounded group inputs and verified advisory dates
+privately in the existing snapshot. A refresh can reuse verified dates through
+a temporary outage. Missing history cannot establish a new start. Older cached
+forecasts without the group inputs can apply the first-day override, with
+decay available after a fresh calculation. No schema change is needed.
+
+The model stamp records `correction_policy` separately from the trained lineup.
+Read-time observations never rewrite checkpoints. New snapshots isolate the
+former policy under `experimental` for paired analysis. The public API strips
+that field and the private inputs. Historical replays retain their original
+protocols.
+
+## Versioning and rollout
+
+The first successful model refresh under V3 writes `_impact_terms` and
+`_zone_starts` into the existing JSON snapshot. A preview that only reads
+older production snapshots can show day one but cannot reconstruct the
+incremental lingering effect. Ordinary weather-driven persistence still works.
+
+The model lineup preserves its original S5 identifier. Basin flags
+(`live_v2`) remains a historical benchmark. Model Check labels V3 separately
+because the archived S5 comparisons and the S2–S4 scorecard do not grade it.
+The day-by-day replay uses the original model engine and its earlier rules.
+
+For fixed grading slots only, `page._grading_snapshot` records the effective
+lineup ID in `model.name` and the public policy (`live_v3`, or `off` when
+disabled) in `model.live_corrections`. The full original stamp stays under
+`model.engine`. This preserves weather-model identity and lets the historical
+exporter read new and old slots without touching recorded scores or the
+shared reader cache.
+
+## Water Quality replay in Model Check
+
+Run `python features/forecast/src/models/live_comparison.py --write` offline.
+Add `--csv /tmp/paired.csv` to inspect the matched rows. Only the two
+measured-rain windows are rebuilt in memory. The historical holdout uses a
+fit from before July 2023. The later window uses the trained model from
+November 2025 onward. Only the comparison summary is published. The panel
+is hidden if its model or policy changes.
+
+For each eligible sampled zone-day the model, V2 and V3 share rain, model
+inputs and a single lab outcome. Any station over a limit counts as elevated.
+V2 uses the original station starts, sign holds and prior lab rules. V3 uses
+the first day of a local sewage advisory. BeachWatch posting dates approximate
+the live feed and assume coverage within the archive. Filed outfall starts
+select the groups. They never trigger the corrections.
+
+- Start days include signs reported that day. Sampling order is unknown.
+- Days 1–7 exclude a new local start and use only earlier signs. The
+  post-training subset overlaps these days.
+- Neighboring zones share a basin with a new advisory that day or in the
+  prior week. We exclude local postings and recorded local discharge activity
+  over that window. Only three sampled cases qualify, all at Ocean Beach.
+
+The panel compares Brier error against samples, plus missed elevations and
+extra warnings at the Medium threshold. A below-limit sample cannot establish
+conditions at untested sites. The sections below the divider document the
+historical experiments.
+
+## Live lab evidence
+
+The Forecast response adds the latest station panels separately from model days.
+The existing collector supplies early getCSV readings for six minutes after a
+successful check. Published DataSF values win per station, date and indicator.
+The display reads a 30-day DataSF window, cached for three minutes per process.
+A later pending collection cannot borrow values from a prior day. Results and
+their source labels expire independently of the weather and advisory clocks.
+Neither feed is used to revise scores or saved grading snapshots.
+
+---
+
+# Historical design · Live corrections (live_v1) — what observed CSO flags and bacteria results do to the forecast, and how to grade it
 
 **Status (2026-09-26, later the same day): §2–§4 are built as `src/models/live_rules.py` (version `live_v1`, "live corrections" — not a third stage: edits before and after stage 2), wired
 into `live_dashboard` for the live forecast and the live-mode hindcast. The downgrade is a schedule by quiet days (Chase):

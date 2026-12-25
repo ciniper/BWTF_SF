@@ -262,12 +262,11 @@ def render() -> str:
     retired = {"name": sv.get("replaced"), "until": (sv.get("promoted_at") or "")[:10]} if sv.get("replaced") and sv.get("promoted_at") else {}
 
     start = item(STAGES, TITLES[STAGES],
-                 "How good each stage is, from S1 rain to S5 live corrections and the percentage people see: each one "
-                 "scored on its own and in the chain, on days its fit never saw, under the frozen scoring rules. "
-                 "The live forecast beside every challenger.", "item first")
+                 "Compare the model and its challengers on historical data. The S5 replay tests earlier rules and does "
+                 "not grade Live Corrections V3.", "item first")
     works = item(WORKS, TITLES[WORKS],
                  "What each stage does, in pictures: the rain that comes in (S1), will the sewers overflow (S2), which "
-                 "beaches (S3), for how long (S4), the live corrections (S5) and the percentage that goes out.")
+                 "beaches (S3), for how long (S4), Live Corrections V3 (S5) and the risk score.")
     deeper = (item(served["file"], explorer_title(served),
                    "The live forecast's overflow model opened up: the rain it reads, its weights, a what-if editor that "
                    "runs the real model in your browser, and a self-check against the stored scores.", live=True)
@@ -293,7 +292,7 @@ def render() -> str:
     other = [item(f, heading(f), OTHER.get(f, "")) for f in files if f not in listed]
 
     body = f'''<header class="rh"><img src="/static/brand/bwtf_144x144.png" alt="" class="mark"><div><h1>Forecast reports: what to read</h1>
-<p class="sub">The forecast runs in five stages: S1 how much rain, S2 will the sewers overflow, S3 which beaches, S4 for how long, S5 live corrections, then the percentage people see. Read the first report first; the others go deeper. Archived pages stay at their addresses, marked, and are not updated.</p>
+<p class="sub">The forecast starts with rainfall (S1), estimates sewer discharges (S2), maps them to beaches (S3) and models how long the effects linger (S4). Live Corrections V3 (S5) accounts for new local sewage advisories. Archived reports retain their original methods and scores.</p>
 <div class="meta"><span><a href="/forecast">← the forecast</a></span></div></div></header>
 <nav><a href="#start">Start here</a><a href="#works">How it works</a><a href="#deeper">Go deeper</a><a href="#sets">Every model set</a><a href="#archived">Archived</a><a href="#other">Other reports</a></nav>
 <section id="start"><h2>Start here</h2><div class="list">{start}</div></section>

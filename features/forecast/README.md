@@ -3,8 +3,9 @@
 > **Reading guide (2026-11-29):** this document contains early research ideas and
 > historical reports as well as implementation notes. It is not a description of
 > every currently served model. For installation, use the [root README](../../README.md#installation).
-> For the current served entry points, see `page.py` and `live_dashboard.py`;
-> model changes follow the frozen [stage protocol](STAGES_PROTOCOL.md).
+> For [Live Corrections V3](LIVE_COMPOSITION_DESIGN.md), see `page.py`, `public_engine.py` and `live_policy.py`.
+> For the underlying model, see `live_dashboard.py`.
+> Model changes follow the frozen [stage protocol](STAGES_PROTOCOL.md).
 
 
 Predicts the likelihood of Combined Sewer Overflow (CSO) events in San Francisco based on rainfall models — both historical correlation and real-time forecasts.
@@ -192,8 +193,9 @@ Every set on disk, with its description, its five stages and its weights as plai
 Names: overflow models `gb_v1` (trees) and `logit_v1` (weights); stage 2
 versions `v1` (basin composition) and `v2` (outfall split). A set is named by
 its five stages' codes at the time it was made (`shared/lineup.py`,
-STAGES_DESIGN.md Part B 36): one example is `icon-w38-osplit-lt2-bflags`
-(ICON · 38-weight · Outfall split · Linger table 2 · Basin flags). Names before
+STAGES_DESIGN.md Part B 36): the served set is `icon-t9wind3h-osplit-lt2more-bflags`.
+Basin flags (V2) is the stored benchmark. Public forecasts stamp Live Corrections V3
+(`live_v3`) separately from the model name. Names before
 2026-10-07 (`logit_v1_s2v2`, `gb_v1`) are in `lineup.RENAMED`. The old release
 label "v4" is retired (2026-09-26).
 
@@ -209,7 +211,7 @@ retained disabled. An existing candidate row for the new model is reused for
 the retired model. Historical roles stay as recorded at issuance.
 
 The page reads the enabled alternatives' IDs and lineups on page load. Selecting
-one reads its stored snapshot. Both views check for updates every five minutes,
+one reads its stored snapshot. Both views check for updates every minute,
 warn after 45 minutes and stop showing predictions at four hours. A missing
 alternative never starts a computation. The promoted path keeps its existing
 recovery behavior. Without the registry migration only the official model appears.
