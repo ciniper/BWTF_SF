@@ -193,7 +193,7 @@ FACTS_BUDGET_SECONDS = 2.5   # the landing page must stay quick; a slow source j
 def _fact_forecast() -> str:
     from features.forecast import page as fp
     row = fp._read_row()
-    snap = (row or {}).get("snapshot") or {}
+    snap = fp.cached_forecast(row)
     days = [d for d in snap.get("predictions", {}).values() if isinstance(d, dict)]
     today = next((d for d in days if d.get("is_today")), None)
     if not today:
@@ -261,7 +261,7 @@ def _forecast_risks() -> dict:
     both pages show the same number and level. Empty dict when there is no snapshot."""
     from features.forecast import page as fp
     row = fp._read_row()
-    snap = (row or {}).get("snapshot") or {}
+    snap = fp.cached_forecast(row)
     days = sorted((d for d in snap.get("predictions", {}).values() if isinstance(d, dict)), key=lambda d: d.get("day_offset") or 0)
     today = next((d for d in days if d.get("is_today")), None)
     if not today or not isinstance(today.get("zones"), dict):
@@ -269,7 +269,12 @@ def _forecast_risks() -> dict:
     zones = {k: whole_percent(v) for k, v in today["zones"].items() if isinstance(v, (int, float))}
     ahead = [(d.get("label") or d.get("date") or "", whole_percent(max((float(v) for v in (d.get("zones") or {}).values()), default=0.0)))
              for d in days if (d.get("day_offset") or 0) > 0]
-    return {"zones": zones, "ahead": ahead}
+    result = {"zones": zones, "ahead": ahead}
+    if today.get("water_quality_advisories"):
+        result["advisories"] = {z: ("New discharge advisory" if today["date"] in note["dates"]
+                                    else "Lingering advisory effect")
+                                for z, note in today["water_quality_advisories"].items()}
+    return result
 
 
 _FACT_SOURCES = {
@@ -323,7 +328,7 @@ def hubs_with_facts(facts: dict | None, skip: tuple = ()) -> list[dict]:
 # The zone tiles' 2×2 grid, read like a mini map of the city (Chase, 2026-11-08): Baker & China top left (the northwest
 # corner), North Beaches top right (the north shore), Ocean Beach bottom left (the west coast), East Beaches bottom right
 # (the bay). Display only: board["zones"] keeps registry order, which the map, its labels, the layers and the lead's
-# "Discharging: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
+# "Discharge advisory: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
 TILE_GRID = ZONE_GRID_ORDER
 assert set(TILE_GRID) == set(ZONES) and len(TILE_GRID) == len(ZONES), "the tile grid must place every zone once"
 
@@ -365,7 +370,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     by_id = {str(getattr(st, "station_id", "")): st for st in stations}   # SFPUC id → live feed row
     # The city's colours say what SFPUC has posted, so the words do too (2026-11-08: "safe" was the one word on the board that
     # claimed the water, and the feed knows only whether a sign is up). "posted" is SFPUC's status word; the cause is not in the feed.
-    status_text = {"safe": "no warning", "posted": "warning posted", "discharge": "sewage discharge", "unknown": "not sampled"}
+    status_text = {"safe": "no warning", "posted": "warning posted", "discharge": "discharge advisory", "unknown": "not sampled"}
     tiles, posted, discharging, n_safe, n_graded = [], [], [], 0, 0
     posted_by_zone: dict[str, list] = {}
     cso_by_zone: dict[str, list] = {}
@@ -394,7 +399,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         if z_cso:
             cso_by_zone[zk] = z_cso
         status = "discharge" if z_cso else "posted" if z_posted else "safe" if z_safe else "unknown"
-        text = ("Sewage discharge" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
+        text = ("Discharge advisory" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
                 else "No warning" if status == "safe" else "Not sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
         dates = [x["sampled"] for x in sts if x["status"] != "unknown" and x["sampled"]]
         n_pending = sum(1 for x in sts if x["pending"])   # counted, so one waiting station doesn't read as the whole zone
@@ -404,6 +409,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         meta = (" · ".join(z_cso + z_posted) + f" · {sampled}") if (z_cso or z_posted) else f"{len(sts)} stations · {sampled}"
         risk = (risks.get("zones") or {}).get(zk)
         tiles.append({"key": zk, "label": z.label, "status": status, "status_text": text, "risk": risk,
+                      "risk_note": (risks.get("advisories") or {}).get(zk),
                       "level": level_of_percent(risk).key if risk is not None else None,   # the tile's number colour (shared/risk_levels.py)
                       "stations": sts, "meta": meta})
     # The headline reads like a public notice and keeps one shape at any severity: counts only
@@ -425,7 +431,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     # state standards today" claimed today's water from a sample up to a week old).
     if n_cso:
         tone = "danger"
-        parts = [("discharge", f"Sewage discharge at {n_cso} {plural(n_cso, 'beach', 'beaches')}.")]
+        parts = [("discharge", f"Discharge advisory at {n_cso} {plural(n_cso, 'beach', 'beaches')}.")]
         if n_posted:
             parts.append(("posted", f"Posted at {n_posted} {plural(n_posted, 'beach', 'beaches')}."))   # parallel to the discharge phrase, so two counts never sit side by side (Chase, 2026-09-30)
         if n_safe:
@@ -447,8 +453,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     lead = []
     status_details = []
     if n_cso:
-        status_details.append({"label": "Discharging", "tone": "discharge", "text": describe(cso_by_zone)})
-        lead.append("Discharging: " + describe(cso_by_zone) + ".")
+        status_details.append({"label": "Discharge advisory", "tone": "discharge", "text": describe(cso_by_zone)})
+        lead.append("Discharge advisory: " + describe(cso_by_zone) + ".")
     if n_posted:   # the status word is SFPUC's; the reason, in their terms, follows — the feed does not say which applies
         status_details.append({"label": "Posted", "tone": "posted", "text": describe(posted_by_zone)})
         lead.append("Posted: " + describe(posted_by_zone) + ". SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution.")
@@ -465,7 +471,11 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             lbl, pk = max(ahead, key=lambda t: t[1]); trend = f", rising to {pk}% by {lbl}"
         else:
             trend = ""
-        risk_lead = f"Modeled beach-risk score today: {worst}% {where}{trend}."
+        if risks.get("advisories"):
+            highest = " and ".join(ZONES[z].label for z, risk in zr.items() if risk == worst)
+            risk_lead = f"Today’s highest beach-risk score is {worst}% in {highest}{trend}."
+        else:
+            risk_lead = f"Modeled beach-risk score today: {worst}% {where}{trend}."
     # Collection summaries exclude gray sites; their individual sample dates remain available.
     facts = []
     ages = sorted({s["sampled_age_days"] for tile in tiles for s in tile["stations"]

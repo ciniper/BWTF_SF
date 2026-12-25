@@ -97,7 +97,7 @@ KIND_WORDS = {"exclude": "left out", "tag": "marked, kept", "stratum": "scored a
 # What each pre-registered test asks, in plain words (protocol §8's rows by id; the artifact's own wording is the
 # tooltip). A row id with no words prints the artifact's comparison. Parts go by their fixed names (shared/lineup.py):
 # S3a compares the two geographies, S3b the size split, S5 the primary pair (stages_s5.PRIMARY: link_zone_swap
-# against basin_swap, the live forecast's rule).
+# against basin_swap, the earlier V2 rule).
 PRIMARY_WORDS = {
     "S1": "S1 · another weather model's rain closer to the gauges, one day ahead",
     "S2": "S2 · overflow model: fewer errors than the live forecast's, basins pooled",
@@ -132,7 +132,7 @@ NA_WORDS = {
     "S3b": (r"no Westside share model with a size term", "no size-based split to test"),
     "S4": [(r"which no §8 row scores", "no test is set for this lingering table"),
            (r"its S4 is the served set's", "same lingering table as the live forecast")],
-    "S5": (r"its S5 is the served set's", "same correction rule as the live forecast"),
+    "S5": (r"its S5 is the served set's", "same correction rule as the V2 benchmark"),
 }
 CRITERIA_WORDS = {1: "Every changed stage passes its own pre-registered test",
                   2: "The public number is no worse than the live forecast's beyond the margin, post-training and the "
@@ -141,8 +141,8 @@ CRITERIA_WORDS = {1: "Every changed stage passes its own pre-registered test",
                   4: "Chase has seen the zone-by-zone shadow-run report",
                   5: "Chase approves"}
 # S5's replayed rules, each by its fixed name (shared/lineup.py), with a line on what it is: basin_swap is live_v2,
-# the live forecast's rule; downgrade is link_zone_swap plus the no-flag downgrade (stages_s5.VARIANTS)
-S5_RULES = (("basin_swap", "the live forecast's rule"), ("link_zone_swap", ""),
+# the earlier V2 rule; downgrade is link_zone_swap plus the no-flag downgrade (stages_s5.VARIANTS)
+S5_RULES = (("basin_swap", "the earlier V2 rule"), ("link_zone_swap", ""),
             ("downgrade", f"{LU.words('s5', 'link_zone_swap')}, plus a downgrade when no flag comes"),
             ("all_floors", f"{LU.words('s5', 'basin_swap')} with every sample floor"), ("sample_swap", ""))
 LADDER_WORDS = {"truth_at_s4": ("True overflows", "the true overflow history: every stage before OUT perfect"),
@@ -461,7 +461,7 @@ def section_what(D: dict) -> str:
                   if live else f'Every day after the rules froze on {esc(FMT["day"](P["freeze"]))}. Nothing is scored there yet: '
                   f'the data end on {A.n("as_of", f="day")}.')
     return f'''<section id="what"><h2>What this is</h2>
-<p class="lead">The percentage on the forecast page is the end of a chain of five stages. <b>S1</b> forecasts the rain. <b>S2</b> turns rain into the chance that each sewer basin overflows. <b>S3</b> works out which beach zones an overflow reaches. <b>S4</b> asks whether the water is still over the state standard in the days after. <b>S5</b> corrects the chain when SFPUC's beach map or a lab result shows what happened. <b>OUT</b> is the number people see. Each stage is scored twice: on its true input (<b>oracle</b>, the stage on its own) and on the real output of the stage before it (<b>chained</b>, the stage as it runs).</p>
+<p class="lead">The percentage on the forecast page is the end of a chain of five stages. <b>S1</b> forecasts the rain. <b>S2</b> turns rain into the chance that each sewer basin overflows. <b>S3</b> works out which beach zones an overflow reaches. <b>S4</b> asks whether the water is still over the state standard in the days after. <b>S5</b> compares earlier correction rules using historical observations. <b>OUT</b> scores the model before live corrections. Each stage is scored twice: on its true input (<b>oracle</b>, the stage on its own) and on the real output of the stage before it (<b>chained</b>, the stage as it runs).</p>
 <div class="card wide defs">
 <div><b>Skill (BSS)</b><span>1 is perfect; 0 is no better than the usual rate for that place and month, taken from the days the fit learned on; below 0 is worse than that usual rate.</span></div>
 <div><b>{A.n("bootstrap", "level", f="pct")} ranges</b><span>Every score is recomputed on {A.n("bootstrap", "n", f="i")} resamples of whole storms; the range holds the middle {A.n("bootstrap", "level", f="pct")}.</span></div>
@@ -504,9 +504,9 @@ def section_lineups(D: dict) -> str:
         rows.append(f'<tr data-set="{esc(name)}"{" class=live" if i == 0 else ""}><th class="rl">{who}<code>{esc(name)}</code></th>{"".join(cells)}</tr>')
     head = "<tr><th>Forecast</th>" + "".join(f"<th>{esc(h)}</th>" for _, h in LINEUP_COLS) + "</tr>"
     return f'''<section id="lineups"><h2>Lineups</h2>
-<p class="lead">A forecast is a lineup: one way of dividing the city into sewer basins, then one part per stage. It goes by its S2 · S3 · S4. Here is the live forecast and every challenger the stages have scored; a shaded cell differs from the live forecast.</p>
+<p class="lead">A forecast is a lineup: one way of dividing the city into sewer basins, then one part per stage. It goes by its S2 · S3 · S4. A shaded cell marks a difference from the reference model. S5 lists each model’s recorded rule at the time of the study. The current forecast uses Live Corrections V3.</p>
 {tw(f'<table class="lineup">{head}{"".join(rows)}</table>')}
-<p class="fine"><span class="key diff"></span> differs from the live forecast. {LIVE_BADGE} marks the set the forecast page runs now. The grey names are the stored identifiers, kept so the record never breaks. They are labels, not descriptions: in <code>{esc(D["served"])}</code>, “s2” is the old two-stage pipeline's stage 2, which is S3 and S4 on this page, not this page's S2.</p>
+<p class="fine"><span class="key diff"></span> differs from the live forecast. {LIVE_BADGE} marks the underlying model the forecast page uses. The grey names are the stored identifiers, kept so the record never breaks. They are labels, not descriptions: in <code>{esc(D["served"])}</code>, “s2” is the old two-stage pipeline's stage 2, which is S3 and S4 on this page, not this page's S2.</p>
 </section>'''
 
 
@@ -655,18 +655,18 @@ def card_s5(D: dict) -> str:
         tip = ' title="its change on the public number is 0 by construction: the public number never reads a lab result"' if v == "sample_swap" else ""
         what = f'<div class="sm">{esc(what)}</div>' if what else ""
         body.append(f'<tr><th class="rl"{tip}>{esc(label("s5", v))}{what}</th>{"".join(cells)}</tr>')
-    # the live forecast's rule against no correction, on the realistic feeds (the artifact's verdicts, counted)
+    # the earlier V2 rule against no correction, on the realistic feeds (the artifact's verdicts, counted)
     live, lzn = esc(label("s5", "basin_swap")), esc(label("s5", "link_zone_swap"))
     worse = [f for f in seeds if A.get("s5", "pooled", f, "S5", "basin_swap", "delta_vs_plain", "verdict") == "worse"]
     pf = A.get("s5", "pooled", "oracle", "S5", "basin_swap", "delta_vs_plain", "verdict")
     if seeds and len(worse) == len(seeds):
-        verdict_live = (f"On every one of the {len(seeds)} realistic feeds, <b>the live forecast's rule, {live}, makes the days after "
+        verdict_live = (f"On every one of the {len(seeds)} realistic feeds, <b>the earlier V2 rule, {live}, makes the days after "
                         f"an observation worse than no correction at all</b>. On the perfect feed: {esc(pf)}.")
     elif worse:
-        verdict_live = (f"On {len(worse)} of the {len(seeds)} realistic feeds, the live forecast's rule, {live}, makes the days after an "
+        verdict_live = (f"On {len(worse)} of the {len(seeds)} realistic feeds, the earlier V2 rule, {live}, makes the days after an "
                         f"observation worse than no correction. On the perfect feed: {esc(pf)}.")
     else:
-        verdict_live = (f"On none of the {len(seeds)} realistic feeds is the live forecast's rule, {live}, clearly worse than no "
+        verdict_live = (f"On none of the {len(seeds)} realistic feeds is the earlier V2 rule, {live}, clearly worse than no "
                         f"correction. On the perfect feed: {esc(pf)}.")
     lz = [A.get("s5", "pooled", f, "S5", "link_zone_swap", "delta_vs_plain", "verdict") for f in ["oracle"] + seeds]
     lz_words = (f"the {lzn} rule is not clearly different from no correction on any of them" if all(x == "no clear difference" for x in lz)
@@ -678,9 +678,9 @@ def card_s5(D: dict) -> str:
              f"and on every realistic feed" if all(x == "better" for x in pv) else
              f"Against the {live} rule, the {lzn} rule: " + ", ".join(pv))
     return f'''<div class="card stage" id="s5">{_stage_head("s5")}
-<p class="fine">When SFPUC's beach map flags an overflow, a correction rule moves the forecast for that day and the week after. Each rule is scored by the change in error on the days after an observation, against no correction at all: below 0 helps, above 0 hurts (lower is better). The perfect feed is every filed overflow, on time; the realistic feeds miss some and show others a day late, as the beach map has (five random draws); the 2016-17 feed is the real thing, on one season.</p>
+<p class="fine">The Basin flags row tests V2. The <a href="{HOW_IT_WORKS}#s5">Live Corrections V3</a> rule used on the forecast page is outside this comparison. Each rule is scored by the change in error on the days after an observation, against no correction at all: below 0 helps, above 0 hurts (lower is better). The perfect feed is every filed overflow, on time; the realistic feeds miss some and show others a day late, as the beach map has (five random draws); the 2016-17 feed is the real thing, on one season.</p>
 {tw(f'<table class="st wide">{head_row}{"".join(body)}</table>')}
-<p class="fine">{verdict_live} By contrast {lz_words}. {beats}: that is the pre-registered test of this stage. The {esc(label("s5", "sample_swap"))} only moves the water-quality stage, which the public number never reads, so its change here is 0 by construction.</p>
+<p class="fine">{verdict_live} By contrast {lz_words}. {beats}: that is the pre-registered test of this stage. The {esc(label("s5", "sample_swap"))} only moved the water-quality stage in this experiment, so the change in the archived output is 0 by construction.</p>
 </div>'''
 
 
@@ -914,7 +914,7 @@ def challenger_card(D: dict, s: dict) -> str:
             continue
         note = ""
         if r["id"] == "S5" and r.get("caveat"):
-            note = f'<div class="sm">tested on the live forecast\'s chain, where the {live_s5} rule runs</div>'
+            note = f'<div class="sm">tested on the recorded model with the {live_s5} rule</div>'
         if r["id"] == "OUT" and r.get("t0") == "empty":
             note = '<div class="sm">the live season holds no scored day yet</div>'
         elif r["id"] == "OUT" and r.get("t0") == "scored":
@@ -1199,12 +1199,12 @@ def render(D: dict | None = None) -> str:
     srcs = sources(D)
     body = [
         f'''<header class="rh"><img src="/static/brand/bwtf_144x144.png" alt="" class="mark"><div><h1>The forecast, stage by stage</h1>
-<p class="sub">Five stages turn rain into the beach percentage. Each is scored on its own and as part of the chain, on days its fit never saw. The live forecast: <b>{esc(lineup_words(M))}</b> {LIVE_BADGE}</p>
+<p class="sub">The model behind the forecast is <b>{esc(set_name(M))}</b> {LIVE_BADGE}. This study tests earlier correction rules. It does not grade <a href="{HOW_IT_WORKS}#s5">Live Corrections V3</a>.</p>
 <div class="meta"><span>rules {esc(P["version"])}, frozen {esc(FMT["day"](P["freeze"]))}</span><span>data through {A.n("as_of", f="day")}</span><span>scored {M.n("built_at", f="day")}</span><span><a href="{HOW_IT_WORKS}">how it works →</a></span><span><a href="{INDEX}">every report →</a></span></div></div></header>''',
         '<nav><a href="#what">What this is</a><a href="#figure">The chain, scored</a><a href="#lineups">Lineups</a><a href="#s1">Each stage</a>'
         '<a href="#out">The public number</a><a href="#challengers">Challengers</a><a href="#left-out">Left out</a></nav>',
         section_what(D), section_figure(D), section_lineups(D),
-        f'<section id="stages"><h2>Each stage of the live forecast</h2><p class="lead">Skill on the {A.n("s2", "pooled", "oracle", "T2", "n_seasons", f="i")} seasons and on post-training days, oracle and chained. Each value is skill with its {A.n("bootstrap", "level", f="pct")} range; below it, the days scored, the days that count as positive, and the storms they fall in.</p>'
+        f'<section id="stages"><h2>Each stage in the historical comparison</h2><p class="lead">Skill on the {A.n("s2", "pooled", "oracle", "T2", "n_seasons", f="i")} seasons and on post-training days, oracle and chained. Each value is skill with its {A.n("bootstrap", "level", f="pct")} range; below it, the days scored, the days that count as positive, and the storms they fall in.</p>'
         + card_s1(D) + card_s2(D) + card_s3(D) + card_s4(D) + card_s5(D) + "</section>",
         section_out(D), section_challengers(D), section_left_out(D),
         '<footer class="srcs"><p class="fine">Every number on this page is a field of one of these files, built by the stages build '
