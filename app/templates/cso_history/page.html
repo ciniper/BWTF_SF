@@ -11,7 +11,7 @@
   .legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:0 0 14px;font-size:13px;font-weight:600;color:#54576F}
   .legend .key{display:inline-flex;align-items:center;gap:6px;max-width:100%}
   .legend .swatch{flex-shrink:0}
-  .swatch{display:inline-block;width:22px;height:12px;border-radius:4px}
+  .swatch{display:inline-block;width:22px;height:12px;border-radius:1px}
   .swatch.posted{background:#d4763a}
   .swatch.cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
   .swatch.clean{width:12px;height:12px;border-radius:50%;background:#2f7d4c}
@@ -49,11 +49,13 @@
   .nowdot.cso{background:#b5310a;animation:blink 1.5s infinite}
   @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
 
-  .seg{position:absolute;z-index:2;top:9px;height:14px;border-radius:4px;box-shadow:0 0 0 2px #fff;cursor:pointer}
+  .seg,.color-mark{position:absolute;top:9px;height:14px;border-radius:1px}
+  .joined-left{border-top-left-radius:0;border-bottom-left-radius:0}
+  .joined-right{border-top-right-radius:0;border-bottom-right-radius:0}
+  .seg{z-index:2;min-width:2px;cursor:pointer}
   .seg.posted{background:#d4763a}
   .seg.cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
-  .seg.stub{opacity:.6;border-right:2px dashed #8a949b;border-radius:4px 0 0 4px}
-  .seg.ongoing{border-radius:4px 0 0 4px}
+  .seg.stub{opacity:.6;border-right:2px dashed #8a949b}
   .seg .pulse{position:absolute;right:-4px;top:3px;width:8px;height:8px;border-radius:50%;background:inherit;animation:blink 1.5s infinite}
 
   .axis{position:relative;height:26px;margin-left:200px;margin-right:19px;font-size:11px;color:#8a949b;overflow:hidden}   /* the last day label is centred on its tick and would spill past 'now', widening the scroll */
@@ -93,9 +95,8 @@
   .state-posted{background:#d4763a}.state-cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
   .state-unknown{background:#eceff1;border:1px dotted #54576F}
   .state-uncertain{background:repeating-linear-gradient(135deg,#edf0f2 0 4px,#aab4bf 4px 5px);opacity:.75}
-  .color-mark.state-uncertain{height:14px;top:9px;border-radius:0}
   .color-mark:not(.state-uncertain){z-index:1}
-  .color-mark{position:absolute;top:9px;height:14px;cursor:help}
+  .color-mark{cursor:help}
   .color-mark:focus-visible,.smark:focus-visible,.seg:focus-visible{outline:2px solid #0072BC;outline-offset:3px}
   .loading{padding:48px;text-align:center;color:#8a949b}
 </style>
@@ -319,6 +320,27 @@
       var row = document.createElement('div'); row.className = 'row';
       var name = document.createElement('div'); name.className = 'name'; name.textContent = s.station_name; name.title = s.station_name;
       var track = document.createElement('div'); track.className = 'track';
+      // Watcher and map segments arrive separately. Square only shared edges.
+      var starts = new Map(), ends = new Map();
+      function addSegment(el, start, stop){
+        el.style.left = pos(start) + '%';
+        if(start === stop){
+          el.style.width = '2px';
+        } else {
+          el.style.right = (100 - pos(stop)) + '%';
+          if(ends.has(start)){
+            ends.get(start).classList.add('joined-right');
+            el.classList.add('joined-left');
+          }
+          if(starts.has(stop)){
+            starts.get(stop).classList.add('joined-left');
+            el.classList.add('joined-right');
+          }
+          starts.set(start, el);
+          ends.set(stop, el);
+        }
+        track.appendChild(el);
+      }
       var warnings = [];
       s.windows.forEach(function(w){
         var wStart = new Date(w.start).getTime();
@@ -337,14 +359,11 @@
           var el = document.createElement('div');
           el.className = 'seg ' + sg.status + (sg.last && w.ongoing ? ' ongoing' : '') +
                          (sg.last && !w.ongoing && !w.through_end && !w.end_recorded ? ' stub' : '');
-          var left = pos(sg.start), right = pos(sg.end);
-          el.style.left = left + '%';
-          el.style.width = 'max(2px, ' + (right - left) + '%)';   // visible minimum stays small at every zoom
           if (sg.last && w.ongoing) { var p = document.createElement('span'); p.className = 'pulse'; el.appendChild(p); }
           el.addEventListener('mousemove', function(ev){ showTip(ev, s, w, wStart); });
           el.addEventListener('mouseleave', hideTip);
           accessibleTip(el, function(ev){showTip(ev,s,w,wStart);}, s.station_name + ': ' + SEV_LABEL[sg.status] + ', ' + fmt(sg.start));
-          track.appendChild(el);
+          addSegment(el, sg.start, sg.end);
         });
       });
       var dot = document.createElement('span');
@@ -364,12 +383,11 @@
           if(right<t0 || left>=end)return;
           var mark=document.createElement('span');
           mark.className='color-mark state-'+(segment.kind==='uncertain'?'uncertain':segment.state);
-          mark.style.left=pos(left)+'%';mark.style.width=(right===left?'2px':(pos(right)-pos(left))+'%');
           var label=colorLabel(s.station_name,segment);
           mark.title=label;
           var show=function(ev){showColorTip(ev,label);};
           accessibleTip(mark,show,label);mark.addEventListener('mousemove',show);mark.addEventListener('mouseleave',hideTip);
-          track.appendChild(mark);
+          addSegment(mark, left, right);
         });
       }
 
