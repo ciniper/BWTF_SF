@@ -29,21 +29,21 @@ def storm_week():
     return E.changes_from_windows(json.loads(FIXTURE.read_text())["stations"])
 
 
-def test_the_storm_week_audit_14_today_10_with_the_same_day_rule_5_with_a_15_minute_hold():
+def test_the_storm_week_audit_14_original_10_with_the_same_day_rule_5_with_a_15_minute_hold():
     """docs/alerts-frequency.md, "Too many alert emails": someone subscribed to every station, 11/13–11/17."""
     c, every = storm_week(), sorted(E.NAME_OF)
-    now = E.simulate(c, every, START, END)
+    original = E.simulate(c, every, START, END, hold_minutes=0)
     rule = E.simulate(c, every, START, END, same_day=True)
     held = E.simulate(c, every, START, END, 15, "first", same_day=True)
-    assert (now["total"], rule["total"], held["total"]) == (14, 10, 5)
-    assert {d.isoformat(): n for d, n in now["by_day"].items()} == {"2026-11-13": 6, "2026-11-15": 5, "2026-11-17": 3}
+    assert (original["total"], rule["total"], held["total"]) == (14, 10, 5)
+    assert {d.isoformat(): n for d, n in original["by_day"].items()} == {"2026-11-13": 6, "2026-11-15": 5, "2026-11-17": 3}
     assert {d.isoformat(): n for d, n in rule["by_day"].items()} == {"2026-11-13": 6, "2026-11-15": 3, "2026-11-17": 1}
     skipped = [(x.station_id, x.at.astimezone(PT).strftime("%m/%d %H:%M")) for x in rule["skipped"]]
     assert skipped == [("4602", "11/15 18:58"), ("4604", "11/15 18:58"), ("4603", "11/15 19:03"), ("4605", "11/17 09:11"), ("4601", "11/17 09:27")]   # Vicente, Lincoln, Fort Funston
     assert held["longest_wait"] == 15
 
 
-def test_the_current_sender_is_one_email_per_minute_with_a_worse_status():
+def test_zero_hold_groups_worsening_changes_by_minute():
     c = [ch(13, 12, 45, "a", "ok", "posted"), ch(13, 12, 45, "b", "ok", "posted"),   # same minute: one email
          ch(13, 12, 48, "a", "posted", "cso"),                                          # orange → red: its own email
          ch(13, 18, 0, "a", "cso", "posted"), ch(14, 9, 0, "b", "posted", "ok")]      # getting better sends nothing
@@ -101,14 +101,33 @@ def test_subscriptions_and_the_form_defaults():
     opts = {o["value"]: o for o in E.subscription_options()}
     assert len(opts["all"]["ids"]) == 20 and opts["zone:ocean"]["ids"] == ["4601", "4602", "4603", "4604", "4605", "4606"]
     assert opts["station:4605"]["label"] == "Ocean Beach at Lincoln Way"
-    s = E.parse_settings({}, date(2026, 11, 17))           # first visit: the proposal
+    s = E.parse_settings({}, date(2026, 11, 17))           # first visit uses the current policy
     assert (s["from"], s["to"], s["hold"], s["window"], s["same_day"], s["sub"]) == (date(2026, 11, 11), date(2026, 11, 17), 15, "first", True, "all")
     s = E.parse_settings({"go": ["1"], "hold": ["0"], "sub": ["zone:ocean"], "from": ["2026-11-17"], "to": ["2026-11-13"]}, date(2026, 11, 17))
     assert s["same_day"] is False and s["hold"] == 0 and s["sub"] == "zone:ocean" and (s["from"], s["to"]) == (date(2026, 11, 13), date(2026, 11, 17))
     s = E.parse_settings({"go": ["1"], "hold": ["abc"], "sub": ["nope"], "window": ["x"]}, date(2026, 11, 17))
     assert (s["hold"], s["sub"], s["window"]) == (15, "all", "first")
     r = E.run(storm_week(), {"from": date(2026, 11, 13), "to": date(2026, 11, 17), "hold": 0, "window": "first", "same_day": True, "sub": "station:4605"})
-    assert (r["now"]["total"], r["plan"]["total"], len(r["days"])) == (3, 2, 5)    # Lincoln: Fri posted, Fri discharge, Tue's repeat
+    assert (r["now"]["total"], r["plan"]["total"], len(r["days"])) == (1, 2, 5)    # Lincoln: Friday’s escalation joins the posting, Tuesday’s repeat is skipped
+
+
+def test_current_sender_is_fixed_when_comparing_against_the_original_policy():
+    settings = E.parse_settings({"from": "2026-11-13", "go": "1", "hold": "0", "content": "new"}, date(2026, 11, 17))
+    r = E.run(storm_week(), settings)
+    assert [d["now"] for d in r["days"]] == [2, 0, 2, 0, 1]
+    assert [d["plan"] for d in r["days"]] == [6, 0, 5, 0, 3]
+    assert r["now"]["longest_wait"] == 15 and len(r["now"]["skipped"]) == 5
+
+
+def test_current_sender_keeps_first_deadline_and_counts_late_sends_on_the_next_day():
+    changes = [ch(13, 23, 50, "4601", "ok", "posted"), ch(14, 0, 5, "4602", "ok", "cso"),
+               ch(14, 0, 6, "4603", "ok", "posted")]
+    settings = E.parse_settings({"from": "2026-11-13", "go": "1", "window": "restart"}, date(2026, 11, 14))
+    result = E.run(changes, settings)
+    assert [e.send_at for e in result["now"]["emails"]] == [at(14, 0, 5), at(14, 0, 21)]
+    assert result["plan"]["total"] == 1
+    last_day = E.run(changes, {**settings, "to": date(2026, 11, 13), "hold": 0})
+    assert [(d["now"], d["plan"]) for d in last_day["days"]] == [(0, 1), (1, 0)]
 
 
 def test_each_email_previews_as_the_live_template_writes_it():
@@ -139,6 +158,8 @@ def test_a_running_list_adds_what_is_still_in_effect_and_keeps_the_count():
     sun = next(r for r in run["rows"] if r["kind"] == "email" and r["at"] == at(15, 19, 16))
     assert ("Ocean Beach at Vicente Street", "cso") in sun["still"]   # the discharge the same-day rule didn't email still shows here
     p = tue["preview"]
+    assert "All Zones" in p["html_body"] and "Crissy" in p["subject"] and "Vicente" not in p["subject"]
+    assert '/today?zone=ocean"' in p["html_body"]  # Vicente is only in the ongoing group.
     assert "4 Still in Effect" in p["html_body"] and p["html_body"].index("Alerts Still in Effect") < p["html_body"].index("What the Alerts Mean")
     assert "\n\nAlerts Still in Effect\n- " in p["text_body"] and ". Still in effect: " in p["sms_text"] and len(p["sms_text"]) <= 320
     assert E.parse_settings({"go": ["1"], "content": ["running"]}, date(2026, 11, 17))["content"] == "running"
@@ -152,7 +173,9 @@ def test_the_page_renders_and_sits_behind_the_passphrase():
     with app.test_request_context("/alerts/email-sim"):
         html = E.render_page(storm_week(), settings)
     assert "<h1>BWTF email analysis</h1>" in html and 'href="/alerts/email-sim" class="on" aria-current="page"' in html
-    assert '<div class="n">14</div>' in html and '<div class="n">5</div>' in html and html.count('class="skipped"') == 5
+    assert "15-minute hold, same-day rule on" in html and 'value="running" checked' in html
+    assert '<td class="n"><b>5</b></td><td class="n"><b>5</b></td>' in html
+    assert html.count('class="skipped"') == 5 and 'class="still-k"' in html
     assert "Ocean Beach at Lincoln Way · sewage discharge: this sewage discharge status was already present earlier that day" in html
     with app.test_client() as c:
         locked = c.get("/alerts/email-sim").data.decode()
