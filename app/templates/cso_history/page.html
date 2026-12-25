@@ -90,7 +90,6 @@
   .layer-controls label{min-height:32px;cursor:pointer}
   .layer-controls input{min-height:0;width:18px;height:18px;accent-color:#0072BC}
   .daily-green,.state-safe{background:#25814d}.daily-gray,.state-not_sampled{background:#8a949b}
-  .state-inferred{background:#a5d8b4}
   .state-posted{background:#d4763a}.state-cso{background:repeating-linear-gradient(135deg,#b5310a 0 5px,#992a09 5px 8px)}
   .state-unknown{background:#eceff1;border:1px dotted #54576F}
   .state-uncertain{background:repeating-linear-gradient(135deg,#edf0f2 0 4px,#aab4bf 4px 5px);opacity:.75}
@@ -148,9 +147,7 @@
         <span class="key"><span class="swatch cso"></span>CSO discharge flag</span>
         </div><div class="legend-group" id="color-legend">
         <span class="key"><span class="swatch daily-gray"></span>Gray — not sampled</span>
-        <span class="key"><span class="swatch daily-green"></span>Green — no warning observed</span>
-        <span class="key"><span class="swatch state-inferred"></span>Light green — inferred, no warning recorded</span>
-        <span class="key"><span class="swatch state-uncertain"></span>Hatched — uncertain between observations</span>
+        <span class="key"><span class="swatch daily-green"></span>Green — no warning recorded</span>
         <span class="key"><span class="swatch state-unknown"></span>Unknown recorded state</span>
         </div><div class="legend-group" id="sample-legend" hidden>
         <span class="key">Lab samples:</span>
@@ -163,7 +160,7 @@
         <span class="key"><span class="swatch lag"></span>collection to DataSF observation</span>
       </div>
     </div>
-    <p class="chart-hint" id="color-explanation"><span id="color-source"></span> Watcher times take priority for postings and discharges. Before color tracking began, light green assumes the map was green where no warning was recorded, except at Fort Funston and Ocean Beach at Vicente and Pacheco. Hatching marks unresolved gaps. <a href="/cso-history/daily-colors">Older daily-summary view</a>.</p>
+    <p class="chart-hint" id="color-explanation"><span id="color-source"></span> Watcher times take priority for postings and discharges. <a href="/cso-history/daily-colors">Older daily-summary view</a>.</p>
     <p class="chart-hint">Right-edge dots show the saved watcher status at the end of the range when available. Scroll sideways for earlier dates. Use “View as table” for the selected range. Dates and times are Pacific.</p>
     <div class="board" tabindex="0" role="region" aria-label="Scrollable postings timeline">
       <div class="axis" id="axis-top" aria-hidden="true"></div>
@@ -226,8 +223,28 @@
   // Only the original stations, excluding Fort Funston, Vicente and Pacheco.
   var inferGreenAt = new Set('4602 4604 4605 4607 4608 4609 4610 4611 4612 4613 4614 4615 4616 4617 4618 4619 4620'.split(' '));
   var displayedColors = new Map();
+  // Empty snapshots can split a single gap into several consecutive intervals.
+  function bridgeGray(spans){
+    var result = [];
+    for(var i=0; i<spans.length; i++){
+      var first = spans[i];
+      if(first.kind==='uncertain' && first.from_state==='not_sampled'){
+        var j=i;
+        while(j+1<spans.length && spans[j].to_state==null &&
+              spans[j+1].kind==='uncertain' && spans[j+1].from_state==null &&
+              spans[j].end===spans[j+1].start) j++;
+        if(spans[j].to_state==='not_sampled'){
+          result.push({kind:'inferred',state:'not_sampled',start:first.start,end:spans[j].end});
+          i=j;
+          continue;
+        }
+      }
+      result.push(first);
+    }
+    return result;
+  }
   function displaySpans(track, warnings, events, colors){
-    var spans = uncoveredSpans(track.spans, warnings);
+    var spans = uncoveredSpans(events.note ? track.spans : bridgeGray(track.spans), warnings);
     var since = Date.parse(events.monitoring_since), until = Date.parse(colors.forecast_until);
     if(events.note || !inferGreenAt.has(track.station_id) || !(since < until)) return spans;
     return spans.flatMap(function(s){
@@ -239,7 +256,7 @@
       if(a >= b) return [s];
       var result = [];
       if(start < a) result.push(Object.assign({},s,{end:new Date(a).toISOString()}));
-      result.push({kind:'inferred',state:'inferred',start:new Date(a).toISOString(),end:new Date(b).toISOString()});
+      result.push({kind:'inferred',state:'safe',start:new Date(a).toISOString(),end:new Date(b).toISOString()});
       if(b < end) result.push(Object.assign({},s,{start:new Date(b).toISOString()}));
       return result;
     });
@@ -602,7 +619,7 @@
   var COLOR_LABELS={safe:'Green — no warning',not_sampled:'Gray — not sampled / not routinely sampled',posted:'Bacteria posting',cso:'CSO warning',unknown:'Unknown state'};
   function colorLabel(name,segment){
     var period=fmt(segment.start)+' to '+fmt(segment.end);
-    if(segment.kind==='inferred') return name+' · '+period+' · Green inferred from the absence of a recorded warning. Map color was not confirmed.';
+    if(segment.kind==='inferred') return name+' · '+period+' · '+(segment.state==='safe'?'Green':'Gray')+' (inferred)';
     if(segment.kind==='uncertain'){
       var from=COLOR_LABELS[segment.from_state],to=COLOR_LABELS[segment.to_state];
       return name+' · '+period+' · '+(from&&to ? (from===to ? 'Same state observed on either side ('+from+'); intervening changes cannot be ruled out.' : from+' → '+to+'. Change occurred somewhere between these observations; exact time unknown.') : 'No observation coverage for this interval.') ;
