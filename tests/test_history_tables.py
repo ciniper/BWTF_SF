@@ -38,6 +38,21 @@ def test_migration_012_drops_the_legacy_table_and_copies_the_tick_from_004():
         assert f"station->>'{key}'" in sql, key
 
 
+def test_void_checkpoint_response_skips_json_but_other_rpcs_still_decode():
+    from unittest.mock import patch
+    from requests import Response
+
+    response = Response()
+    response.status_code = 204
+    with patch.object(page.sb, "_request", return_value=response):
+        assert page._record_history({"predictions": {}}, datetime.now(timezone.utc))
+        response.status_code = 200
+        response._content = b'false'
+        assert page.sb.rpc("bwtf_record_forecast_change", {}) is False
+        response._content = b'invalid'
+        assert not page._record_history({"predictions": {}}, datetime.now(timezone.utc))
+
+
 def test_record_history_uses_the_engine_day_and_never_raises(monkeypatch=None):
     calls = []
     orig = page.sb.rpc
@@ -146,13 +161,13 @@ def test_engine_keeps_the_live_samples_and_the_refresh_writes_only_after_storing
     import os
     os.environ.pop("FORECAST_CACHE_WRITE", None); os.environ.pop("VERCEL_ENV", None)
     try:
-        page._store_snapshot = lambda snap, now: True
+        page._store_snapshot = lambda snap, now, *, registry: True
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == []                                   # not the production host → no store, no side jobs at all
         os.environ["FORECAST_CACHE_WRITE"] = "1"            # the cache tests' override: now we are "production"
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == expected
-        page._store_snapshot = lambda snap, now: False      # store failed → nothing recorded
+        page._store_snapshot = lambda snap, now, *, registry: False      # store failed → nothing recorded
         page._compute_and_store({"snapshot": {}, "generated_at": "2026-09-27T17:00:00Z"}, now)
         assert seen == expected
         page._compute_and_store(None, now)                  # no cache row (Supabase-less host) → nothing recorded

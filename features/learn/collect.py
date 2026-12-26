@@ -35,6 +35,7 @@ import requests
 from flask import render_template
 
 from shared.clock import now_pacific
+from shared.open_meteo import log_limit
 from shared.zones import ZONES
 
 # ── The sites ───────────────────────────────────────────────────────────────────────────
@@ -280,6 +281,7 @@ def fetch_weather(lat: float, lon: float, day: date) -> dict:
                                          "hourly": "temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation",
                                          "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch",
                                          "timezone": "America/Los_Angeles"}, timeout=TIMEOUT)
+    log_limit(r, "learn_weather", "default")
     r.raise_for_status()
     return r.json()
 
@@ -288,6 +290,7 @@ def fetch_marine(lat: float, lon: float, day: date) -> dict:
     r = requests.get(OPEN_METEO_MARINE, params={"latitude": lat, "longitude": lon, "start_date": day.isoformat(), "end_date": day.isoformat(),
                                                 "hourly": "wave_height,sea_surface_temperature", "cell_selection": "sea",
                                                 "timezone": "America/Los_Angeles"}, timeout=TIMEOUT)
+    log_limit(r, "learn_marine", "default")
     r.raise_for_status()
     return r.json()
 

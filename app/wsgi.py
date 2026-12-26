@@ -376,7 +376,10 @@ def _forecast_view(handler):
     def view(**kwargs):
         params = parse_qs(urlparse(request.full_path).query)
         status, content_type, body = handler(params, request.get_data())
-        return Response(body, status=status, content_type=content_type)
+        response = Response(body, status=status, content_type=content_type)
+        if request.path in ("/forecast/api/alternative", "/forecast/api/refresh-alternative", "/forecast/api/data"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
     return view
 
 
@@ -540,8 +543,7 @@ def create_app():
     for path, handler in manage_page.POST_ROUTES.items():
         app.add_url_rule(path, f"manage-post:{path}", _forecast_view(handler), methods=["POST"])
 
-    # No forecast refresh thread: predictions are compute-on-visit, cached in
-    # Supabase (forecast_predictions) — /forecast/api/data refreshes on staleness.
+    # Supabase schedules forecast refreshes. The official model also supports stale-cache recovery.
 
     # Start the automatic alert watcher (poll → edge-triggered dispatch).
     from features.alerts.watcher import start_watcher

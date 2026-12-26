@@ -17,6 +17,8 @@ Open: http://localhost:8091
 """
 
 import json
+import logging
+import random
 import os
 import re
 import pickle
@@ -44,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shared.stations import SFPUC_TO_SFGOV_SOURCES, STATION_BASINS, STATION_NAMES, STATIONS  # noqa: E402
+from shared.open_meteo import limit_fields, log_limit, retry_after_seconds  # noqa: E402
 from shared.zones import ZONES, ZONE_OF_SOURCE, ZONE_OF_STATION  # noqa: E402
 from shared.outfalls import FEED_NAME_TO_OUTFALLS, OUTFALLS  # noqa: E402
 from shared.datasf import BEACH_SAMPLES_URL  # noqa: E402
@@ -136,6 +139,41 @@ METEO_PARAMS = {
     "timezone": "America/Los_Angeles",
     "models": "icon_seamless",
 }
+
+
+def _retry_after_seconds(value):
+    """Retry-After is either a delay in seconds or an HTTP date."""
+    seconds = retry_after_seconds(value)
+    return seconds if isinstance(seconds, (int, float)) else 0
+
+
+def fetch_hourly_weather(params):
+    """Keep the same provider and model on a single, time-budgeted retry."""
+    model = params["models"]
+    deadline = time.monotonic() + 20  # leave time for observations, inference and publication
+    for attempt in (1, 2):
+        start = time.monotonic()
+        try:
+            response = requests.get(OPEN_METEO_URL, params=params, timeout=min(15, max(1, deadline - start)))
+            response.raise_for_status()
+        except requests.RequestException as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            retryable = isinstance(exc, (requests.ConnectionError, requests.Timeout)) or status in (429, 502, 503, 504)
+            header = exc.response.headers.get("Retry-After") if exc.response is not None else None
+            delay = max(_retry_after_seconds(header), 2 if status == 429 else 0.5) + random.uniform(0, 0.5)
+            retry = retryable and attempt == 1 and delay <= 6 and time.monotonic() + delay + 2 <= deadline
+            logging.getLogger(__name__).warning(
+                "open_meteo model=%s attempt=%d status=%s elapsed_ms=%d retry_in_s=%s%s",
+                model, attempt, status or type(exc).__name__, (time.monotonic() - start) * 1000,
+                round(delay, 2) if retry else "none",
+                limit_fields(exc.response, "live") if status == 429 else "")
+            if not retry:
+                raise
+            time.sleep(delay)
+        else:
+            print(f"open_meteo model={model} attempt={attempt} status=200 elapsed_ms={int((time.monotonic()-start)*1000)}")
+            return response.json()
+
 
 # Observed rain for past hours: NWS hourly gauge observations at SFO (KSFO —
 # the nearest ASOS gauge to the city; there is none downtown). Weather-model
@@ -548,25 +586,13 @@ class LiveData:
                 self.error = ("Weather data is temporarily unavailable. Please try again shortly."
                               if isinstance(e, requests.RequestException) else
                               "The forecast could not be updated. Please try again shortly.")
-            traceback.print_exc()
+            # The HTTPError traceback includes the full URL. The 429 already has safe diagnostics.
+            if not (isinstance(e, requests.HTTPError) and e.response is not None and e.response.status_code == 429):
+                traceback.print_exc()
 
     def _fetch_open_meteo(self) -> pd.DataFrame:
         """Fetch hourly precipitation from Open-Meteo (past 7 days + next 6 days)"""
-        # One bounded retry for transient provider failures; keep the served
-        # weather model unchanged rather than silently changing model inputs.
-        for attempt in range(2):
-            try:
-                r = requests.get(OPEN_METEO_URL, params=METEO_PARAMS, timeout=15)
-                r.raise_for_status()
-                break
-            except requests.RequestException as exc:
-                status = exc.response.status_code if exc.response is not None else None
-                transient = isinstance(exc, (requests.ConnectionError, requests.Timeout)) or status in (502, 503, 504)
-                if attempt or not transient:
-                    raise
-                time.sleep(0.5)
-        data = r.json()
-
+        data = fetch_hourly_weather(METEO_PARAMS)
         hourly = data.get("hourly", {})
         times = hourly.get("time", [])
         precip = hourly.get("precipitation", [])
@@ -1143,10 +1169,11 @@ class LiveData:
                 del params["start_date"]
                 del params["end_date"]
             r = requests.get(url, params=params, timeout=30)
+            log_limit(r, "historical", params.get("models", "archive"))
             r.raise_for_status()
             data = r.json()
-        except Exception as e:
-            return {"error": f"Failed to fetch weather data: {e}"}
+        except Exception:
+            return {"error": "Failed to fetch weather data. Please try again later."}
 
         hourly = data.get("hourly", {})
         times, precip = hourly.get("time", []), hourly.get("precipitation", [])
