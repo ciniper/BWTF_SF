@@ -15,9 +15,7 @@ from shared.stations import STATIONS  # noqa: E402
 def test_forecast_beach_status_carries_the_datasf_station_id(monkeypatch=None):
     """2026-09-27: the first cut referenced SFPUC_TO_SFGOV_SOURCES without importing it,
     which made the whole forecast refresh raise inside its try — pin the path."""
-    from unittest.mock import patch
-    from features.today.feed import Snapshot
-    from shared.clock import now_utc
+    import shared.sfpuc_api as api
     from features.forecast import live_dashboard as ld
 
     class Status:
@@ -25,8 +23,18 @@ def test_forecast_beach_status_carries_the_datasf_station_id(monkeypatch=None):
 
     feed = [types.SimpleNamespace(station_name=st.sfpuc_name, station_id=st.sfpuc_id, status=Status(), has_cso=False,
                                   sample_date=datetime(2026, 9, 22)) for st in STATIONS.values()]
-    with patch("features.today.feed.feed.read", return_value=Snapshot(now_utc(), feed)):
+    orig = api.SFPUCRealTimeAPI.fetch_stations
+    api.SFPUCRealTimeAPI.fetch_stations = lambda self: feed
+    try:
         out = ld.LiveData._fetch_sfpuc(types.SimpleNamespace(_beach_status=ld.LiveData._beach_status))
+    finally:
+        api.SFPUCRealTimeAPI.fetch_stations = orig
+    from unittest.mock import patch
+    from features.forecast.public_engine import LIVE
+    from features.today.feed import Snapshot
+    from shared.clock import now_utc
+    with patch("features.today.feed.feed.read", return_value=Snapshot(now_utc(), feed)):
+        assert LIVE._fetch_sfpuc() == out
     assert len(out) == 20 and all(b["source"] in STATIONS for b in out)
     aq = next(b for b in out if b["name"] == "Aquatic Park")
     assert aq == {"name": "Aquatic Park", "status": "safe", "has_cso": False, "sample_date": "09/22/26",

@@ -27,6 +27,29 @@ def composition_terms(spec, composition, dates):
 
 
 class PublicLiveData(dashboard.LiveData):
+    def _fetch_sfpuc(self) -> list:
+        """Use Today's watcher and bounded fallback for every forecast model."""
+        try:
+            from features.today.feed import EXPIRE, feed
+            from shared.clock import now_utc
+
+            snapshot = feed.read()
+            # A failed fallback can return the previous check for display.
+            # Never publish expired status as a new forecast observation.
+            if snapshot is None or now_utc() - snapshot.checked_at >= EXPIRE:
+                return []
+            stations = snapshot.stations
+        except Exception as e:
+            print(f"SFPUC fetch error: {e}")
+            return []
+        return [{"name": st.station_name, "status": self._beach_status(st),
+                 "has_cso": bool(st.has_cso),
+                 "sample_date": st.sample_date.strftime("%m/%d/%y") if getattr(st, "sample_date", None) else None,
+                 # for the sample popover: the DataSF station id and the feed's sample date as ISO
+                 "source": (dashboard.SFPUC_TO_SFGOV_SOURCES.get(st.station_name) or [None])[0],
+                 "sample_date_iso": st.sample_date.strftime("%Y-%m-%d") if getattr(st, "sample_date", None) else None}
+                for st in stations]
+
     def _day_payload(self, frames, idx, feats, probs, vols, dates, observed, live):
         day = super()._day_payload(frames, idx, feats, probs, vols, dates, observed, live)
         if live and live.get("enabled") and dates[idx] == live.get("today"):
