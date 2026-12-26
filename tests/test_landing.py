@@ -118,9 +118,9 @@ def test_today_board_leads_with_the_answer_and_one_tile_per_zone():
     assert sum(len(t["stations"]) for t in b["zones"]) == 20                                                          # the map draws all twenty
     now = datetime(2026, 9, 29, 6, 12)
     cso = L.today_board(sts + [S("4620", "Crane Cove Park", "posted", cso=True)], {}, "", now=now)
-    assert cso["tone"] == "danger" and cso["headline"] == "Discharge advisory at 1 beach. Posted at 1 beach. 3 have no warning."
-    assert cso["headline_html"] == '<em class="discharge">Discharge advisory at 1 beach.</em> <em class="posted">Posted at 1 beach.</em> 3 have no warning.'
-    assert cso["lead"] == "Discharge advisory: Crane Cove Park. Posted: Crissy East. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # facts only, no advice
+    assert cso["tone"] == "danger" and cso["headline"] == "Sewage discharge at 1 beach. Posted at 1 beach. 3 have no warning."
+    assert cso["headline_html"] == '<em class="discharge">Sewage discharge at 1 beach.</em> <em class="posted">Posted at 1 beach.</em> 3 have no warning.'
+    assert cso["lead"] == "Sewage discharge: Crane Cove Park. Posted: Crissy East. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # facts only, no advice
     assert cso["facts"] == [{"label": "City samples", "text": "Collected 6 days ago (Sep 23)"}]
     ok = L.today_board([S("4601", "Fort Funston", "safe"), S("4602", "Ocean Beach at Sloat", "safe")], {}, "", now=now)
     assert ok["headline"] == "No warnings posted at any of the 2 monitored beaches." and ok["headline_html"] == '<em class="good">No warnings posted</em> at any of the 2 monitored beaches.'
@@ -145,8 +145,8 @@ def test_today_board_leads_with_the_answer_and_one_tile_per_zone():
     storm = [S(sid, st.name, "posted", cso=True) for sid, st in zip(Z["ocean"].station_ids, Z["ocean"].stations)] + [S("4619", "Islais Creek", "posted", cso=True), S("4620", "Crane Cove Park", "posted", cso=True),
              S("4612", "Crissy Field East", "posted"), S("4613", "Aquatic Park", "posted"), S("4611", "Crissy Field West", "safe")]
     st = L.today_board(storm, {}, "", now=now)
-    assert st["headline"] == "Discharge advisory at 8 beaches. Posted at 2 beaches. 1 has no warning."
-    assert st["lead"] == "Discharge advisory: all of Ocean Beach, Islais Creek and Crane Cove Park. Posted: Crissy East and Aquatic Park. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # a whole zone collapses; no advice
+    assert st["headline"] == "Sewage discharge at 8 beaches. Posted at 2 beaches. 1 has no warning."
+    assert st["lead"] == "Sewage discharge: all of Ocean Beach, Islais Creek and Crane Cove Park. Posted: Crissy East and Aquatic Park. SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution."   # a whole zone collapses; no advice
     many = L.today_board([S(sid, st.name, "posted") for sid, st in zip(Z["east"].station_ids[:5], Z["east"].stations[:5])], {}, "")
     assert many["lead"].startswith("Posted: Jackrabbit Beach, Windsurfer Circle, Sunnydale Cove and 2 more.")                                       # the list stops at three
     down = L.today_board([], {}, "")
