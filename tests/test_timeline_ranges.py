@@ -77,6 +77,8 @@ def test_daily_api_unavailable_is_explicit_and_does_not_affect_events():
 
 def test_event_dates_bound_every_layer_and_include_earlier_arrivals():
     def select(table, params):
+        if table == 'watcher_config':
+            return [{'value': 'off'}]
         if table == 'watcher_errors':
             assert params['and'] == '(at.gte.2026-11-01T06:15:00Z,at.lte.2026-11-02T08:45:00Z)'
             return []
@@ -87,6 +89,9 @@ def test_event_dates_bound_every_layer_and_include_earlier_arrivals():
             return [{'created_at':'2026-11-01T12:00:00Z', 'transitions':[
                 {'station_id':'4601','from':'posted','to':'ok'}]}]
         if table == 'feed_station_days':
+            if 'ticks' in params['select']:
+                assert params['and'] == '(day.gte.2026-11-01,day.lte.2026-11-01)'
+                return []
             assert params['day'] == 'in.(2026-10-31,2026-11-01)'
             return [{'day':'2026-10-31','station_id':'4601','status_last':'posted'}]
         if 'or' in params:

@@ -12,11 +12,25 @@ const gap = (from, to) => ({kind:'uncertain', from_state:from, to_state:to,
 function warning(a, b, status='posted') {
   return {start:time(a), end:time(b), end_recorded:true, segments:[{start:time(a),status}]};
 }
-function run(span, windows, failures=[], station_id='4601') {
+const healthy={errors_available:true,common:[],stations:{},threshold_minutes:5};
+function run(span, windows, failures=[], station_id='4601',coverage=healthy) {
   const bounds = windows.map(w=>[Date.parse(w.start), Date.parse(w.end)]);
-  return display({station_id,spans:[span]}, bounds, {watcher_failures:failures},
+  return display({station_id,spans:[span]}, bounds, {watcher_failures:failures,coverage},
     {forecast_until:time(-60)}, windows);
 }
+test('only suppress inference where watcher evidence is missing',()=>{
+  const g=gap('safe','posted'), w=[warning(19,50)];
+  const issue={kind:'outage',start:time(5),end:time(10),missing:5};
+  const check=c=>run(g,w,[],'4602',c)[0].kind;
+  assert.equal(check(null),'uncertain');
+  assert.equal(check({...healthy,common:[issue]}),'uncertain');
+  assert.equal(check({...healthy,stations:{4601:[issue]}}),'inferred');
+  assert.equal(check({...healthy,stations:{4602:[{...issue,kind:'unknown'}]}}),'uncertain');
+  assert.equal(check({...healthy,stations:{4602:[{...issue,kind:'incomplete'}]}}),'uncertain');
+  assert.equal(check({...healthy,stations:{4602:[{...issue,kind:'incomplete',missing:2}]}}),'inferred');
+  const observed={kind:'observed',state:'safe',start:time(0),end:time(15)};
+  assert.deepEqual(run(observed,[],[],'4602',{...healthy,common:[issue]}),[observed]);
+});
 test('all 20 stations align both colors to real watcher edges', () => {
   for(let id=4601;id<=4620;id++) for(const color of ['not_sampled','safe']) for(const flag of ['posted','cso']){
     const before=run(gap(color,flag),[warning(19,90,flag)],[],String(id));

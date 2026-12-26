@@ -65,6 +65,10 @@
   .banner{border-radius:16px;padding:18px 20px;margin:0 0 14px;font-size:14px;line-height:1.55;background:#fff;border:1px solid #d9e4e8}
   .banner.clean{background:rgba(60,145,96,.10);border-color:rgba(60,145,96,.35)}
   .banner b{color:#26272a}
+  #coverage{margin:12px 0;font-size:13px;line-height:1.6;color:#54576F}
+  #coverage summary{cursor:pointer;color:#805015;font-weight:700}
+  #coverage ul{max-height:180px;overflow:auto;margin:4px 0;padding-left:20px}
+  .outage{position:absolute;top:25px;height:3px;min-width:2px;background:#805015}
   .muted{color:#54576F}
 
   .tooltip{position:fixed;z-index:10;pointer-events:none;background:#26272a;color:#fff;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;max-width:280px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:none}
@@ -116,6 +120,7 @@
 
   <div id="content" style="display:none">
     <div id="banner" class="banner" style="display:none"></div>
+    <details id="coverage" hidden><summary></summary><ul></ul></details>
     <div class="timeline-tools">
     <div class="controls">
       <button class="range-btn active" data-days="14">14 days</button>
@@ -285,8 +290,25 @@
     });
   }
   function displaySpans(track, warnings, events, colors, windows){
+    var coverage=events.coverage;
+    if(events.note || !coverage || !coverage.errors_available) return uncoveredSpans(track.spans,warnings);
+    var issues=coverage.common.concat(coverage.stations[track.station_id] || []);
+    var spans=inferSpans(track,warnings,events,colors,windows);
+    if(!issues.length) return spans;
+    // Daily counts can prove a shortfall without locating it. Don't place a
+    // fictional outage on the chart. Withhold guesses for substantial deficits.
+    var blocks=issues.filter(function(g){
+      return g.kind!=='incomplete' || g.missing>=coverage.threshold_minutes;
+    }).map(function(g){return [Date.parse(g.start),Date.parse(g.end)];});
+    return spans.map(function(s){
+      if(s.kind!=='inferred') return s;
+      var start=Date.parse(s.start), end=Date.parse(s.end);
+      var blocked=blocks.some(function(g){return g[0]<end && g[1]>start;});
+      return blocked ? {kind:'uncertain',start:s.start,end:s.end,coverageGap:true} : s;
+    });
+  }
+  function inferSpans(track, warnings, events, colors, windows){
     var since = Date.parse(events.monitoring_since), until = Date.parse(colors.forecast_until);
-    if(events.note) return uncoveredSpans(track.spans, warnings);
     var spans = uncoveredSpans(bridgeGray(track.spans, until), warnings);
     spans = alignTransitions(spans, windows, events.watcher_failures, colors);
     if(!inferGreenAt.has(track.station_id) || !(since < until)) return spans;
@@ -362,6 +384,15 @@
       var row = document.createElement('div'); row.className = 'row';
       var name = document.createElement('div'); name.className = 'name'; name.textContent = s.station_name; name.title = s.station_name;
       var track = document.createElement('div'); track.className = 'track';
+      if(DATA.coverage && SHOW_POSTINGS) DATA.coverage.common.forEach(function(g){
+        if(g.kind!=='outage') return;
+        var marker=document.createElement('span');
+        marker.className='outage';
+        marker.style.left=pos(Date.parse(g.start))+'%';
+        marker.style.right=(100-pos(Date.parse(g.end)))+'%';
+        marker.title='Posting watcher outage · '+fmt(g.start)+' to '+fmt(g.end);
+        track.appendChild(marker);
+      });
       // Watcher and map segments arrive separately. Square only shared edges.
       var starts = new Map(), ends = new Map();
       function addSegment(el, start, stop){
@@ -608,6 +639,37 @@
     var first=RANGE==='all' ? shiftDate(DATA && DATA.monitoring_since ? pacificDay(Date.parse(DATA.monitoring_since)) : '2026-08-16',-21) : shiftDate(today,1-RANGE);
     loadRange(first,today);
   }
+  function showCoverage(data){
+    var box=document.getElementById('coverage'), list=box.querySelector('ul'), c=data.coverage;
+    list.replaceChildren();
+    function add(text){
+      var item=document.createElement('li');item.textContent=text;list.appendChild(item);
+    }
+    var outages=0;
+    if(!c || !c.errors_available) add('Coverage checks unavailable. Inferred colors are paused.');
+    if(c){
+      c.common.forEach(function(g){
+        if(g.kind==='outage') outages++;
+        add((g.kind==='outage'?'Watcher outage (brown line)':'Missed check')+' · '+fmt(g.start)+' to '+fmt(g.end));
+      });
+      var groups=new Map();
+      data.stations.forEach(function(s){
+        (c.stations[s.station_id] || []).forEach(function(g){
+          var key=JSON.stringify(g);
+          if(!groups.has(key)) groups.set(key,[]);
+          groups.get(key).push(s.station_name);
+        });
+      });
+      groups.forEach(function(names,key){
+        var g=JSON.parse(key);
+        var who=names.length===data.stations.length?'All stations':names.join(', ');
+        add(who+' · '+fmt(g.start)+' to '+fmt(g.end)+' · '+(g.kind==='unknown'?
+          'No saved watcher coverage.':g.missing+' missing check'+(g.missing===1?'':'s')+' per station. Exact timing unknown.'));
+      });
+    }
+    box.hidden=!list.children.length;
+    box.querySelector('summary').textContent=outages ? 'Posting watcher outages detected · View coverage' : 'Posting watcher history incomplete · View coverage';
+  }
   function loadRange(a,b){
     var error=document.getElementById('range-error');
     if (!a || !b || a>b || b>pacificDay(Date.now()) || b>shiftDate(a,365)) {
@@ -630,6 +692,7 @@
     document.getElementById('chart').innerHTML='';
     document.getElementById('tablebox').innerHTML='';
     document.getElementById('banner').style.display='none';
+    document.getElementById('coverage').hidden=true;
     loadColors();
     fetch('/cso-history/api/events?'+new URLSearchParams({start:a,end:b}),{signal:request.signal})
     .then(function(r){if(!r.ok)throw new Error('History unavailable');return r.json();}).then(function(data){
@@ -638,12 +701,14 @@
     document.getElementById('status').style.display = 'none';
     document.getElementById('content').style.display = '';
     var banner = document.getElementById('banner');
+    banner.className='banner';
+    showCoverage(data);
     if (data.note) {
       banner.style.display = ''; banner.textContent = data.note;
     } else if (!data.monitoring_since && !data.event_count) {
       banner.style.display = '';
       banner.textContent = 'No posting records are available here. Map colors and lab samples are shown separately.';
-    } else if (data.event_count === 0) {
+    } else if (data.event_count === 0 && document.getElementById('coverage').hidden) {
       banner.style.display = ''; banner.className = 'banner clean';
       banner.textContent = 'No postings recorded in this range.';
     }
@@ -681,6 +746,7 @@
     var period=fmt(segment.start)+' to '+fmt(segment.end);
     if(segment.kind==='inferred') return name+' · '+period+' · '+(segment.state==='safe'?'Green':'Gray')+' (inferred)';
     if(segment.kind==='uncertain'){
+      if(segment.coverageGap) return name+' · '+period+' · Incomplete posting watcher coverage.';
       var from=COLOR_LABELS[segment.from_state],to=COLOR_LABELS[segment.to_state];
       return name+' · '+period+' · '+(from&&to ? (from===to ? 'Same state observed on either side ('+from+'); intervening changes cannot be ruled out.' : from+' → '+to+'. Change occurred somewhere between these observations; exact time unknown.') : 'No observation coverage for this interval.') ;
     }

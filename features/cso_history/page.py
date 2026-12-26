@@ -36,6 +36,7 @@ from flask import render_template
 from requests.exceptions import RequestException
 
 from shared import supabase as sb
+from .coverage import build_coverage
 from shared.stations import STATIONS
 from shared.datasf import BEACH_SAMPLES_URL, DATASET_PAGE_URL
 from zoneinfo import ZoneInfo
@@ -93,6 +94,27 @@ def _watcher_failures(start, end):
         "order": "at.asc,id.asc",
     })
     return [row["at"] for row in rows]
+
+
+def _coverage_rows(first, last):
+    return _pages("feed_station_days", {
+        "select": "day,station_id,first_seen_at,last_seen_at,ticks",
+        "and": f"(day.gte.{first},day.lte.{last})", "order": "day.asc,station_id.asc",
+    })
+
+
+def _watcher_clock(start, end):
+    # A staging copy can contain real daily summaries but have no local watcher.
+    mode = sb.select("watcher_config", {"select": "value", "key": "eq.mode"})
+    if not mode or mode[0]["value"] not in ("live", "shadow"):
+        return None, None
+    runtime = sb.select("watcher_runtime", {"select": "last_processed_at", "id": "eq.1"})
+    latest = runtime[0]["last_processed_at"] if runtime else None
+    try:
+        gaps = sb.rpc("bwtf_timeline_cron_gaps", {"p_start": _iso(start), "p_end": _iso(end)})
+    except (sb.SupabaseError, RequestException):
+        gaps = None
+    return latest, gaps
 
 
 def _fetch_monitoring_since() -> str | None:
@@ -569,7 +591,9 @@ def handle_events(query, body):
                       "note": "event history is unavailable in this environment"})
     notes = []
     tables = ("samples", "feed_sample_dates", "sfpuc_getcsv_observations")
-    with ThreadPoolExecutor(max_workers=7) as pool:
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        coverage_rows = pool.submit(_coverage_rows, first, last)
+        clock = pool.submit(_watcher_clock, start, min(end, now))
         failures = pool.submit(_watcher_failures, start, end)
         events = pool.submit(_fetch_event_rows, start, end)
         edges = pool.submit(_boundary_status, first, last, now)
@@ -594,6 +618,15 @@ def handle_events(query, body):
             watcher_failures = failures.result()
         except (sb.SupabaseError, RequestException):
             watcher_failures = None  # No transition inference without error history.
+        try:
+            runtime, cron = clock.result()
+        except (sb.SupabaseError, RequestException):
+            runtime, cron = None, None
+        try:
+            coverage = build_coverage(first, last, now, _NAME_OF_SFPUC,
+                                      coverage_rows.result(), watcher_failures, runtime, cron)
+        except (sb.SupabaseError, RequestException):
+            coverage = None
         notes = []
         history = {}
         for table, job in jobs.items():
@@ -646,6 +679,7 @@ def handle_events(query, body):
         "generated_at": _iso(now),
         "monitoring_since": monitoring_since,
         "watcher_failures": watcher_failures,
+        "coverage": coverage,
         "note": posting_note,
         "stations": stations,
         "event_count": sum(len(s["windows"]) for s in stations),
