@@ -111,7 +111,7 @@ def test_first_day_linger_midnight_outages_today_and_fixed_checkpoint():
         assert d["zones"]["ocean"] == d["plain"]["zones"]["ocean"] == .617
         assert d["stage3_zones"]["ocean"] == d["plain"]["stage3_zones"]["ocean"]
         assert landing._forecast_risks()["zones"]["baker_china"] == 100
-        assert landing._forecast_risks()["advisories"] == {"baker_china": "New discharge advisory"}
+        assert landing._forecast_risks()["advisories"] == {"baker_china": "New sewage discharge"}
         clock.return_value = NOW+timedelta(minutes=4)
         d = page._with_meta(snap, NOW)["predictions"][str(DAY+ONE)]
         assert d["is_today"] and d["stage3_zones"]["baker_china"] == 0

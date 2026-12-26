@@ -286,7 +286,7 @@
         <div id="today-map" role="region" aria-label="Map of the city's beach monitoring stations, colored by the city's posted status"></div>
         <button type="button" class="map-reset" id="map-reset" hidden>Whole city</button>
       </div>
-        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No warning</span><span><i class="status-dot posted"></i>Warning posted</span><span><i class="status-dot discharge"></i>Discharge advisory</span><span><i class="status-dot unknown"></i>No data</span></div></div></div>
+        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No warning</span><span><i class="status-dot posted"></i>Warning posted</span><span><i class="status-dot discharge"></i>Sewage discharge</span><span><i class="status-dot unknown"></i>No data</span></div></div></div>
       </div>
       </div>
     </div>
@@ -299,7 +299,7 @@
             <ul role="list">
               <li><i class="status-dot safe" aria-hidden="true"></i><span><b>No warning (green):</b> SFPUC’s green status indicates that the last reported water quality result met California’s bacteria standards for water contact recreation. Since testing is not every day, this does not necessarily mean the water is currently clean.</span></li>
               <li><i class="status-dot posted" aria-hidden="true"></i><span><b>Warning posted (orange):</b> SFPUC can post a warning after detecting elevated bacteria within the past 24 hours or after a recent combined sewer discharge.</span></li>
-              <li><i class="status-dot discharge" aria-hidden="true"></i><span><b>Discharge advisory (red):</b> SFPUC has posted a discharge advisory. A sign can remain up after a discharge ends.</span></li>
+              <li><i class="status-dot discharge" aria-hidden="true"></i><span><b>Sewage discharge (red):</b> SFPUC flags a combined sewer discharge within the previous 24 to 72 hours.</span></li>
               <li><i class="status-dot unknown" aria-hidden="true"></i><span><b>No data (gray):</b> We have no usable current status for the station. SFPUC marks locations without data as not sampled or not routinely sampled. Tap a gray dot to see the latest available lab results and their collection date; use the arrows to browse older samples. An older result does not change today’s map color.</span></li>
             </ul>
             <p><a href="https://webapps.sfpuc.org/sapps/beachesandbay.html">See SFPUC’s official map and legend</a>.</p>
@@ -816,7 +816,7 @@ function renderLegend() {
     rows.push(row("City", [
       item("status-dot", "safe", REPLAY_OFFSET ? "Not posted" : "No warning"),
       item("status-dot", "posted", "Warning posted"),
-      item("status-dot", "discharge", "Discharge advisory"),
+      item("status-dot", "discharge", "Sewage discharge"),
       item("status-dot", "unknown", REPLAY_OFFSET ? "Not recorded" : "No data"),
     ]));
   }
@@ -878,11 +878,11 @@ function applyReplay() {
     if (RANK_ST[zw] > RANK_ST[worst]) worst = zw;
     if (!t) continue;
     t.b.className = "zone " + zw + (t.b.classList.contains("focus") ? " focus" : "");
-    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Discharge advisory" : zw === "posted" ? (zc.posted + " beach" + (zc.posted > 1 ? "es" : "") + " posted") : zw === "safe" ? "Not posted" : "Not recorded");
+    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Sewage discharge" : zw === "posted" ? (zc.posted + " beach" + (zc.posted > 1 ? "es" : "") + " posted") : zw === "safe" ? "Not posted" : "Not recorded");
   }
   const n = w => w + " beach" + (w > 1 ? "es" : "");
   const parts = [];
-  if (counts.discharge) parts.push('<em class="discharge">Discharge advisory at ' + n(counts.discharge) + ".</em>");
+  if (counts.discharge) parts.push('<em class="discharge">Sewage discharge at ' + n(counts.discharge) + ".</em>");
   if (counts.posted) parts.push('<em class="posted">' + n(counts.posted) + (counts.posted > 1 ? " were" : " was") + " posted for bacteria.</em>");
   if (!counts.discharge && !counts.posted) parts.push(counts.safe ? '<em class="good">No beach was posted</em> on the city\'s map.' : "Nothing recorded for this day.");
   else if (counts.safe) parts.push(counts.safe + " other" + (counts.safe > 1 ? "s were" : " was") + " not posted.");
@@ -891,7 +891,7 @@ function applyReplay() {
   board.querySelector(".eyebrow").innerHTML = "Replay · " + esc(fmtDay(day)) + " · SFPUC's map at its last check that day";
   $("today-h").innerHTML = parts.join(" ");
   refreshLabels();   // a replayed day's posted labels replace the plain names they cover
-  const lead = boardLead(); if (lead) lead.innerHTML = "What the city's map showed at its last check on " + esc(fmtDay(day)) + ": a posting, a discharge advisory, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " not recorded that day" : "") + ". Tap Today for the live board.";
+  const lead = boardLead(); if (lead) lead.innerHTML = "What the city's map showed at its last check on " + esc(fmtDay(day)) + ": a posting, a sewage discharge, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " not recorded that day" : "") + ". Tap Today for the live board.";
   renderLegend();
 }
 async function fetchJSON(url) { const r = await fetch(url); const j = await r.json(); if (j.ok === false) throw new Error(j.error || "no data"); return j; }
@@ -977,7 +977,7 @@ async function setLayer(key, on, btn) {
 }
 // The day strip: one button per day from the oldest recorded day to Today (offset 0, at the right)
 const dayWorst = day => { let w = "unknown"; for (const z of ZONES) for (const st of z.stations) { const c = day ? (REPLAY.stations[st.source] || {})[day] : st.status; if (c && (w === "unknown" || RANK_ST[c] > RANK_ST[w])) w = c; } return w; };
-const DAY_SAYS = {discharge: "discharge advisory", posted: "a beach posted", safe: "no beach posted", caution: "no beach posted", unknown: "not recorded"};
+const DAY_SAYS = {discharge: "sewage discharge", posted: "a beach posted", safe: "no beach posted", caution: "no beach posted", unknown: "not recorded"};
 function setReplay(offset) {
   const strip = $("day-strip"), riskBtn = document.querySelector('.layer[data-layer="risk"]');
   const max = Math.max(0, strip.children.length - 1);

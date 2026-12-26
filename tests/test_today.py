@@ -141,7 +141,7 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert h.index('id="today-map"') < h.index('id="map-legend"') < h.index('<details class="colour-key">')
     assert "bwtfline" not in board
     legend = h.split('id="map-legend"')[1].split("</div>")[0]
-    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No warning", "Warning posted", "Discharge advisory", "No data"]
+    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No warning", "Warning posted", "Sewage discharge", "No data"]
     key = h.split('<details class="colour-key">')[1].split("</details>")[0]
     assert "<summary>What the colors mean</summary>" in key and key.count("<dt>") == 2
     assert "See SFPUC’s official map and legend" in key and "recent combined sewer discharge" in key
