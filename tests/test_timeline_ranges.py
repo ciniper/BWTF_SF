@@ -77,6 +77,9 @@ def test_daily_api_unavailable_is_explicit_and_does_not_affect_events():
 
 def test_event_dates_bound_every_layer_and_include_earlier_arrivals():
     def select(table, params):
+        if table == 'watcher_errors':
+            assert params['and'] == '(at.gte.2026-11-01T06:15:00Z,at.lte.2026-11-02T08:45:00Z)'
+            return []
         if table == 'alert_log':
             if params['select'] == 'created_at':
                 return []
@@ -127,3 +130,18 @@ def test_invalid_event_dates_do_not_read_database():
         for q in ('start=bad','start=2026-01-02&end=2026-01-01','start=2023-01-01&end=2025-01-01'):
             assert app.test_client().get('/cso-history/api/events?'+q).status_code == 400
         select.assert_not_called()
+
+
+def test_watcher_error_lookup_only_exposes_times_and_fails_closed():
+    def select(table, params):
+        if table == 'watcher_errors':
+            assert params['select'] == 'at'
+            assert params['kind'] == 'in.(http,fetch,harvest,issue)'
+            return [{'at': '2026-10-31T22:10:00Z'}]
+        return []
+
+    url = '/cso-history/api/events?start=2026-10-31&end=2026-10-31'
+    with patch.object(P.sb, 'is_configured', return_value=True), patch.object(P.sb, 'select', side_effect=select):
+        assert app.test_client().get(url).get_json()['watcher_failures'] == ['2026-10-31T22:10:00Z']
+        with patch.object(P, '_watcher_failures', side_effect=P.RequestException('offline')):
+            assert app.test_client().get(url).get_json()['watcher_failures'] is None

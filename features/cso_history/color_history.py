@@ -9,6 +9,7 @@ from shared.stations import STATIONS
 
 PACIFIC = ZoneInfo('America/Los_Angeles')
 STATES = {'safe', 'not_sampled', 'posted', 'cso', 'unknown'}
+MAX_CHECK_INTERVAL = timedelta(minutes=45)
 NAMES = {s.sfpuc_id: s.sfpuc_name for s in STATIONS.values()}
 BY_NAME = {name: sid for sid, name in NAMES.items()}
 BY_SOURCE = {sid: s.sfpuc_id for sid, s in STATIONS.items()}
@@ -96,7 +97,7 @@ def add_reads(by_station, reads):
                 state = map_state(raw, effective_cso(dict(raw, stationid=sid), payload))
             prior = observations[-1] if observations else None
             if (prior and prior['source'] == 'feed_color_reads' and prior['state'] == state
-                    and prior['raw'] == raw and at - prior['last'] <= timedelta(minutes=45)):
+                    and prior['raw'] == raw and at - prior['last'] <= MAX_CHECK_INTERVAL):
                 prior['last'] = at
                 prior['refreshes'] += 1
             else:
@@ -137,11 +138,22 @@ def build_tracks(rows, start, end, reads=()):
         cursor = start
         previous = None
 
-        def gap(a, b, old=None, new=None):
+        def gap(a, b, old=None, new=None, index=None):
             a, b = max(a, start), min(b, end)
             if a < b:
-                spans.append({'kind': 'uncertain', 'start': iso(a), 'end': iso(b),
-                              'from_state': old, 'to_state': new})
+                span = {'kind': 'uncertain', 'start': iso(a), 'end': iso(b),
+                        'from_state': old, 'to_state': new}
+                # Use actual check times, even when the selected day clips the gap.
+                if index and old in STATES - {'unknown'}:
+                    left = observations[index - 1]
+                    right = observations[index] if index < len(observations) else None
+                    until = right['first'] if right else end
+                    if (left['source'] == 'feed_color_reads'
+                            and (right is None or new in STATES - {'unknown'})
+                            and timedelta(0) < until - left['last'] <= MAX_CHECK_INTERVAL):
+                        span['check_start'] = iso(left['last'])
+                        span['check_end'] = iso(until)
+                spans.append(span)
 
         for i, observation in enumerate(observations):
             first, last, state = observation['first'], observation['last'], observation['state']
@@ -152,10 +164,10 @@ def build_tracks(rows, start, end, reads=()):
                 previous = state
                 continue
             if first > end:
-                gap(cursor, end, previous, state)
+                gap(cursor, end, previous, state, i)
                 cursor = end
                 break
-            gap(cursor, first, previous, state)
+            gap(cursor, first, previous, state, i)
             a, b = max(first, start), min(last, end)
             if a <= b and state is not None:
                 spans.append({'kind': 'observed', 'start': iso(a), 'end': iso(b),
@@ -166,7 +178,7 @@ def build_tracks(rows, start, end, reads=()):
                 gap(a, b)
             cursor = max(cursor, b)
             previous = state
-        gap(cursor, end, previous, None)
+        gap(cursor, end, previous, None, len(observations))
         tracks.append({'station_id': sid, 'name': NAMES[sid], 'spans': spans})
     return tracks
 

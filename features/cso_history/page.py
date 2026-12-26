@@ -84,6 +84,17 @@ def _fetch_event_rows(start, end):
     })
 
 
+def _watcher_failures(start, end):
+    # Only timestamps, never error messages. Include checks bracketing midnight.
+    from features.cso_history.color_history import MAX_CHECK_INTERVAL
+    rows = _pages("watcher_errors", {
+        "select": "at", "kind": "in.(http,fetch,harvest,issue)",
+        "and": f"(at.gte.{_iso(start - MAX_CHECK_INTERVAL)},at.lte.{_iso(end + MAX_CHECK_INTERVAL)})",
+        "order": "at.asc,id.asc",
+    })
+    return [row["at"] for row in rows]
+
+
 def _fetch_monitoring_since() -> str | None:
     """First real-time log row of any kind (simulated tests count — they prove
     the watch was on), i.e. when continuous detection began."""
@@ -558,7 +569,8 @@ def handle_events(query, body):
                       "note": "event history is unavailable in this environment"})
     notes = []
     tables = ("samples", "feed_sample_dates", "sfpuc_getcsv_observations")
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        failures = pool.submit(_watcher_failures, start, end)
         events = pool.submit(_fetch_event_rows, start, end)
         edges = pool.submit(_boundary_status, first, last, now)
         since = pool.submit(_fetch_monitoring_since)
@@ -578,6 +590,10 @@ def handle_events(query, body):
             opening, roster = {}, {}
             notes.append("Station status at the range boundaries is unavailable.")
         posting_note = " ".join(notes) or None
+        try:
+            watcher_failures = failures.result()
+        except (sb.SupabaseError, RequestException):
+            watcher_failures = None  # No transition inference without error history.
         notes = []
         history = {}
         for table, job in jobs.items():
@@ -629,6 +645,7 @@ def handle_events(query, body):
     return _json({
         "generated_at": _iso(now),
         "monitoring_since": monitoring_since,
+        "watcher_failures": watcher_failures,
         "note": posting_note,
         "stations": stations,
         "event_count": sum(len(s["windows"]) for s in stations),

@@ -143,3 +143,19 @@ def test_collector_paging_and_adjacent_checks():
         assert len(reads) == 503
         assert select.call_args_list[2].args[1]['offset'] == '500'
         assert reads[0] == read('09:30') and reads[-1] == read('13:30')
+
+
+def test_transition_checks_require_recent_present_collector_observations():
+    reads = [read('10:00', 'G'), read('10:45', 'R'), read('11:31', 'W'),
+             read('12:00', present=False), read('12:30', 'W'), read('13:00', 'unexpected')]
+    track = next(t for t in C.build_tracks([], at('10:20'), at('13:10'), reads)
+                 if t['name'] == 'Fort Funston')
+    gaps = [s for s in track['spans'] if 'check_start' in s]
+    assert [(s['check_start'], s['check_end']) for s in gaps] == [(C.iso(at('10:00')), C.iso(at('10:45')))]
+    assert gaps[0]['start'] == C.iso(at('10:20'))
+
+
+def test_clipping_does_not_shorten_an_outage_or_extend_a_stale_tail():
+    for reads in ([read('10:00', 'W'), read('11:00', 'W')], [read('10:00', 'W')]):
+        tracks = C.build_tracks([], at('10:40'), at('10:55'), reads)
+        assert not any('check_start' in s for t in tracks for s in t['spans'])

@@ -225,7 +225,7 @@
   var inferGreenAt = new Set('4602 4604 4605 4607 4608 4609 4610 4611 4612 4613 4614 4615 4616 4617 4618 4619 4620'.split(' '));
   var displayedColors = new Map();
   // Empty snapshots can split a single gap into several consecutive intervals.
-  function bridgeGray(spans){
+  function bridgeGray(spans, until){
     var result = [];
     for(var i=0; i<spans.length; i++){
       var first = spans[i];
@@ -234,7 +234,7 @@
         while(j+1<spans.length && spans[j].to_state==null &&
               spans[j+1].kind==='uncertain' && spans[j+1].from_state==null &&
               spans[j].end===spans[j+1].start) j++;
-        if(spans[j].to_state==='not_sampled'){
+        if(spans[j].to_state==='not_sampled' && Date.parse(spans[j].end)<=until){
           result.push({kind:'inferred',state:'not_sampled',start:first.start,end:spans[j].end});
           i=j;
           continue;
@@ -244,10 +244,52 @@
     }
     return result;
   }
-  function displaySpans(track, warnings, events, colors){
-    var spans = uncoveredSpans(events.note ? track.spans : bridgeGray(track.spans), warnings);
+  function alignTransitions(spans, windows, failures, colors){
+    if(!Array.isArray(failures)) return spans;
+    var errors = failures.map(Date.parse);
+    var opens = new Map(), clears = new Map();
+    windows.forEach(function(w){
+      if(!w.carried) opens.set(Date.parse(w.start), w);
+      if(w.end_recorded && w.end) clears.set(Date.parse(w.end), w);
+    });
+    function quiet(state){return state==='safe' || state==='not_sampled';}
+    function matches(w, at, state){
+      if(!w || !state) return false;
+      var segment = w.segments.filter(function(s){return Date.parse(s.start)<=at;}).pop();
+      return segment && (!w.end || at<Date.parse(w.end)) && segment.status===state;
+    }
+    return spans.map(function(s){
+      if(!s.check_start) return s;
+      var a=Date.parse(s.check_start), b=Date.parse(s.check_end);
+      if(errors.some(function(t){return a<=t && t<=b;})) return s;
+      var start=Date.parse(s.start), end=Date.parse(s.end);
+      var touchesLeft=start===a || (a<start && start===Date.parse(colors.start));
+      var touchesRight=end===b || (b>end && end===Date.parse(colors.end));
+      var open=opens.get(end), clear=clears.get(start);
+      var state;
+      // Only the pieces touching the actual checks can borrow their color.
+      // Never fill between successive warnings or use a guessed clearance.
+      if(open && !clear && touchesLeft && quiet(s.from_state) &&
+         (s.to_state==null || matches(open,b,s.to_state) ||
+          (quiet(s.to_state) && open.end_recorded && Date.parse(open.end)<=b))){
+        state=s.from_state;
+      } else if(clear && !open && touchesRight && quiet(s.to_state) &&
+                (matches(clear,a,s.from_state) || (quiet(s.from_state) && Date.parse(clear.start)>=a))){
+        state=s.to_state;
+      } else if(quiet(s.from_state) && quiet(s.to_state) && !open && !clear &&
+                touchesLeft && touchesRight){
+        // With no warning, switch green/gray at the first new color check.
+        state=s.from_state;
+      }
+      return state ? {kind:'inferred',state:state,start:s.start,end:s.end} : s;
+    });
+  }
+  function displaySpans(track, warnings, events, colors, windows){
     var since = Date.parse(events.monitoring_since), until = Date.parse(colors.forecast_until);
-    if(events.note || !inferGreenAt.has(track.station_id) || !(since < until)) return spans;
+    if(events.note) return uncoveredSpans(track.spans, warnings);
+    var spans = uncoveredSpans(bridgeGray(track.spans, until), warnings);
+    spans = alignTransitions(spans, windows, events.watcher_failures, colors);
+    if(!inferGreenAt.has(track.station_id) || !(since < until)) return spans;
     return spans.flatMap(function(s){
       if(s.kind !== 'uncertain' || [s.from_state,s.to_state].some(function(state){
         return state != null && state !== 'safe';
@@ -374,7 +416,7 @@
 
       if (COLORS && (SHOW_COLORS || SHOW_POSTINGS)) {
         var history = COLORS.tracks.find(function(t){return t.station_id === s.station_id;});
-        var spans = history ? displaySpans(history, warnings, DATA, COLORS) : [];
+        var spans = history ? displaySpans(history, warnings, DATA, COLORS, s.windows) : [];
         displayedColors.set(s.station_id,spans);
         spans.forEach(function(segment){
           var warning = segment.state==='posted' || segment.state==='cso';
