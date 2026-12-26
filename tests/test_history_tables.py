@@ -38,6 +38,21 @@ def test_migration_012_drops_the_legacy_table_and_copies_the_tick_from_004():
         assert f"station->>'{key}'" in sql, key
 
 
+def test_void_checkpoint_response_skips_json_but_other_rpcs_still_decode():
+    from unittest.mock import patch
+    from requests import Response
+
+    response = Response()
+    response.status_code = 204
+    with patch.object(page.sb, "_request", return_value=response):
+        assert page._record_history({"predictions": {}}, datetime.now(timezone.utc))
+        response.status_code = 200
+        response._content = b'false'
+        assert page.sb.rpc("bwtf_record_forecast_change", {}) is False
+        response._content = b'invalid'
+        assert not page._record_history({"predictions": {}}, datetime.now(timezone.utc))
+
+
 def test_record_history_uses_the_engine_day_and_never_raises(monkeypatch=None):
     calls = []
     orig = page.sb.rpc

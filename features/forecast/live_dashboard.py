@@ -705,10 +705,17 @@ class LiveData:
                 "not_routinely_sampled": "not_sampled"}.get(value, "unknown")
 
     def _fetch_sfpuc(self) -> list:
-        """Current beach status from SFPUC via the shared client."""
+        """Use Today's watcher and bounded fallback for every forecast model."""
         try:
-            from shared.sfpuc_api import SFPUCRealTimeAPI
-            stations = SFPUCRealTimeAPI().fetch_stations()
+            from features.today.feed import EXPIRE, feed
+            from shared.clock import now_utc
+
+            snapshot = feed.read()
+            # A failed fallback can return the previous check for display.
+            # Never publish expired status as a new forecast observation.
+            if snapshot is None or now_utc() - snapshot.checked_at >= EXPIRE:
+                return []
+            stations = snapshot.stations
         except Exception as e:
             print(f"SFPUC fetch error: {e}")
             return []
