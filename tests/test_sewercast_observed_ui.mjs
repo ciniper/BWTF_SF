@@ -25,9 +25,9 @@ const day = {date:'2026-11-29',is_today:true, stage3_zones:{ocean:.647,baker_chi
   stage3_observations:{baker_china:[{name:'Baker Beach West',date:'2026-11-29',evidence:'sfpuc_advisory_onset'}]}};
 ctx.renderStage3Cards(day);
 let html = elements.detail.innerHTML;
-assert.match(html, /100%.*Advisory/);
-assert.match(html, /SFPUC discharge advisory first reported on this day.*Baker Beach West/);
-assert.equal((html.match(/>Advisory</g)||[]).length, 1);
+assert.match(html, /100%.*Sewage discharge/);
+assert.match(html, /SFPUC first flagged a sewage discharge on this day.*Baker Beach West/);
+assert.equal((html.match(/>Sewage discharge</g)||[]).length, 1);
 assert.match(html, /1%/);
 assert.doesNotMatch(html, /65%/);
 assert.equal(ctx.stage3Zones(day).ocean, .007);
@@ -35,24 +35,24 @@ const next = {...day,date:'2026-11-30'};
 ctx.renderStage3Cards(next);
 assert.equal(ctx.stage3Zones(next).baker_china, .009);
 assert.equal(ctx.stage3ObservedZones(next).length, 0);
-assert.doesNotMatch(elements.detail.innerHTML, />Advisory<|100%/);
-assert.match(elements.detail.innerHTML, /Current SFPUC discharge advisory active/);
-assert.match(html, /Current SFPUC discharge advisory active: Baker Beach West/);
+assert.doesNotMatch(elements.detail.innerHTML, />Sewage discharge<|100%/);
+assert.match(elements.detail.innerHTML, /SFPUC sewage discharge flag posted/);
+assert.match(html, /SFPUC sewage discharge flag posted: Baker Beach West/);
 assert.equal(ctx.currentDischargeBadge(day,'ocean'), '');
 assert.equal(ctx.currentDischargeBadge({...day,is_today:false},'baker_china'), '');
 assert.equal(ctx.stage3ObservedZones(day).join(','),'baker_china');
 ctx.showLiveCorrections=false;
 ctx.renderStage3Cards(day);
-assert.doesNotMatch(elements.detail.innerHTML, />Advisory<|100%|SFPUC discharge advisory first reported on this day/);
-assert.match(elements.detail.innerHTML, /Current SFPUC discharge advisory active/); // facts stay visible with model-only toggle
+assert.doesNotMatch(elements.detail.innerHTML, />Sewage discharge<|100%|SFPUC first flagged a sewage discharge on this day/);
+assert.match(elements.detail.innerHTML, /SFPUC sewage discharge flag posted/); // facts stay visible with model-only toggle
 ctx.renderBeaches(beaches);
-assert.match(elements.beachGrid.children[0].innerHTML, /Baker Beach West.*Discharge advisory active/);
+assert.match(elements.beachGrid.children[0].innerHTML, /Baker Beach West.*Sewage discharge/);
 assert.match(elements.beachGrid.children[1].innerHTML, /Baker Beach East.*Bacteria advisory posted/);
 assert.equal(beaches[0].name, 'Ocean Beach at Lincoln Way'); // don't reorder the API object
 ctx.lastLiveData.beach_status = [{name:'<script>bad</script>',zone:'baker_china',has_cso:true}];
 assert.doesNotMatch(ctx.currentDischargeBadge(day,'baker_china'), /<script>/);
 assert.match(source, /currentDischargeBadge\(day, zk\)/); // Water Quality Forecast also displays current status
-assert.match(source, /<h2>New discharge advisory in /);
+assert.match(source, /<h2>New sewage discharge reported in /);
 console.log('PASS observed/local-only score, model-only toggle, dated status, explicit labels, sorting, and escaping');
 
 // A stale map must disappear without losing the day-specific observation.
@@ -89,7 +89,7 @@ const risk = {date:day.date, plain:{zones:{baker_china:.643,ocean:.617}},
 assert.equal(ctx.zonesOf(risk).baker_china,1);
 assert.equal(ctx.zonesOf(risk).ocean,.617);
 assert.equal(ctx.liveBadgesZone(risk,'ocean'),'');
-assert.match(ctx.liveBadgesZone(risk,'baker_china'), /New local discharge advisory · 64% → 100%/);
+assert.match(ctx.liveBadgesZone(risk,'baker_china'), /New local sewage discharge · 64% → 100%/);
 const later={...risk, date:next.date, water_quality_advisories:{baker_china:{dates:[day.date],from:.192,to:.299}}};
 assert.match(ctx.liveBadgesZone(later,'baker_china'), /Lingering effect.*2026-11-29 · 19% → 30%/);
 ctx.showLiveCorrections=false;

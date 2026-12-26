@@ -339,7 +339,7 @@ def pipeline_svg(sv: dict, wx_label: str, n_events: int = 0, n_sample_days: int 
     a.append(node(20, 298, 250, 56, "logo:logos/noaa.svg", "SFO airport gauge", "NWS · today's hours so far"))
     a.append(node(20, 362, 250, 56, "cloud-rain", f"{wx_label} weather model", "Open-Meteo · the hours ahead"))
     # observations, live
-    a.append(node(20, 452, 250, 56, "logo:logos/sfpuc.png", "SFPUC beach map", "local discharge advisories"))
+    a.append(node(20, 452, 250, 56, "logo:logos/sfpuc.png", "SFPUC beach map", "sewage discharge flags"))
     a.append(node(20, 516, 250, 56, "logo:logos/sf-city-seal.png", "City lab results, new", "getCSV and DataSF"))
     # the model row
     d = design or {"kind": "hinges", "inputs": list(leaderboard.FEATS)}
@@ -354,7 +354,7 @@ def pipeline_svg(sv: dict, wx_label: str, n_events: int = 0, n_sample_days: int 
     a.append(node(320, 298, 205, 56, "gauge", in_title, in_sub, hub=True))
     a.append(node(555, 298, 205, 56, "chart", "S2 · 4 basins", "chance of an overflow", hub=True))
     a.append(node(790, 298, 255, 56, "waves", "S3–S4 · 6 beach groups", "which beaches, and how long", hub=True))
-    a.append(node(790, 452, 255, 56, "satellite-dish", "S5 · Live Corrections V3", "new local advisory", hub=True))
+    a.append(node(790, 452, 255, 56, "satellite-dish", "S5 · Live Corrections V3", "new sewage discharge flag", hub=True))
     # outputs
     a.append(node(1075, 362, 205, 56, "map-pin", "4 zones × 6 days", "live risk scores"))
     a.append(node(1075, 426, 205, 56, "bell", "Risk levels", f"{LEVELS[0].label} to {LEVELS[-1].label}"))   # the banner's word is a fixed level, not the served line (Chase, 2026-10-01)
@@ -377,8 +377,8 @@ def pipeline_svg(sv: dict, wx_label: str, n_events: int = 0, n_sample_days: int 
     arrow("M525,326 H555")
     arrow("M760,326 H790")
     arrow("M917,354 V452", "% per beach group", 909, 408, "end")
-    # Only new local sewage advisories enter S5. Labs are displayed separately.
-    arrow("M270,480 H790", "first local sewage advisory day", 530, 471)
+    # Only new local sewage discharge flags enter S5. Labs are displayed separately.
+    arrow("M270,480 H790", "first sewage discharge flag", 530, 471)
     a.append('<text class="al" x="312" y="548">Shown beside the forecast · no score change</text>')
     # live corrections to each output
     a.append('<path class="flow" d="M1045,480 H1060 V390"/><path class="flow" d="M1060,480 V518"/>'); dot(1060, 480)
@@ -394,7 +394,7 @@ def pipeline_svg(sv: dict, wx_label: str, n_events: int = 0, n_sample_days: int 
         ("gauge", in_title, in_text),
         ("chart", "S2 · 4 basins", "The chance the sewers overflow today."),
         ("waves", "S3–S4 · 6 beach groups", "Which beaches, and how long: a percentage from the last eight days."),
-        ("satellite-dish", "S5 · Live Corrections V3", "A new sewage advisory changes only the affected zone. Lab readings are shown separately."),
+        ("satellite-dish", "S5 · Live Corrections V3", "A new sewage discharge flag changes only the affected zone. Lab readings are shown separately."),
         ("map-pin", "OUT", f"Four zones, six days, every 30 minutes; four fixed risk levels, {LEVELS[0].label} to {LEVELS[-1].label}; every forecast kept."),
     ]
     m = ['<ol class="pipe-m">']
@@ -562,7 +562,7 @@ def report_works(S: dict, reg: dict, wx_model: str) -> str:
                  [e for e in weather if "ICON" in e["name"]], "An input, not part of the model: the fitted weights never see which weather model produced the inches, so swapping it needs no retraining. ICON is the closest single model to the gauges (S1 in the stages report)."),
     ])
     also_in = "".join([
-        src_card("logo:logos/sfpuc.png", "SFPUC beach map", "the watcher checks for new sewage advisories in each zone", tiles.get("sfpuc", [])),
+        src_card("logo:logos/sfpuc.png", "SFPUC beach map", "the watcher checks for new sewage discharge flags in each zone", tiles.get("sfpuc", [])),
         src_card("logo:logos/sf-city-seal.png", "City lab results", "past samples inform S4 and grading. New readings appear beside the scores", tiles.get("datasf", [])),
         src_card("logo:logos/water-boards.png", "State records", "SFPUC's filed overflow reports (CIWQS)" + (" and, from 2011, its own monthly reports" if older else "") + " train S2; CIWQS gives S3 its shares and grades everything; BeachWatch postings are a second ruler", tiles.get("state", [])),
     ])
@@ -645,7 +645,7 @@ def report_works(S: dict, reg: dict, wx_model: str) -> str:
     # Live Corrections V3 belongs to the public forecast, independent of the
     # S5 identifier frozen in the historical model lineup.
     rule_cards = f'''
-      <div class="card rule"><span class="lgi">{ic("octagon-alert")}</span><div><b>First day in a zone</b><p>A new SFPUC sewage discharge advisory sets both scores to 100% for that Pacific day. We check that every station in the zone had data the day before and none had a sewage advisory. A Baker report leaves Ocean Beach unchanged.</p></div></div>
+      <div class="card rule"><span class="lgi">{ic("octagon-alert")}</span><div><b>First day in a zone</b><p>A new SFPUC sewage discharge flag sets both scores to 100% for that Pacific day. We check that every station in the zone had data the day before and none had a sewage discharge flag. A Baker report leaves Ocean Beach unchanged.</p></div></div>
       <div class="card rule"><span class="lgi">{ic("waves")}</span><div><b>The next day</b><p>SewerCast returns to the same-day model. Water Quality uses the original volume estimate and local decay curve for up to seven days. A continuing sign or another station joining on a later day adds no new increase.</p></div></div>
       <div class="card rule"><span class="lgi">{ic("microscope")}</span><div><b>Lab results arrive in batches</b><p>SFPUC getCSV readings appear as they arrive. An elevated reading shows immediately. All three tests must be complete before a station can show below limits. Published DataSF values take priority for the same test, station and date. Results and routine bacteria postings never change either score.</p></div></div>
       <div class="card rule"><span class="lgi">{ic("satellite-dish")}</span><div><b>What the switch shows</b><p>Compare Live Corrections V3 with Model only on either forecast. Purple notes on Water Quality show the change from the model score. Current signs remain visible in both views. A sign alone cannot tell us whether sewage is still flowing.</p></div></div>'''
@@ -711,9 +711,9 @@ def report_works(S: dict, reg: dict, wx_model: str) -> str:
 <div class="panel">{pipeline_svg(sv, wx_label, n_events, sum((table.get(g) or {}).get("n_sample_days", 0) for g in GROUP_ORDER), D)}</div>
 <ul class="caps"><li><b>Do the gauges shape the live numbers?</b> Yes, first of all. Every complete past day is re-based onto the two NOAA gauges before anything runs; the SFO airport gauge fills today's hours so far and the peak-hour numbers of recent days; the weather model only fills the hours that have not happened yet.</li>
 <li><b>Does a new weather model mean retraining?</b> No. S2 reads inches{" and the wind" if D["wind"] else ""}. Swapping ICON for another model changes S1, never the fitted weights.</li>
-<li><b>What if a sign stays up?</b> It stays visible. The first advisory day can still affect Water Quality, but the sign alone adds no new increase.</li>
+<li><b>What if a sign stays up?</b> It stays visible. The first day of the discharge flag can still affect Water Quality, but the sign alone adds no new increase.</li>
 <li><b>Where do the city&#39;s bacteria samples come in?</b> Past samples taught S4 how long risk can stay elevated. Current readings appear beside the forecast and help evaluate the model later.</li></ul>
-<p class="lead">Rain that fell and rain to come{", and the wind while it rains," if D["wind"] else ""} (S1) become {n_in} numbers a day. Four basin models turn them into the chance the sewers overflow that day (S2). Each of six beach groups takes the share of its basin's overflows that reach it (S3) and how long they linger there (S4), so overflow chances become days of beach risk. A new local sewage advisory can then change the affected zone’s scores (S5). The page shows four zones, today and five days ahead (OUT).</p></section>
+<p class="lead">Rain that fell and rain to come{", and the wind while it rains," if D["wind"] else ""} (S1) become {n_in} numbers a day. Four basin models turn them into the chance the sewers overflow that day (S2). Each of six beach groups takes the share of its basin's overflows that reach it (S3) and how long they linger there (S4), so overflow chances become days of beach risk. A new local sewage discharge flag can then change the affected zone’s scores (S5). The page shows four zones, today and five days ahead (OUT).</p></section>
 
 <section id="s1"><h2>S1 · How much rain?</h2>
 <p class="lead">Rain that fell comes from two NOAA gauges, Downtown and Oceanside; today&#39;s hours so far from the SFO airport gauge; the hours ahead from the {esc(wx_label)} weather model. On every complete past day the gauges replace everything else. {"S1 hands S2 inches and, from the same weather model, the wind on the rainy hours, so another weather model changes those, never S2&#39;s weights." if D["wind"] else "S1 hands S2 inches, so another weather model changes the rain, never S2&#39;s weights."}</p>
@@ -740,17 +740,17 @@ def report_works(S: dict, reg: dict, wx_model: str) -> str:
 <div class="card wide"><b>S3 and S4 together, worked through</b><p class="fine">Every basin at a 2% chance, except one day at 90% (a median-sized overflow). The day itself is a stay-out day; the days after decay along each group&#39;s curve (S4), scaled by its share (S3).</p>{ex_chart}</div></section>
 
 <section id="s5"><h2>S5 · Live Corrections V3</h2>
-<p class="lead">A new sewage discharge advisory changes the score only where it first appears. The forecast keeps the model’s original rainfall, geographic split and volume estimate. It never moves an advisory back to a previous day.</p>
+<p class="lead">A new sewage discharge flag changes the score only where it first appears. The forecast keeps the model’s original rainfall, geographic split and volume estimate. It never moves a discharge flag back to a previous day.</p>
 <div class="grid2 rules">{rule_cards}</div>
 <div class="card wide"><b>Example · Baker &amp; China Beach</b>
-<p>In a test with a new Baker advisory, Water Quality rises from 64% to 100%. On the next dry day the score rises from 19% to 30% because the effect can linger. SewerCast returns to 0% in this example. Ocean Beach stays at its original 62% and 32% on those days.</p>
+<p>In a test with a new Baker sewage discharge flag, Water Quality rises from 64% to 100%. On the next dry day the score rises from 19% to 30% because the effect can linger. SewerCast returns to 0% in this example. Ocean Beach stays at its original 62% and 32% on those days.</p>
 <p>The <a href="{STAGES_URL}#s5">historical S5 comparison</a> tests earlier rules, including Basin flags (V2). See <a href="/forecast#check">Model Check’s Water Quality replay</a> for a separate comparison of V3, V2 and the model alone on the same sampled days.</p></div></section>
 
 <section id="out"><h2>OUT · What goes out</h2>
 <div class="grid3">
-<div class="card"><b>Four zones, six days</b><table class="plain"><tr><th>zone</th><th>beach groups</th><th class="num">stations</th></tr>{zone_rows}</table><p class="fine">Each zone shows the highest score among its beach groups. A 100% score from a new advisory tells you when the sign first appeared. It cannot confirm that sewage is still flowing.</p></div>
+<div class="card"><b>Four zones, six days</b><table class="plain"><tr><th>zone</th><th>beach groups</th><th class="num">stations</th></tr>{zone_rows}</table><p class="fine">Each zone shows the highest score among its beach groups. A 100% score from a new sewage discharge flag tells you when the sign first appeared. It cannot confirm that sewage is still flowing.</p></div>
 <div class="card"><b>One number, four words</b><div class="levels">{level_rows}</div><p class="fine">Fixed levels on the whole percent shown, the same on every page.</p></div>
-<div class="card"><b>Forecast updates</b><p class="fine">The model refreshes twice an hour. A new local advisory can change the display between refreshes. A later report leaves previously saved forecasts intact.</p><p class="fine">The model record keeps its original name, {esc(sv["name"])}. The forecast records the correction version separately.</p></div>
+<div class="card"><b>Forecast updates</b><p class="fine">The model refreshes twice an hour. A new sewage discharge flag can change the display between refreshes. A later report leaves previously saved forecasts intact.</p><p class="fine">The model record keeps its original name, {esc(sv["name"])}. The forecast records the correction version separately.</p></div>
 </div></section>
 
 <section id="training"><h2>How it was trained</h2>
