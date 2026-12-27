@@ -471,6 +471,7 @@ def create_app():
         app.add_url_rule(path, f"forecast-post:{path}", _forecast_view(handler), methods=["POST"])
 
     # CSO event timeline (public read-only; recipient data never leaves the DB)
+    app.add_url_rule("/cso-history/daily-colors", view_func=cso_history_page.redirect_daily_colors)
     for path, handler in cso_history_page.GET_ROUTES.items():
         app.add_url_rule(path, f"cso-history-get:{path}", _forecast_view(handler), methods=["GET"])
 

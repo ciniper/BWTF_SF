@@ -5,39 +5,31 @@ from app.wsgi import app
 from features.cso_history import page as P
 
 
-def render(query):
-    with app.test_request_context(), patch.object(P.sb, "is_configured", return_value=True), patch.object(P, "_fetch_daily_colors", return_value=[]) as fetch:
-        status, _, body = P.handle_daily_colors(query, b"")
-    return status, body.decode(), fetch
-
-
-def test_custom_range_includes_both_dates_across_dst():
-    status, html, fetch = render({"start": ["2026-10-31"], "end": ["2026-11-02"]})
-    assert status == 200
-    fetch.assert_called_once_with(date(2026, 10, 31), date(2026, 11, 2))
-    assert 'value="2026-10-31"' in html and 'value="2026-11-02"' in html
-
-
-def test_invalid_or_unbounded_dates_fall_back_with_an_explanation():
-    for query in ({"start": ["bad"], "end": ["2026-11-02"]},
-                  {"start": ["2026-11-02"], "end": ["2026-10-31"]},
-                  {"start": ["2024-01-01"], "end": ["2026-11-02"]},
-                  {"start": ["2999-01-01"], "end": ["2999-01-02"]}):
-        status, html, fetch = render(query)
-        assert status == 200 and 'role="alert"' in html
-        first, last = fetch.call_args.args
-        assert (last-first).days == 29
+def test_old_daily_bookmarks_redirect_without_reading_history():
+    path = '/cso-history/daily-colors'
+    with app.test_client() as client, patch.object(P.sb, "select") as fetch:
+        dates = '?start=2026-10-31&end=2026-11-02'
+        response = client.get(path + dates)
+        assert response.status_code == 302
+        assert response.location == '/cso-history' + dates
+        for query, count in [('', 30), ('?days=14', 14), ('?days=90', 90), ('?start=bad', 30)]:
+            response = client.get(path + query)
+            assert response.status_code == 302
+            assert response.location.startswith('/cso-history?start=')
+            first, last = response.location.split('start=')[1].split('&end=')
+            assert (date.fromisoformat(last) - date.fromisoformat(first)).days + 1 == count
+        fetch.assert_not_called()
 
 
 def test_sources_available_even_when_history_is_unavailable():
     with app.test_request_context(), patch.object(P.sb, "is_configured", return_value=False):
-        for handler in (P.handle_page, P.handle_daily_colors):
-            status, _, body = handler({}, b"")
-            assert status == 200
-            html = body.decode()
-            for endpoint in ("getBeaches", "getCSV", "/cso-history/api/events"):
-                assert endpoint in html
-            assert 'A posting change alone does not establish a new sample.' in html
+        status, _, body = P.handle_page({}, b"")
+    assert status == 200
+    html = body.decode()
+    assert '/cso-history/daily-colors' not in html
+    for endpoint in ("getBeaches", "getCSV", "/cso-history/api/events", "/cso-history/api/daily-colors"):
+        assert endpoint in html
+    assert 'A posting change alone does not establish a new sample.' in html
 
 
 def test_daily_api_joins_by_station_id_and_preserves_gaps():

@@ -32,7 +32,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 
-from flask import render_template
+from flask import redirect, render_template, request
 from requests.exceptions import RequestException
 
 from shared import supabase as sb
@@ -538,34 +538,16 @@ def build_daily_color_tracks(rows: list[dict], days: list[date]) -> list[dict]:
     return tracks
 
 
-def handle_daily_colors(query, body):
-    ranges = (14, 30, 90)
-    selected = query.get("days", ["30"])[0]
-    count = next((days for days in ranges if str(days) == selected), 30)
+def redirect_daily_colors():
+    """Keep old bookmarks, including the daily page's 30-day default."""
     today = datetime.now(_PACIFIC).date()
-    end = today
-    error = None
-    if query.get("start") or query.get("end"):
-        try:
-            start, end = selected_days(query, today, require_both=True)
-            count = (end - start).days + 1
-        except ValueError:
-            error = "Choose dates in order, ending no later than today, with at most 366 days."
-            end = today
-    days = [end - timedelta(days=offset) for offset in range(count - 1, -1, -1)]
-    tracks = []
-    unavailable = not sb.is_configured()
-    if not unavailable:
-        try:
-            rows = _fetch_daily_colors(days[0], days[-1])
-        except (sb.SupabaseError, RequestException):
-            unavailable = True
-        else:
-            if rows:
-                tracks = build_daily_color_tracks(rows, days)
-    return _html(render_template("cso_history/daily_colors.html", tracks=tracks, days=days,
-                                 count=count, ranges=ranges, unavailable=unavailable, range_error=error,
-                                 datasf_api=BEACH_SAMPLES_URL, datasf_page=DATASET_PAGE_URL))
+    try:
+        start, end = selected_days(request.args.to_dict(flat=False), today, require_both=True)
+    except ValueError:
+        days = request.args.get("days", type=int)
+        count = days if days in (14, 30, 90) else 30
+        start, end = today - timedelta(days=count - 1), today
+    return redirect(f"/cso-history?start={start}&end={end}", 302)
 
 
 def handle_daily_colors_api(query, body):
@@ -732,7 +714,6 @@ GET_ROUTES = {
     "/cso-history/api/status": handle_status,
     "/cso-history/api/samples": handle_samples,
     "/cso-history": handle_page,
-    "/cso-history/daily-colors": handle_daily_colors,
     "/cso-history/api/events": handle_events,
     "/cso-history/api/color-history": handle_color_history,
     "/cso-history/api/daily-colors": handle_daily_colors_api,
