@@ -458,7 +458,7 @@ function liveBadgesZone(day, zk) {
     if (currentMode === 'live') {
         const note = (day.water_quality_advisories || {})[zk];
         if (!note || !showLiveCorrections) return '';
-        const label = note.dates.includes(day.date) ? 'New local sewage discharge'
+        const label = note.dates.includes(day.date) ? 'New Local Sewage Discharge'
             : 'Lingering effect from sewage discharge flagged on ' + note.dates.join(', ');
         return badge('local-impact', 'satellite-dish', label + ' · ' + pct(note.from) + '% → ' + pct(note.to) + '%');
     }
@@ -761,7 +761,7 @@ function renderLive(data) {
             <div class="day-label ${day.is_today ? 'today-label' : ''}">${esc(day.label)}</div>
             <div class="day-rain">${ic('droplets')} <span class="amount">${fmtIn(day.rain_inches)}</span></div>
             <div class="day-prob" style="color:${r.color}">${m == null ? '—' : pct(m) + '%'}</div>
-            <div class="day-risk" style="color:${r.color}">${observed ? 'Sewage discharge' : m == null ? 'Unavailable' : r.label}</div>
+            <div class="day-risk" style="color:${r.color};text-transform:${observed ? 'none' : 'uppercase'}">${observed ? 'Sewage Discharge' : m == null ? 'Unavailable' : r.label}</div>
             <div class="day-bar"><div class="day-bar-fill" style="width:${pct(m)}%;background:${r.color}"></div></div>
             <div class="day-source">${observed ? 'First day' : currentView === 'basins' ? 'Same-day impact score' : adjusted ? 'Includes local reports' : 'Model risk score'}</div>
             <div class="day-source">${rainSourceLabel(day)}</div>`;
@@ -862,7 +862,7 @@ function renderStage3Cards(day) {
         const r = p == null ? { color: 'var(--muted)', label: 'Unavailable' } : riskInfo(p);
         return `<div class="basin-card" style="border-color:${r.color}">
             <div class="basin-name">${ic(ZONE_ICON[key])} ${esc(z.label)}</div>
-            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:uppercase">${observed ? 'Sewage discharge' : r.label}</span></div>
+            <div class="basin-prob" style="color:${r.color}">${p == null ? '—' : pct(p) + '%'} <span style="font-size:.45em;font-weight:600;letter-spacing:.05em;text-transform:${observed ? 'none' : 'uppercase'}">${observed ? 'Sewage Discharge' : r.label}</span></div>
             <div class="basin-bar"><div class="basin-bar-fill" style="width:${p == null ? 0 : pct(p)}%;background:${r.color}"></div></div>
             <div class="basin-detail">${observed ? 'SFPUC first flagged a sewage discharge on this day at ' + observations.map(o => esc(o.name)).join(', ') : p == null ? 'No Stage 3 score available for this zone.' : 'Same-day modeled discharge impact score · No lingering effects'}</div>
             <div class="zone-stations">${z.stations.map(esc).join(' · ')}</div>
@@ -963,7 +963,7 @@ function renderBeaches(beaches) {
     const order = { cso: 0, posted: 1, safe: 2, not_sampled: 3, unknown: 4 };
     beaches = [...beaches].sort((a, b) => (order[beachStatus(a)] ?? 9) - (order[beachStatus(b)] ?? 9));
     const DOT = { cso: 'discharge', posted: 'posted', safe: 'safe', not_sampled: 'unknown', unknown: 'unknown' };
-    const STATUS = { cso: 'Sewage discharge', posted: 'Bacteria advisory posted', safe: 'No advisory', not_sampled: 'Not routinely sampled', unknown: 'Status unavailable' };
+    const STATUS = { cso: 'Sewage Discharge', posted: 'Bacteria advisory posted', safe: 'No advisory', not_sampled: 'Not routinely sampled', unknown: 'Status unavailable' };
     beaches.forEach(b => {
         const item = document.createElement(b.source ? 'button' : 'span');
         if (b.source) { item.type = 'button'; item.dataset.sampleStation = b.source; item.dataset.sampleName = b.name; item.dataset.sampleFeedDate = b.sample_date_iso || ''; item.title = 'Latest lab results'; }
