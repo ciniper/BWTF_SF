@@ -483,7 +483,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     newest_d = now.date() - timedelta(days=ages[0]) if ages else None
     unpublished = sum(s["pending"] is not None for tile in tiles for s in tile["stations"])
     if unpublished:
-        facts.append({"label": "City samples", "text": f"{unpublished} new {plural(unpublished, 'sample', 'samples')} not published yet"})
+        facts.append({"label": "City Samples", "text": f"{unpublished} new {plural(unpublished, 'sample', 'samples')} not published yet"})
     elif ages and n_graded:
         oldest_d = now.date() - timedelta(days=ages[-1])
         if len(ages) == 1:
@@ -497,7 +497,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             else:
                 date_text = f"{oldest_d:%b %-d}–{newest_d:%-d}"
             age_text = f"{ages[0]}–{ages[-1]} days ago"
-        facts.append({"label": "City samples", "text": f"Collected {age_text} ({date_text})"})
+        facts.append({"label": "City Samples", "text": f"Collected {age_text} ({date_text})"})
     newest_collection = ""
     bw = re.search(r"Surfrider (\d{1,2})/(\d{1,2})", samples_fact or "")   # the volunteers' newest sample, by age too
     if bw:
@@ -506,8 +506,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             d = d.replace(year=now.year - 1)
         # Compare collection dates only when both displayed summaries have dates.
         if newest_d and not unpublished:
-            newest_collection = "City samples" if newest_d > d else "Surfrider samples" if d > newest_d else "same"
-        facts.append({"label": "Surfrider samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
+            newest_collection = "City Samples" if newest_d > d else "Surfrider Samples" if d > newest_d else "same"
+        facts.append({"label": "Surfrider Samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
     return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "status_details": status_details, "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
             "tiles": sorted(tiles, key=lambda t: TILE_GRID.index(t["key"])),   # the same tiles, in the grid's map order
             "posted": posted, "discharging": discharging, "n_safe": n_safe, "n_graded": n_graded,
