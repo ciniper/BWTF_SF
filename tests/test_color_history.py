@@ -159,3 +159,27 @@ def test_clipping_does_not_shorten_an_outage_or_extend_a_stale_tail():
     for reads in ([read('10:00', 'W'), read('11:00', 'W')], [read('10:00', 'W')]):
         tracks = C.build_tracks([], at('10:40'), at('10:55'), reads)
         assert not any('check_start' in s for t in tracks for s in t['spans'])
+
+
+def test_precollector_inference_is_independent_of_later_checkpoint():
+    from features.cso_history.timeline import attach_status
+
+    def states(reads):
+        with patch.object(C.sb, 'is_configured', return_value=True), \
+             patch.object(C, 'fetch_reads', side_effect=reads if isinstance(reads, Exception) else None,
+                          return_value=reads), patch.object(C, 'fetch_snapshots', return_value=[]):
+            colors, status = C.payload({'start':['2026-11-17'],'end':['2026-11-17']},at('14:00'))
+        assert status == 200
+        data = dict(stations=[dict(station_id=sid, windows=[]) for sid in C.NAMES],
+                    coverage=dict(errors_available=True,common=[],stations={}),note=None,
+                    watcher_failures=[],monitoring_since='2026-08-16T10:00:00Z')
+        attach_status(data, colors, C.timestamp(colors['end']))
+        return {s['station_id'] for s in data['stations'] if any(
+            t.get('state') == 'safe' and t['kind'] == 'inferred' for t in s['timeline'])}
+
+    expected = set(C.NAMES) - {'4601','4603','4606'}
+    assert len(expected) == 17
+    assert states([]) == states([read('12:00')]) == expected
+    assert states(C.sb.SupabaseError('GET feed_color_reads -> 404: PGRST205')) == expected
+    assert not states(C.RequestException('temporary failure'))
+    assert not states([dict(read('12:00'), observed_at='2026-11-16T12:00:00Z')])

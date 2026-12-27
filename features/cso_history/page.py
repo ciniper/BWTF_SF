@@ -38,6 +38,7 @@ from requests.exceptions import RequestException
 from shared import supabase as sb
 from .coverage import build_coverage, MIN_OUTAGE
 from .timeline import attach_status
+from .ranges import selected_days
 from shared.stations import STATIONS
 from shared.datasf import BEACH_SAMPLES_URL, DATASET_PAGE_URL
 from zoneinfo import ZoneInfo
@@ -143,6 +144,34 @@ def _boundary_status(rows, start, stop):
     return opening, roster
 
 
+def _on_sample_dates(table, params, days):
+    rows = []
+    for i in range(0, len(days), 50):
+        rows.extend(_pages(table, {**params, "sample_date": f"in.({','.join(days[i:i+50])})"}))
+    return rows
+
+
+def _pending_dates(start, pool):
+    """Older waits have no end timestamp to filter on. Compare only keys first."""
+    prior = {"sample_date": f"lt.{start.date()}"}
+    feed = pool.submit(_pages, "feed_sample_dates", {
+        **prior, "select": "station_id,sample_date", "first_seen_at": f"lt.{_iso(start)}",
+        "order": "sample_date,station_id"})
+    csv = pool.submit(_pages, "sfpuc_getcsv_observations", {
+        **prior, "select": "source_code,sample_date", "observed_at": f"lt.{_iso(start)}",
+        "value_raw": "not.is.null", "order": "sample_date,source_code,analyte,observed_at"})
+
+    keys = {(r["station_id"], r["sample_date"]) for r in feed.result()
+            if r["station_id"] in _NAME_OF_SFPUC}
+    keys.update((_SFPUC_OF_SOURCE[r["source_code"]], r["sample_date"]) for r in csv.result()
+                if r["source_code"] in _SFPUC_OF_SOURCE)
+    published = _on_sample_dates("samples", {
+        "select": "station_id,sample_date", "order": "sample_date,station_id,analyte,value_raw",
+    }, sorted({day for _, day in keys}))
+    keys.difference_update((_SFPUC_OF_SOURCE.get(r["station_id"]), r["sample_date"]) for r in published)
+    return {day for _, day in keys}
+
+
 def _sample_history(table, start, end, *, days=None):
     # Include arrivals in the window even if collection predates it. Fetch
     # complete station-days for those dates before deciding what is pending.
@@ -156,10 +185,7 @@ def _sample_history(table, start, end, *, days=None):
     }[table]
     params = {"select": fields, "order": order}
     if days is not None:
-        rows = []
-        for i in range(0, len(days), 50):
-            rows.extend(_pages(table, {**params, "sample_date": f"in.({','.join(days[i:i+50])})"}))
-        return rows
+        return _on_sample_dates(table, params, days)
     first, stop = start.date(), end.date()
     # A wait which ends after this window can still span its entire width.
     real_time = "source.eq.refresh," if table == "samples" else ""
@@ -229,7 +255,8 @@ def _map_fields(f: dict | None, day: str) -> dict:
     return {"map_seen": f["seen"], "map_lag_days": lag, "map_approx": f["approx"], "map_censored": f["censored"], "map_note": f.get("note")}
 
 
-def build_sample_days(rows: list[dict], feed: dict | None = None, now: datetime | None = None, getcsv: list[dict] | None = None) -> dict[str, list[dict]]:
+def build_sample_days(rows: list[dict], feed: dict | None = None, now: datetime | None = None, getcsv: list[dict] | None = None,
+                      *, window=None) -> dict[str, list[dict]]:
     """{SFPUC station id: [{date, elevated, n, source, first_seen, lag_days,
     map_seen, map_lag_days, map_approx, map_censored, lane}]}, one entry per
     station-day. ``elevated`` = any analyte over its limit that day;
@@ -293,6 +320,17 @@ def build_sample_days(rows: list[dict], feed: dict | None = None, now: datetime 
         first = min(indicators, key=lambda i: _parse_ts(i["at"]))
         entry.update(getcsv_seen=first["at"], getcsv_censored=first["censored"],
                      getcsv_indicators=sorted(indicators, key=lambda i: _parse_ts(i["at"])))
+    if window:
+        start, end = window
+        def overlaps(entry):
+            if entry["date"] >= str(start.date()):
+                return True
+            if entry["first_seen"] and _parse_ts(entry["first_seen"]) >= start:
+                return True
+            seen = [_parse_ts(entry[k]) for k in ("map_seen", "getcsv_seen") if entry.get(k)]
+            return any(t < end and (entry.get("pending") or t >= start) for t in seen)
+
+        out = {sid: kept for sid, entries in out.items() if (kept := list(filter(overlaps, entries)))}
     for entries in out.values():
         entries.sort(key=lambda e: e["date"])
         assign_lanes(entries, now)
@@ -509,10 +547,7 @@ def handle_daily_colors(query, body):
     error = None
     if query.get("start") or query.get("end"):
         try:
-            start = date.fromisoformat(query.get("start", [""])[0])
-            end = date.fromisoformat(query.get("end", [""])[0])
-            if start > end or end > today or (end - start).days >= 366:
-                raise ValueError
+            start, end = selected_days(query, today, require_both=True)
             count = (end - start).days + 1
         except ValueError:
             error = "Choose dates in order, ending no later than today, with at most 366 days."
@@ -537,12 +572,9 @@ def handle_daily_colors_api(query, body):
     """Read only the saved daily summaries; never poll an upstream source."""
     today = datetime.now(_PACIFIC).date()
     try:
-        first = date.fromisoformat(query.get("start", [(today - timedelta(days=13)).isoformat()])[0])
-        last = date.fromisoformat(query.get("end", [today.isoformat()])[0])
-        if first > last or last > today or (last - first).days >= 366:
-            raise ValueError
-    except (ValueError, IndexError):
-        return _json({"error": "Choose up to 366 days in order, ending no later than today."}, 400)
+        first, last = selected_days(query, today)
+    except ValueError as exc:
+        return _json({"error": str(exc)}, 400)
     if not sb.is_configured():
         return _json({"error": "Daily color history is unavailable in this environment."}, 503)
     try:
@@ -564,8 +596,13 @@ def _labs(start, end, now):
     first = start.date()
     tables = ("samples", "feed_sample_dates", "sfpuc_getcsv_observations")
     notes = []
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         jobs = {t: pool.submit(_sample_history, t, start, end) for t in tables}
+        try:
+            older = _pending_dates(start, pool)
+        except (sb.SupabaseError, RequestException):
+            older = set()
+            notes.append("Earlier pending samples could not be checked.")
         history = {}
         for table, job in jobs.items():
             try:
@@ -573,8 +610,9 @@ def _labs(start, end, now):
             except (sb.SupabaseError, RequestException):
                 notes.append(f"{table} history is temporarily unavailable.")
         # Only look up earlier sample dates that may overlap the range.
-        older = sorted({r["sample_date"] for batch in history.values() for r in batch
-                        if r["sample_date"] < str(first)})
+        older.update(r["sample_date"] for batch in history.values() for r in batch
+                     if r["sample_date"] < str(first))
+        older = sorted(older)
         if older:
             extra = {t: pool.submit(_sample_history, t, start, end, days=older) for t in history}
             for table, job in extra.items():
@@ -586,12 +624,8 @@ def _labs(start, end, now):
 
     # Absence is not pending when the results query failed.
     samples = build_sample_days(history["samples"], build_feed_dates(history.get("feed_sample_dates", [])),
-                                now, history.get("sfpuc_getcsv_observations", [])) if "samples" in history else {}
-    for entries in samples.values():
-        entries[:] = [e for e in entries if e["date"] >= str(start.date())
-                      or (e.get("first_seen") and _parse_ts(e["first_seen"]) >= start)
-                      or any(start <= _parse_ts(e[key]) < end for key in ("map_seen","getcsv_seen") if e.get(key))]
-        assign_lanes(entries, now)
+                                now, history.get("sfpuc_getcsv_observations", []),
+                                window=(start, end)) if "samples" in history else {}
     entries = [d for v in samples.values() for d in v]
     lags = [d["lag_days"] for d in entries if d["lag_days"] is not None]
     map_lags = [d["map_lag_days"] for d in entries if d.get("map_lag_days") is not None]
@@ -665,12 +699,9 @@ def _range_response(query, layer):
     now = datetime.now(timezone.utc)
     today = now.astimezone(_PACIFIC).date()
     try:
-        first = date.fromisoformat(query.get("start", [str(today - timedelta(days=13))])[0])
-        last = date.fromisoformat(query.get("end", [str(today)])[0])
-        if first > last or last > today or (last-first).days >= 366:
-            raise ValueError
-    except (ValueError, IndexError):
-        return _json({"error": "Choose up to 366 days in order, ending no later than today."}, 400)
+        first, last = selected_days(query, today)
+    except ValueError as exc:
+        return _json({"error": str(exc)}, 400)
     start = datetime.combine(first, time.min, _PACIFIC)
     end = datetime.combine(last + timedelta(days=1), time.min, _PACIFIC)
     if not sb.is_configured():

@@ -1,11 +1,12 @@
 """Map observations from the color collector and earlier forecast snapshots."""
 from shared.cso_mapping import effective_cso
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from requests.exceptions import RequestException
 from shared import supabase as sb
 from shared.stations import STATIONS
+from .ranges import selected_days
 
 PACIFIC = ZoneInfo('America/Los_Angeles')
 STATES = {'safe', 'not_sampled', 'posted', 'cso', 'unknown'}
@@ -187,19 +188,21 @@ def payload(query, now=None):
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(PACIFIC).date()
     try:
-        first = date.fromisoformat(query.get('start', [(today-timedelta(days=13)).isoformat()])[0])
-        last = date.fromisoformat(query.get('end', [today.isoformat()])[0])
-        if first > last or last > today or (last-first).days >= 366:
-            raise ValueError
-    except (ValueError, IndexError):
-        return {'error': 'Choose up to 366 days in order, ending no later than today.'}, 400
+        first, last = selected_days(query, today)
+    except ValueError as exc:
+        return {'error': str(exc)}, 400
     if not sb.is_configured():
         return {'error': 'Timestamped map history is unavailable in this environment.'}, 503
     start = datetime.combine(first, time.min, PACIFIC)
     end = min(datetime.combine(last+timedelta(days=1), time.min, PACIFIC), now)
+    archive_known = True
     try:
         reads = fetch_reads(start, end)
-    except (sb.SupabaseError, RequestException):
+    except (sb.SupabaseError, RequestException) as exc:
+        # A missing pre-installation table is different from a failed read.
+        # Keep forecast observations on transient errors, without filling gaps.
+        archive_known = isinstance(exc, sb.SupabaseError) and any(
+            code in str(exc) for code in ('PGRST205', '42P01'))
         reads = []
     cutoff = timestamp(reads[0]['observed_at']) if reads else end
     rows = []
@@ -213,7 +216,7 @@ def payload(query, now=None):
     sources = sorted({span['source'] for track in tracks for span in track['spans']
                       if span['kind'] == 'observed'})
     return {'start': iso(start), 'end': iso(end), 'tracks': tracks,
-            # A preceding checkpoint means the collector already covered this range.
-            'forecast_until': iso(min(end, max(start, cutoff))) if reads else None,
+            # Without any checkpoints, the entire interval is pre-collector history.
+            'forecast_until': iso(min(end, max(start, cutoff))) if archive_known else None,
             'source': 'mixed' if len(sources) > 1 else next(iter(sources), None),
             'checkpoints': [r['observed_at'] for r in reads if start <= timestamp(r['observed_at']) < end]}, 200
