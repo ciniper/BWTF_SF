@@ -1,6 +1,4 @@
-"""The alert email in the site's voice (migration 020, button to /today in 021; features/alerts/render._fallback is its
-byte-for-byte port — db/scripts/test_render_parity.py checks the two agree once 021 is applied).
-Offline: the Python port only."""
+"""Offline V3 Grouped email contract. SQL parity runs in test_alerts_frequency.mjs."""
 import pathlib
 import sys
 
@@ -16,57 +14,65 @@ POSTED = {"station_id": "4602", "station_name": "Ocean Beach at Sloat Boulevard"
 CSO = {"station_id": "4619", "station_name": "Islais Creek", "to": "cso"}
 
 
-def test_one_station_is_named_and_several_are_counted():
+def test_subject_leads_with_up_to_five_specific_new_spots():
     one = render._fallback([POSTED], False, "Ocean Beach", UNSUB)
-    assert one["subject"] == "Beach alert: Ocean Beach at Sloat Boulevard — posted"
-    assert 'Ocean Beach at Sloat Boulevard is <span style="color:#d4763a">posted</span>.</h1>' in one["html_body"]   # the name in black, the status in colour
-    assert 'border:2px solid #d4763a;border-radius:20px' in one["html_body"]                       # the card's border takes the grade
-    two = render._fallback([POSTED, CSO], True, None, UNSUB)
-    assert two["subject"] == "TEST Beach alert: sewage discharge at 1 beach, posted at 1 beach"
-    assert '<span style="color:#b5310a">Sewage discharge</span> at 1 beach. <span style="color:#d4763a">Posted</span> at 1 beach.' in two["html_body"]   # two parallel phrases, no "1 beach. 1 beach"
-    assert "Discharging: Islais Creek. Posted: Ocean Beach at Sloat Boulevard. From SFPUC's beach map" in two["html_body"]
-    assert 'border:2px solid #b5310a;border-radius:20px' in two["html_body"] and "TEST SF Beach Water Quality Alert" in two["html_body"]
-    three = render._fallback([CSO, CSO, POSTED, POSTED], False, "East Beaches", UNSUB)
-    assert three["subject"] == "Beach alert: sewage discharge at 2 beaches, posted at 2 beaches" and '<span style="color:#d4763a">Posted</span> at 2 beaches.' in three["html_body"]
+    assert one["subject"] == "Beach Alert: Sloat"
+    assert "1 New Alert<" in one["html_body"] and "1 posting." in one["html_body"]
+    assert "Still in Effect" not in one["html_body"]
+    mixed = render._fallback([POSTED, CSO], True, None, UNSUB)
+    assert mixed["subject"] == "TEST Beach Alert: Islais Creek, Sloat"
+    assert "TEST SF Beach Water Quality Alert" in mixed["html_body"]
+    assert "1 sewage discharge and 1 posting." in mixed["html_body"]
+    sites = [CSO, dict(CSO, station_id="4610", station_name="Baker Beach at Lobos Creek"),
+             dict(POSTED, station_id="4605", station_name="Ocean Beach at Lincoln Way"),
+             POSTED, dict(POSTED, station_id="4616", station_name="Windsurfer Circle")]
+    expected = "Beach Alert: Islais Creek, Lobos Creek, Lincoln, Sloat, Windsurfer Circle"
+    assert render._fallback(sites, False)["subject"] == expected
+    sites.append(dict(POSTED, station_id="4620", station_name="Crane Cove Park"))
+    assert render._fallback(sites, False)["subject"] == expected + " + 1 more"
 
 
-def test_the_email_speaks_the_sites_language():
-    h = render._fallback([POSTED, CSO], False, "Ocean Beach", UNSUB, WHEN)
-    html, text, sms = h["html_body"], h["text_body"], h["sms_text"]
-    assert "SF Beach Water Quality Alert" in html and "Surfrider SF &middot; Blue Water Task Force" in html          # the header Chase asked for
-    assert ">Live status</a>" in html and 'href="https://bwtf-sf.vercel.app/today"' in html                         # one button, to the Today page (021)
-    assert 'SFPUC\'s own map: <a href="https://webapps.sfpuc.org/sapps/beachesandbay.html"' in html                # the city's map in the small print
-    assert "always win" not in html and "always win" not in text and "take precedence" in html and "take precedence" in text
-    assert "Beach alert &middot; Tue Sep 30, 7:12 AM PDT &middot; Ocean Beach zone" in html and "you chose the Ocean Beach zone" in html   # the moment, then the zone
-    assert text.split("\n")[1] == WHEN   # the text body carries it on its own line under the subject
-    no_stamp = render._fallback([POSTED], False, "Ocean Beach", UNSUB)["html_body"]
-    assert "Beach alert &middot; Ocean Beach zone" in no_stamp   # no stamp, no dot
-    assert re.fullmatch(r"[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M P[DS]T", render.alert_stamp())   # the live clock, Pacific, in the dispatcher's shape
-    assert 'href="https://bwtf-sf.vercel.app/manage?t=abc"' in html and 'href="https://bwtf-sf.vercel.app/unsubscribe?t=abc"' in html
+def test_v3_grouped_links_layout_and_ongoing_context():
+    other = dict(CSO, station_id="4613", station_name="Aquatic Park")
+    msg = render._fallback([POSTED, CSO], False, None, UNSUB, WHEN, [other], True)
+    html, text = msg["html_body"], msg["text_body"]
+    assert "2 New Alerts" in html and "1 Still in Effect" in html
+    assert html.index("Islais Creek") < html.index("Ocean Beach at Sloat Boulevard")
+    assert html.index("Alerts Still in Effect") < html.index("Aquatic Park") < html.index("What the Alerts Mean")
+    assert "Aquatic Park" not in msg["subject"] and "Aquatic Park: Sewage Discharge" in text
     assert html.count("/static/emailmaps/") == 2 and "/static/brand/bwtf_144x144.png" in html
-    assert "<b>From SFPUC:</b> beach users should be aware that during and immediately after rainfall, nearshore bacteria concentrations may be elevated, even when there has not been a combined sewer discharge." in html and "72 hours" not in html                                              # their published sentence, not our figure
-    assert "SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution" in html   # the reason under the status, never a claimed cause
-    assert text.startswith("Beach alert: sewage discharge at 1 beach, posted at 1 beach\nTue Sep 30, 7:12 AM PDT\n\n- Ocean Beach at Sloat Boulevard: posted.\n- Islais Creek: sewage discharge.")
-    assert sms == "Beach alert: Ocean Beach at Sloat Boulevard — posted; Islais Creek — sewage discharge. Live status: https://bwtf-sf.vercel.app/today"
-    for k in ("Avoid water contact and check conditions", "New events at your selected sites", "View SFPUC Beach Map"):
-        assert k not in html                                                                                       # the old copy is gone
+    for zone in ("north", "east", "ocean"):
+        assert html.count(f'/today?zone={zone}"') == 1
+    assert html.count('colspan="2"') == 2
+    assert 'class="desktop"' in html and 'class="mobile"' in html and html.count(">Live Status</a>") == 2
+    assert "linear-gradient(#c3092c,#c3092c)" in html and "linear-gradient(#b85800,#b85800)" in html
+    assert "All Zones" in html and "Follow official notices and posted signs." in text
+    assert WHEN in html and text.splitlines()[1] == WHEN
+    assert re.fullmatch(r"[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M P[DS]T", render.alert_stamp())
+    assert msg["sms_text"] == ("Beach alert: Ocean Beach at Sloat Boulevard — posted; Islais Creek — sewage discharge. "
+                               "Still in effect: Aquatic Park (discharge). Live status: https://bwtf-sf.vercel.app/today")
 
 
-def test_without_an_unsubscribe_link_the_footer_says_how_to_stop():
-    h = render._fallback([POSTED], False, None, None)
-    assert "Reply to this email with &quot;unsubscribe&quot; to stop them." in h["html_body"] and 'Reply to this email with "unsubscribe" to stop alerts.' in h["text_body"]
-    assert 'href="https://bwtf-sf.vercel.app/today"' in h["html_body"] and "these beaches" not in h["html_body"]    # the public site stands in for the link's host
+def test_full_registry_fits_and_each_station_uses_its_today_zone():
+    from shared.zones import ZONE_OF_STATION
+    from shared.stations import STATIONS
+    sites = [dict(station_id=s.sfpuc_id, station_name=s.sfpuc_name, to="posted") for s in STATIONS.values()]
+    msg = render._fallback(sites, False)
+    html = msg["html_body"]
+    assert len(html.encode()) < 100_000 and len(msg["sms_text"]) <= 320
+    assert msg["subject"].endswith(" + 15 more") and html.count('class="cell right later"') == 10
+    assert 'colspan="2"' not in html and html.count(">Posted</span>") == 1
+    for sid, zone in ZONE_OF_STATION.items():
+        assert re.search(f'/today[?]zone={zone}"[^>]*><img src="[^"]*/emailmaps/{sid}.jpg"', html)
+    odd = render._fallback(sites[:3], False)["html_body"]
+    assert odd.count('colspan="2"') == 1 and odd.index('colspan="2"') > odd.index("4602.jpg")
 
 
-def test_migration_and_port_carry_the_same_stamp_and_the_same_words():
-    sql = (ROOT / "db/migrations/021_live_status_to_today.sql").read_text()
-    assert render.RENDERER_VERSION == "021" and "renderer_ver text := '021'" in sql
-    assert sql.count("|| '/today'") == 1 and sql.count("E'/today\\n") == 1 and sql.count("'/today\" style=") == 1   # SMS, text, button
-    body = sql.split("create or replace function public.bwtf_render_alert(")[1]
-    for phrase in ("SF Beach Water Quality Alert", ">Live status</a>", "take precedence", "Surfrider SF &middot; Blue Water Task Force",
-                   '<span style="color:#b5310a">sewage discharge</span>.', '<span style="color:#d4763a">posted</span>.', "From SFPUC:"):
-        assert phrase in body, phrase
-    assert "always win" not in body and "View SFPUC Beach Map" not in body
+def test_untrusted_station_names_and_zone_are_escaped():
+    msg = render._fallback([dict(POSTED, station_name='A <b> & B\nX')], False, "Baker & China Beach")
+    assert "A &lt;b&gt; &amp; B" in msg["html_body"] and "Baker &amp; China Beach" in msg["html_body"]
+    assert "\n" not in msg["subject"]
+    assert "Reply to this email with &quot;unsubscribe&quot;" in msg["html_body"]
 
 
 if __name__ == "__main__":

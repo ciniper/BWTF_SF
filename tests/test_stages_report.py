@@ -279,15 +279,17 @@ def test_no_rule_ids_or_section_signs_on_the_face():
         re.findall(r".{30}(?:\.(?:py|json|pkl|md)\b|\['|\bT[0-3]\b|\bL[0-5]s?\b).{30}", above_footer)
 
 
-def test_the_live_rule_is_called_worse_when_the_artifact_says_so():
+def test_the_v2_benchmark_is_called_worse_when_the_artifact_says_so():
     sc = read(STAGES / served() / "scores.json")
     seeds = [f for f in sc["s5"]["pooled"] if f.startswith("degraded:")]
     worse = [f for f in seeds if sc["s5"]["pooled"][f]["S5"]["basin_swap"]["delta_vs_plain"]["verdict"] == "worse"]
     face = " ".join(visible(section("stages")).split())
-    rule = R.LABELS["s5"]["basin_swap"]                                 # live_v2, replayed: the live forecast's rule
+    rule = R.LABELS["s5"]["basin_swap"]                                 # the S5 rule frozen into the historical comparison
     assert rule == R.LABELS["s5"][read(STAGES / served() / "manifest.json")["components"]["s5"]]
+    assert "Live Corrections V3 rule used on the forecast page is outside this comparison" in face
+    assert "the live forecast's rule" not in face
     if seeds and len(worse) == len(seeds):
-        assert (f"On every one of the {len(seeds)} realistic feeds, the live forecast's rule, {rule}, makes the days after an "
+        assert (f"On every one of the {len(seeds)} realistic feeds, the earlier V2 rule, {rule}, makes the days after an "
                 "observation worse than no correction at all") in face
     else:
         assert "worse than no correction at all" not in face

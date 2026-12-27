@@ -1,4 +1,4 @@
-"""Collect (/learn/collect, 2026-10-18): the four sites Surfrider's volunteers sample, a short
+"""Collect (/learn/collect, 2026-10-18): the sites Surfrider's volunteers sample, a short
 collection procedure with its diagram, and the conditions for the field sheet, fetched for a
 site and a time.
 
@@ -42,6 +42,7 @@ from shared.zones import ZONES
 # the same beach (shared/stations.py), which gives the zone. ``photos`` are Chase's (2026-10-08 / 10-22), resized to
 # 1600px under app/static/learn/sites/: the way in and the sampling spot, each with its caption. ``tide`` is the
 # NOAA prediction station nearest the beach. Parking notes are drafts: docs/learn_facts_to_check.md.
+# China/Baker additions and Baker's registry-derived pin: docs/collect-photo-sources.md.
 SITES = [
     {"key": "ob-lincoln", "n": 1, "name": "Ocean Beach at Lincoln Way", "pin": "37°45'50.1\"N 122°30'42.0\"W", "station": "4605",
      "tide": ("9414275", "Ocean Beach"), "sheltered": False,
@@ -56,9 +57,16 @@ SITES = [
      "parking": "Street parking on Vicente St and the nearby avenues, then walk across Sunset Dunes (the old Great Highway) "
                 "to the sand."},
     {"key": "china", "n": 3, "name": "China Beach", "pin": "37°47'17.4\"N 122°29'30.3\"W", "station": "4607",
-     "tide": ("9414290", "the Golden Gate"), "sheltered": False, "photos": [],
+     "tide": ("9414290", "the Golden Gate"), "sheltered": False,
+     "photos": [("china-parking.jpg", "Parking: the lot above China Beach, photographed November 13, 2026"),
+                ("china-site.jpg", "The sampling area: the surf beside the large rock at the foot of the stairs, photographed December 9, 2026")],
      "parking": "A small free lot at the end of Sea Cliff Ave, above the beach; a path and stairs lead down."},
-    {"key": "aquatic", "n": 4, "name": "Aquatic Park", "pin": "37°48'25.9\"N 122°25'22.3\"W", "station": "4613",
+    {"key": "baker", "n": 4, "name": "Baker Beach at Lobos Creek", "pin": "37°47'27.168\"N 122°29'9.384\"W", "station": "4610",
+     "tide": ("9414290", "the Golden Gate"), "sheltered": False,
+     "photos": [("baker-access.jpg", "The way in: the path down from Sea Cliff, photographed November 13, 2026"),
+                ("baker-site.jpg", "Beach context: Baker’s south end near Lobos Creek during the November 13, 2026 field visit")],
+     "parking": "The field notes describe parking near the Sea Cliff cul-de-sac and following the beach-access path through the fence opening. Follow posted parking restrictions."},
+    {"key": "aquatic", "n": 5, "name": "Aquatic Park", "pin": "37°48'25.9\"N 122°25'22.3\"W", "station": "4613",
      "tide": ("9414305", "North Point"), "sheltered": True,
      "photos": [("aquatic-1.jpg", "The way in: the ramp beside the bleachers, below Ghirardelli Square"),
                 ("aquatic-2.jpg", "The sampling spot: the cove's beach, Municipal Pier beyond")],

@@ -65,14 +65,15 @@ def test_legacy_snapshot_is_served_read_only_without_stage3():
     now = datetime.now(timezone.utc)
     snapshot = {"predictions": {"fixture": {"zones": {"ocean": .8}, "plain": {"zones": {"ocean": .7}}}}}
     row = {"generated_at": now.isoformat(), "snapshot": snapshot}
-    with patch.object(page, "_read_row", return_value=row), \
+    with patch.object(page.feed, "read", return_value=None), patch.object(page, "_read_row", return_value=row), \
          patch.object(page, "_load_engine", side_effect=AssertionError("must not compute")), \
          patch.object(page.sb, "update", side_effect=AssertionError("must not write")), \
          patch.object(page.sb, "rpc", side_effect=AssertionError("must not mutate")):
         status, _, body = page.handle_data({}, b"")
     assert status == 200
     day = json.loads(body)["predictions"]["fixture"]
-    assert day == snapshot["predictions"]["fixture"]
+    assert day["zones"] == {"ocean": .7}
+    assert snapshot["predictions"]["fixture"]["zones"] == {"ocean": .8}
     assert "stage3_zones" not in day
 
 

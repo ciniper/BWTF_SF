@@ -51,6 +51,7 @@
   .forecast-body .risk-lead{color:var(--ink);margin:0 0 6px}
   .forecast-body .by-zone{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;list-style:none;padding:0;margin:0 0 6px}
   .forecast-body .by-zone li{display:flex;justify-content:space-between;gap:8px}
+  .forecast-body .by-zone small{display:block;color:#563688}
   .forecast-body .note{margin:0;font-size:12px}
   .forecast-body a{color:var(--brand)}
   {% for l in RISK_LEVELS.levels %}.forecast-body b.lvl-{{ l.key }}{color:{{ l.color }}}
@@ -272,7 +273,7 @@
         {% if controls %}
         <div class="forecast-body" id="forecast-body" hidden>
           {% if board.risk_lead %}<p class="risk-lead">{{ board.risk_lead }}</p>{% else %}<p class="risk-lead">Forecast currently unavailable.</p>{% endif %}
-          <ul class="by-zone">{% for z in board.zones if z.risk is not none %}<li><span>{{ z.label }}</span><b class="lvl-{{ z.level }}">{{ z.risk }}%</b></li>{% endfor %}</ul>
+          <ul class="by-zone">{% for z in board.zones if z.risk is not none %}<li><span>{{ z.label }}{% if z.risk_note %}<small>{{ z.risk_note }}</small>{% endif %}</span><b class="lvl-{{ z.level }}">{{ z.risk }}%</b></li>{% endfor %}</ul>
           <p class="note">Experimental beach risk scores from <a href="/forecast">combined sewer discharges and lingering effects</a>. Other bacteria sources are out of scope.</p>
         </div>
         {% endif %}
@@ -285,7 +286,7 @@
         <div id="today-map" role="region" aria-label="Map of the city's beach monitoring stations, colored by the city's posted status"></div>
         <button type="button" class="map-reset" id="map-reset" hidden>Whole city</button>
       </div>
-        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No warning</span><span><i class="status-dot posted"></i>Warning posted</span><span><i class="status-dot discharge"></i>Sewage discharge</span><span><i class="status-dot unknown"></i>No data</span></div></div></div>
+        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No warning</span><span><i class="status-dot posted"></i>Warning posted</span><span><i class="status-dot discharge"></i>Discharge advisory</span><span><i class="status-dot unknown"></i>No data</span></div></div></div>
       </div>
       </div>
     </div>
@@ -298,7 +299,7 @@
             <ul role="list">
               <li><i class="status-dot safe" aria-hidden="true"></i><span><b>No warning (green):</b> SFPUC’s green status indicates that the last reported water quality result met California’s bacteria standards for water contact recreation. Since testing is not every day, this does not necessarily mean the water is currently clean.</span></li>
               <li><i class="status-dot posted" aria-hidden="true"></i><span><b>Warning posted (orange):</b> SFPUC can post a warning after detecting elevated bacteria within the past 24 hours or after a recent combined sewer discharge.</span></li>
-              <li><i class="status-dot discharge" aria-hidden="true"></i><span><b>Sewage discharge (red):</b> SFPUC flags a combined sewer discharge within the previous 24 to 72 hours.</span></li>
+              <li><i class="status-dot discharge" aria-hidden="true"></i><span><b>Discharge advisory (red):</b> SFPUC has posted a discharge advisory. A sign can remain up after a discharge ends.</span></li>
               <li><i class="status-dot unknown" aria-hidden="true"></i><span><b>No data (gray):</b> We have no usable current status for the station. SFPUC marks locations without data as not sampled or not routinely sampled. Tap a gray dot to see the latest available lab results and their collection date; use the arrows to browse older samples. An older result does not change today’s map color.</span></li>
             </ul>
             <p><a href="https://webapps.sfpuc.org/sapps/beachesandbay.html">See SFPUC’s official map and legend</a>.</p>
@@ -414,9 +415,22 @@ function followZoomLimits() {
 // browser have it, and a phone scrolls the page even when the swipe starts on the map. A pinch still zooms in, a tap still
 // opens a station, and once zoomed in the map drags again (Chase, 2026-11-08).
 function dragOnlyZoomedIn() { if (MAP.getZoom() > MAP.getMinZoom()) MAP.dragging.enable(); else MAP.dragging.disable(); }
-function fitAll(animate = true) { const v = cityView(); if (v) MAP.setView(v.center, v.zoom, {animate}); }
-function focusZone(key) {
+function fitAll(animate = true) {
+  const v = cityView(); if (!v) return;
+  // Clamp the initial view to the fractional phone minimum before Leaflet snaps it.
+  // Otherwise setMinZoom starts a second zoom that can swallow the linked zone.
+  if (!animate) MAP.options.minZoom = v.zoom;
+  MAP.setView(v.center, v.zoom, {animate});
+}
+function focusZone(key, {initial = false} = {}) {
   ACTIVE = ACTIVE === key ? null : key;
+  if (!initial) {
+    // Keep the five-minute refresh on the view the reader chose.
+    const url = new URL(location.href);
+    if (ACTIVE) url.searchParams.set("zone", ACTIVE);
+    else url.searchParams.delete("zone");
+    history.replaceState(history.state, "", url);
+  }
   document.querySelectorAll(".zone").forEach(b => { const on = b.dataset.zone === ACTIVE; b.classList.toggle("focus", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   document.getElementById("zones").classList.toggle("has-focus", !!ACTIVE);   // the others dim while one is chosen
   // only the chosen zone's stations stay on the map (Chase, 2026-09-29: "if you click a zone, it only shows those sites"); re-added in rank order
@@ -427,7 +441,7 @@ function focusZone(key) {
   refreshLabels();
   if (!ACTIVE) return fitAll();
   const z = zoneView(ACTIVE);
-  MAP.setView(z.center, z.zoom);
+  MAP.setView(z.center, z.zoom, {animate: !initial});
 }
 // the chips stay hidden until a zone is chosen, then show that zone's stations and Surfrider sites (Chase, 2026-09-29)
 function filterSites() { const box = document.getElementById("zone-sites"); if (box) box.hidden = !ACTIVE; document.querySelectorAll("#zone-sites .site").forEach(c => { c.hidden = (!c.classList.contains("bwtf") && !CITY_ON) || (!!ACTIVE && c.dataset.zone !== ACTIVE); }); }
@@ -480,9 +494,29 @@ function initMap() {
   // Roboto arrives after the first labels are placed (the page asks for it with display=swap), and the labels were measured in
   // the fallback font: placed again once it is in, so the first view matches every later one (Chase, 2026-11-14)
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => refreshLabels());
-  document.getElementById("zones").addEventListener("click", e => { const b = e.target.closest(".zone"); if (b) focusZone(b.dataset.zone); });
+  document.getElementById("zones").addEventListener("click", e => {
+    const tile = e.target.closest(".zone");
+    if (!tile) return;
+    focusZone(tile.dataset.zone);
+    if (ACTIVE && window.matchMedia("(max-width: 980px)").matches) {
+      revealZoneMap(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+    }
+  });
   document.getElementById("map-reset").addEventListener("click", () => focusZone(ACTIVE));
   initLayers();
+  // Only position fresh links. Leave reloads and history navigation to browser scroll restoration.
+  if (ACTIVE && performance.getEntriesByType("navigation")[0]?.type === "navigate" && !window.scrollY) {
+    revealZoneMap("instant");
+  }
+}
+function revealZoneMap(behavior) {
+  const map = MAP.getContainer().getBoundingClientRect();
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  if (map.bottom <= height) return;
+  // Keep the tiles above the map when possible. Never pull someone back up the page.
+  const zones = document.getElementById("zones").getBoundingClientRect();
+  const offset = Math.min(map.top - 20, Math.max(zones.top - 20, map.bottom - height + 20));
+  if (offset > 0) window.scrollBy({top: offset, behavior});
 }
 // ── Layers (the /today page only; Main has no #layers strip) ───────────────────────────────
 // Each chip fetches its data once, draws a Leaflet group, and adds itself to the legend. Risk view and
@@ -782,7 +816,7 @@ function renderLegend() {
     rows.push(row("City", [
       item("status-dot", "safe", REPLAY_OFFSET ? "Not posted" : "No warning"),
       item("status-dot", "posted", "Warning posted"),
-      item("status-dot", "discharge", "Sewage discharge"),
+      item("status-dot", "discharge", "Discharge advisory"),
       item("status-dot", "unknown", REPLAY_OFFSET ? "Not recorded" : "No data"),
     ]));
   }
@@ -844,11 +878,11 @@ function applyReplay() {
     if (RANK_ST[zw] > RANK_ST[worst]) worst = zw;
     if (!t) continue;
     t.b.className = "zone " + zw + (t.b.classList.contains("focus") ? " focus" : "");
-    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Sewage discharge" : zw === "posted" ? (zc.posted + " beach" + (zc.posted > 1 ? "es" : "") + " posted") : zw === "safe" ? "Not posted" : "Not recorded");
+    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Discharge advisory" : zw === "posted" ? (zc.posted + " beach" + (zc.posted > 1 ? "es" : "") + " posted") : zw === "safe" ? "Not posted" : "Not recorded");
   }
   const n = w => w + " beach" + (w > 1 ? "es" : "");
   const parts = [];
-  if (counts.discharge) parts.push('<em class="discharge">Sewage discharge at ' + n(counts.discharge) + ".</em>");
+  if (counts.discharge) parts.push('<em class="discharge">Discharge advisory at ' + n(counts.discharge) + ".</em>");
   if (counts.posted) parts.push('<em class="posted">' + n(counts.posted) + (counts.posted > 1 ? " were" : " was") + " posted for bacteria.</em>");
   if (!counts.discharge && !counts.posted) parts.push(counts.safe ? '<em class="good">No beach was posted</em> on the city\'s map.' : "Nothing recorded for this day.");
   else if (counts.safe) parts.push(counts.safe + " other" + (counts.safe > 1 ? "s were" : " was") + " not posted.");
@@ -857,7 +891,7 @@ function applyReplay() {
   board.querySelector(".eyebrow").innerHTML = "Replay · " + esc(fmtDay(day)) + " · SFPUC's map at its last check that day";
   $("today-h").innerHTML = parts.join(" ");
   refreshLabels();   // a replayed day's posted labels replace the plain names they cover
-  const lead = boardLead(); if (lead) lead.innerHTML = "What the city's map showed at its last check on " + esc(fmtDay(day)) + ": posted, discharging, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " not recorded that day" : "") + ". Tap Today for the live board.";
+  const lead = boardLead(); if (lead) lead.innerHTML = "What the city's map showed at its last check on " + esc(fmtDay(day)) + ": a posting, a discharge advisory, or neither" + (counts.unknown ? " · " + counts.unknown + " station" + (counts.unknown > 1 ? "s" : "") + " not recorded that day" : "") + ". Tap Today for the live board.";
   renderLegend();
 }
 async function fetchJSON(url) { const r = await fetch(url); const j = await r.json(); if (j.ok === false) throw new Error(j.error || "no data"); return j; }
@@ -943,7 +977,7 @@ async function setLayer(key, on, btn) {
 }
 // The day strip: one button per day from the oldest recorded day to Today (offset 0, at the right)
 const dayWorst = day => { let w = "unknown"; for (const z of ZONES) for (const st of z.stations) { const c = day ? (REPLAY.stations[st.source] || {})[day] : st.status; if (c && (w === "unknown" || RANK_ST[c] > RANK_ST[w])) w = c; } return w; };
-const DAY_SAYS = {discharge: "sewage discharge", posted: "a beach posted", safe: "no beach posted", caution: "no beach posted", unknown: "not recorded"};
+const DAY_SAYS = {discharge: "discharge advisory", posted: "a beach posted", safe: "no beach posted", caution: "no beach posted", unknown: "not recorded"};
 function setReplay(offset) {
   const strip = $("day-strip"), riskBtn = document.querySelector('.layer[data-layer="risk"]');
   const max = Math.max(0, strip.children.length - 1);
@@ -1013,6 +1047,9 @@ function initLayers() {
   tog.addEventListener("click", () => openLayers(!fold.classList.contains("open")));
   new MutationObserver(count).observe(fold, {subtree: true, attributes: true, attributeFilter: ["class"]});
   const q = new URLSearchParams(location.search), want = new Set((q.get("layers") || "").split(",").filter(Boolean));
+  // Alert links such as /today?zone=east open the same view as a zone tile.
+  const zone = q.get("zone");
+  if (zone && Object.hasOwn(MARKERS, zone)) focusZone(zone, {initial: true});
   if (q.get("surfrider") === "1") want.add("bwtf");        // Surfrider is off by default (Chase, 2026-09-30); ?layers=bwtf or ?surfrider=1 turns it on
   if (q.get("city") === "0" && city) { city.checked = false; setCity(false); }
   for (const key of want) { const btn = key === "bwtf" ? bw : document.querySelector('.layer[data-layer="' + key + '"]'); if (btn && LAYER[key]) setLayer(key, true, btn); }

@@ -9,6 +9,7 @@
   const state = {id: crypto.randomUUID(), newId: crypto.randomUUID(), location: null, photos: []};
   let map, database, dirty = false, restoring=false, gpsRequest = 0;
   let connection = {enabled: false}, csrfToken = "";
+  let connectionRequest = null;
   state.plan = null; state.submitted = null;
   const markers = new Map();
   let markerLeaders;
@@ -403,6 +404,7 @@
       row.append(detail);content.append(row);
     });
     $('save-status').textContent='';$('review-dialog').showModal();
+    loadConnection();
   });
   for (const id of ['close-review', 'back-edit']) $(id).addEventListener('click', () => $('review-dialog').close());
 
@@ -484,15 +486,36 @@
     if (!response.ok) throw new Error(body.error || 'Submission interrupted. Keep this page open and retry.');
     return body;
   }
-  async function loadConnection() {
-    try {
-      const response = await fetch('/api/record/config', {cache: 'no-store'});
-      if (!response.ok) throw new Error('Connection unavailable');
-      connection = await response.json(); csrfToken = connection.csrf;
-      $('connection-status').textContent = connection.enabled ? 'Photos go to the shared site collection in Google Drive. Notes and photo links go to its Google Sheet.' : 'Google submissions need coordinator setup. Keep your original photo and try again later.';
-      $('submit-record').disabled = !connection.enabled || !!state.submitted;
-    } catch (_) { $('connection-status').textContent = 'The collection connection is unavailable. Keep this page open and try again.'; }
+  function loadConnection() {
+    if (connectionRequest) return connectionRequest;
+    $('submit-record').disabled = true;
+    $('retry-connection').disabled = true;
+    $('review-connection-status').textContent = 'Checking the collection connection…';
+    connectionRequest = (async () => {
+      try {
+        const response = await fetch('/api/record/config', {cache: 'no-store', signal: AbortSignal.timeout(15000)});
+        if (!response.ok) throw new Error('Connection unavailable');
+        const result = await response.json();
+        if (typeof result.enabled !== 'boolean' || !result.csrf) throw new Error('Invalid configuration');
+        connection = result; csrfToken = result.csrf;
+        const message = connection.enabled ? '' : 'Submissions are not configured on this version of the site. Your photo has not been submitted. Keep it here and contact the coordinator.';
+        $('connection-status').textContent = message || 'Photos go to the shared site collection in Google Drive. Notes and photo links go to its Google Sheet.';
+        $('review-connection-status').textContent = message;
+      } catch (_) {
+        connection = {enabled: false}; csrfToken = '';
+        const message = 'Could not connect to the collection. Your photo has not been submitted. Check your connection, then retry below.';
+        $('connection-status').textContent = message;
+        $('review-connection-status').textContent = message;
+      } finally {
+        $('submit-record').disabled = !connection.enabled || !!state.submitted || submitting;
+        $('retry-connection').hidden = connection.enabled || !!state.submitted;
+        $('retry-connection').disabled = false;
+        connectionRequest = null;
+      }
+    })();
+    return connectionRequest;
   }
+  $('retry-connection').addEventListener('click', loadConnection);
   function showSubmitted() {
     dirty = false; lockPending();
     $('record-form').hidden=true; $('submission-success').hidden=false;

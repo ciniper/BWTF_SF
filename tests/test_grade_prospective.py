@@ -63,6 +63,30 @@ def test_a_first_snapshot_becomes_lead_by_zone_rows():
     assert abs(east_l2["p"] - 0.22) < 1e-12
 
 
+def test_public_policy_is_independent_of_the_original_lineup():
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+    from features.forecast import page
+
+    issue = date(2026, 12, 1)
+    snap = _snapshot(issue)
+    snap["model"].update(stage1="logit_v1", stage2="v2", weather_model="ecmwf_ifs025")
+    assert page._grading_snapshot(snap) == snap
+    snap["model"]["correction_policy"] = "live_v3"
+    snap["live_corrections"] = {"version": "live_v3", "enabled": True}
+    for enabled, policy in [(True, "live_v3"), (False, "off")]:
+        snap["live_corrections"]["enabled"] = enabled
+        with patch.object(page.sb, "rpc") as rpc:
+            assert page._record_history(snap, datetime(2026, 12, 1, 8, 5, tzinfo=timezone.utc))
+        stored = rpc.call_args.args[1]["p_snapshot"]
+        assert stored["model"]["engine"] == snap["model"]
+        assert stored["predictions"] == snap["predictions"]
+        rows = GP.snapshot_rows(str(issue), stored, "2026-12-01T08:05:00Z")
+        assert {r["corrections"] for r in rows} == {policy}
+        assert {r["model"] for r in rows} == {"ecmwf-w38-osplit-lt2-bflags"}
+    assert snap["model"]["live_corrections"] == "live_v2"
+
+
 def test_a_row_names_the_lineup_its_stamp_records():
     """Part B 36: a stamp holding its parts names the lineup that made it (the ECMWF days before 2026-09-30 are not
     ICON's set); one holding only a name from before the rename names that set's id."""

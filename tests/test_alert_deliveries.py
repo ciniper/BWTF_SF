@@ -75,9 +75,9 @@ def test_dispatch_is_008_plus_marked_blocks_and_the_posts_are_never_swallowed():
         assert "exception" not in p and "'https://api.brevo.com/v3/smtp/email'" in p
         assert "timeout_milliseconds := 15000" in p and "'bwtf-delivery-' || del_id" in p
     # the renderer stamp is the migration that last defined bwtf_render_alert, on both sides
-    latest = max(p.name[:3] for p in MIG.glob("0*.sql")
+    latest = max(p.name.split("_")[0] for p in MIG.glob("*.sql")
                  if "create or replace function public.bwtf_render_alert(" in p.read_text())
-    newest_dispatch = max((p for p in MIG.glob("0*.sql")
+    newest_dispatch = max((p for p in MIG.glob("*.sql")
                            if "create or replace function public.bwtf_dispatch_live(" in p.read_text()),
                           key=lambda p: p.name)
     assert f"renderer_ver text := '{latest}'" in _grab(newest_dispatch.read_text(), "bwtf_dispatch_live"), latest

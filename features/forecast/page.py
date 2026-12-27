@@ -32,6 +32,8 @@ from pathlib import Path
 
 from flask import render_template
 
+from features.forecast import live_policy, sample_evidence
+from features.today.feed import EXPIRE, feed
 from shared import supabase as sb
 from shared.clock import now_utc, today_pacific
 
@@ -51,8 +53,8 @@ def _load_engine():
     if _engine is not None or _engine_error is not None:
         return
     try:
-        import live_dashboard as ld  # constructs ld.LIVE = LiveData() (loads .pkl models)
-        _engine = ld
+        from features.forecast import public_engine
+        _engine = public_engine
     except Exception as exc:  # missing deps, missing models, etc.
         _engine_error = f"{type(exc).__name__}: {exc}"
 
@@ -167,6 +169,30 @@ def _forecast_date(snap: dict, now: datetime) -> str:
     return now.astimezone(_PACIFIC).strftime("%Y-%m-%d")
 
 
+def _grading_snapshot(snap: dict) -> dict:
+    """Name the model and the public correction independently for the fixed-slot export.
+
+    The historical exporter reads model.name and model.live_corrections. Its
+    legacy flat stage fields identify a trained lineup, where V3 is not a
+    fitted part. Preserve that full stamp separately, including the weather
+    source, without changing the reader cache or reinterpreting old rows.
+    """
+    stamp = snap.get("model") or {}
+    policy = stamp.get("correction_policy")
+    if not policy:
+        return snap
+    from shared import lineup
+
+    name = stamp.get("name")
+    if all(stamp.get(k) for k in ("stage1", "stage2", "weather_model", "live_corrections")):
+        name = lineup.set_id(lineup.geo_v1_lineup(stamp["stage1"], stamp["stage2"],
+                                                 stamp["weather_model"], stamp["live_corrections"]))
+    enabled = (snap.get("live_corrections") or {}).get("enabled", True)
+    return {**snap, "model": {"name": name, "live_corrections": policy if enabled else "off",
+                              "correction_policy": policy, "weather_model": stamp.get("weather_model"),
+                              "engine": stamp}}
+
+
 def _record_history(snap: dict, now: datetime) -> bool:
     """forecast_checkpoints (migrations 023, 024): the earliest snapshot in
     each Pacific slot from 00:05, 06:05, 12:05 and 18:05; slot 0 is the
@@ -174,7 +200,7 @@ def _record_history(snap: dict, now: datetime) -> bool:
     so every refresh can send. One rpc, never raises (a missing table or a
     hiccup must not fail the refresh)."""
     try:
-        clean = json.loads(json.dumps(snap, default=str))
+        clean = json.loads(json.dumps(_grading_snapshot(snap), default=str))
         sb.rpc("bwtf_record_forecast", {"p_date": _forecast_date(snap, now),
                                         "p_snapshot": clean, "p_generated_at": _iso(now)})
         return True
@@ -198,6 +224,9 @@ def _fingerprint(snap: dict) -> str:
         days[key] = {
             "zones": {k: round(float(v), 3) for k, v in (d.get("zones") or {}).items()},
             "basins": {k: round(float(v), 3) for k, v in (d.get("discharge_probs") or {}).items()},
+            "sewercast": d.get("stage3_zones"),
+            "observations": d.get("stage3_observations"),
+            "advisories": d.get("water_quality_advisories"),
             "rules": rules,
             "rain": round(float(d.get("rain_inches") or 0) / 0.05) * 0.05,
         }
@@ -250,7 +279,7 @@ def _poll_deliveries() -> int:
         return -1
 
 
-def _with_meta(snap: dict | None, generated_at: datetime | None,
+def _forecast_meta(snap: dict | None, generated_at: datetime | None,
                refreshing: bool = False, stale_note: str | None = None) -> dict:
     out = dict(snap or {"last_refresh": None, "predictions": {},
                         "beach_status": [], "error": None, "thresholds": {}})
@@ -268,6 +297,39 @@ def _with_meta(snap: dict | None, generated_at: datetime | None,
         out["forecast_expired"] = True
         out["error"] = "No forecast updated within the last four hours is available. Please try again shortly."
         out.pop("stale_note", None)
+    return out
+
+
+def cached_forecast(row):
+    """Today's score reader shares Forecast's age limit and Pacific-day policy."""
+    row = row or {}
+    out = _forecast_meta(row.get("snapshot"), _parse_ts(row.get("generated_at")))
+    return live_policy.public_snapshot(out, _utcnow(), live=True)
+
+
+def _with_meta(snap, generated_at, refreshing=False, stale_note=None):
+    # Status is a short-lived, independently refreshed observation. Never use
+    # a 30-minute weather snapshot as evidence that a sign is still posted.
+    try:
+        check = feed.read(refresh=True)
+    except Exception:
+        check = None
+    now = _utcnow()
+    out = _forecast_meta(snap, generated_at, refreshing, stale_note)
+    out = live_policy.public_snapshot(out, now, live=bool(out.get("predictions")))
+    age = now - check.checked_at if check else None
+    valid = check and timedelta(0) <= age < EXPIRE
+    out["beach_status"] = live_policy.beach_rows(check.stations) if valid else []
+    out["beach_checked_at"] = _iso(check.checked_at) if valid else None
+    if any(day.get("is_today") for day in out["predictions"].values()):
+        try:
+            out["lab_evidence"] = sample_evidence.read(out["beach_status"])
+        except Exception:
+            out["lab_evidence"] = {"state": "unavailable", "zones": {}}
+    remaining = EXPIRE - (_utcnow() - check.checked_at) if valid else timedelta(0)
+    if remaining <= timedelta(0):
+        out.update(beach_status=[], beach_checked_at=None)
+    out["beach_expires_in"] = max(0, remaining.total_seconds())
     return out
 
 
@@ -294,6 +356,9 @@ def _compute_and_store(row, now: datetime):
             return _json(_with_meta(fallback, stored_at,
                                     stale_note="The refresh failed; showing the last stored forecast."))
         return _json(_with_meta(snap, _engine.LIVE.last_refresh))
+
+    # Apply Stage 5 once to the raw model pair before persisting any new scores.
+    snap = live_policy.checkpoint(snap, now, previous=stored_snap)
 
     # The production host is the only writer — of the cache row AND of every
     # side job below. The request handlers already keep other hosts out, but a
@@ -344,6 +409,17 @@ def _unavailable_html() -> str:
 </div></body></html>"""
 
 
+def _live_comparison(served: str):
+    """Only display the offline study with its matching model and policy."""
+    try:
+        study = json.loads((_FORECAST_ROOT / "data/models/live_comparison.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if study.get("model") == served and study.get("policy") == live_policy.VERSION:
+        return study
+    return None
+
+
 def _render_page() -> str:
     _load_engine()
     if _engine is None and _read_row() is None:
@@ -353,9 +429,12 @@ def _render_page() -> str:
     # engine's HTML_TEMPLATE with the /forecast/api namespacing + back-to-dashboard
     # button baked in); live_dashboard.py is left untouched. Predictions load
     # client-side via the /forecast/api/* endpoints.
+    served = _served_name()
     return render_template(
         "forecast/page.html",
-        served_name=_served_name(),
+        served_name=served,
+        comparison=_live_comparison(served),
+        correction_policy=live_policy.VERSION,
         min_date="2016-03-19",   # Poo Bot archive floor (discharges + samples); DataSF bacteria from 2020-07-27
         max_date=today,
         default_date=today,

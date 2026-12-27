@@ -545,3 +545,30 @@ e.g. `alerts@<domain>`; the site can move to the same domain later
 
 Do not put the sender key or ping URLs in the repo; `alert_from_email` is
 plain config and fine to mention.
+
+### BWTF-16 — V3 Grouped email
+
+The live PostgreSQL dispatcher uses `bwtf_render_grouped_alert` for both new and
+ongoing sites. The five-argument `bwtf_render_alert` RPC remains available to
+senders with new transitions only. The Python simulator uses the local port.
+
+- Run `db/scripts/test_alerts_frequency.mjs` as described at the top of the file.
+  Its PostgreSQL instance writes to an in-memory outbox. It checks the SQL
+  against the local port and exercises the real dispatcher's recipient filtering.
+- For a no-send rehearsal on staging, confirm the watcher is off. Run
+  `db/migrations/20261225025430_grouped_alert_email.sql` **without the final
+  commit** and then `db/scripts/preview_grouped_alert.sql` in the same transaction.
+  End with `rollback;`. Expect eight new sites, five ongoing, eight thumbnails
+  and thirteen zone links. The fixture uses a placeholder unsubscribe token.
+  Calling the dispatcher with simulated events can still send mail.
+- For an approved rollout, save the installed definitions of the five-argument
+  renderer and three-argument dispatcher with `pg_get_functiondef`. Verify the
+  alerts-frequency migration is present and no simulation is active. Coordinate
+  the Python release with the SQL migration. Committing SQL changes the next
+  live alert immediately. Run `db/scripts/test_render_parity.py` against the
+  intended environment and check the next delivery's renderer stamp
+  (`20261225025430`).
+- For an approved rollback, restore both saved functions together in one
+  transaction holding `pg_advisory_xact_lock(61720415)`, then restore the
+  previous Python release. Leave pending alerts and delivery history intact.
+  Replaying the entire historical migrations would also change unrelated state.

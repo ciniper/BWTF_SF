@@ -1,5 +1,8 @@
 # Project TODO & Roadmap
 
+- [ ] Keep the Today map in sync with the last tap during a zoom animation. Add browser tests for tapping Baker & China then Ocean Beach 110 ms apart (all six Ocean Beach stations visible) and double-tapping Baker & China (Whole city with all 20 stations visible).
+- [ ] Refit the selected Today zone when the phone rotates. Add a browser test that opens North Beaches in landscape (844 × 390), rotates to portrait (390 × 844), and verifies that North stays selected with all four stations visible.
+- [ ] Consider whether a manual refresh on Today should return to Whole city at the top of the page. Keep the selected zone and scroll position during automatic refreshes.
 - [ ] Today: combine "not sampled", "no result", and "stale result" into one display category; preserve each reason in the details.
 - [ ] Admin access: replace the shared passphrase with individual accounts and MFA in a future change (deferred by Chase, 2026-11-22).
 
