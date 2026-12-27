@@ -183,3 +183,22 @@ def test_precollector_inference_is_independent_of_later_checkpoint():
     assert states(C.sb.SupabaseError('GET feed_color_reads -> 404: PGRST205')) == expected
     assert not states(C.RequestException('temporary failure'))
     assert not states([dict(read('12:00'), observed_at='2026-11-16T12:00:00Z')])
+
+
+def test_same_display_color_survives_attribute_changes_but_not_missing_reads():
+    cases = [
+        ('cso', read('11:42', 'G', cso='active'), read('12:13', 'R', cso='active')),
+        ('posted', read('11:42', 'R'), read('12:13', 'R', posted='yes')),
+        ('safe', read('11:42', 'G'), read('12:13', None)),
+        ('not_sampled', read('11:42', 'W'), read('12:13', 'Y')),
+    ]
+    for state, left, right in cases:
+        result, track = history([left, right], [])
+        span, = [s for s in track if s['kind'] == 'observed']
+        assert span['state'] == state and span['refreshes'] == 2
+        assert [span['start'], span['end']] == result['checkpoints']
+        for middle in (read('12:00', present=False), read('12:00', 'unexpected')):
+            _, split = history([left, middle, right], [])
+            assert len([s for s in split if s.get('state') == state]) == 2
+    _, late = history([read('11:00', 'G', cso='active'), read('11:46', 'R', cso='active')], [])
+    assert len([s for s in late if s.get('state') == 'cso']) == 2

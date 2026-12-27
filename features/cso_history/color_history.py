@@ -97,8 +97,11 @@ def add_reads(by_station, reads):
             if raw is not None:
                 state = map_state(raw, effective_cso(dict(raw, stationid=sid), payload))
             prior = observations[-1] if observations else None
+            # A flag or sample attribute may change without changing the visible
+            # color. Preserve the raw checkpoints in storage, join only the display.
             if (prior and prior['source'] == 'feed_color_reads' and prior['state'] == state
-                    and prior['raw'] == raw and at - prior['last'] <= MAX_CHECK_INTERVAL):
+                    and (state in ('safe', 'not_sampled', 'posted', 'cso') or prior['raw'] == raw)
+                    and at - prior['last'] <= MAX_CHECK_INTERVAL):
                 prior['last'] = at
                 prior['refreshes'] += 1
             else:
