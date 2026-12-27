@@ -14,7 +14,7 @@ def stamp(value):
     return datetime.fromtimestamp(value * 60, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def build_coverage(first, last, now, station_ids, rows, failures, runtime, cron):
+def build_coverage(first, last, now, station_ids, rows, failures, runtime):
     """Return only exceptions. Empty snapshots and disabled jobs are not outage proof."""
     index = {(r['station_id'], r['day']): r for r in rows}
     # Skip the minute still in progress. A complete Pacific day can be 23 or 25 hours.
@@ -25,8 +25,6 @@ def build_coverage(first, last, now, station_ids, rows, failures, runtime, cron)
     start = midnight(first)
     end = min(midnight(last + timedelta(days=1)), stop)
     misses = {minute(t) for t in failures or []}
-    for gap in cron or []:
-        misses.update(range(max(start, minute(gap['start'])), min(end, minute(gap['end']))))
     live = bool(runtime)
     # A stale runtime only describes the present. Never project it onto archived days.
     if live and end == stop:
@@ -34,7 +32,8 @@ def build_coverage(first, last, now, station_ids, rows, failures, runtime, cron)
         if stop - after >= MIN_OUTAGE:
             misses.update(range(max(start, after), stop))
     intervals = []
-    for t in sorted(m for m in misses if start <= m < end):
+    # Use the padded error history to classify a run before clipping at midnight.
+    for t in sorted(m for m in misses if m < stop):
         if intervals and intervals[-1][1] == t:
             intervals[-1][1] += 1
         else:
@@ -43,8 +42,8 @@ def build_coverage(first, last, now, station_ids, rows, failures, runtime, cron)
     def issue(a, b, kind, missing):
         return dict(start=stamp(a), end=stamp(b), kind=kind, missing=missing)
 
-    common = [issue(a, b, 'outage' if b-a >= MIN_OUTAGE else 'degraded', b-a)
-              for a, b in intervals]
+    common = [issue(max(a,start), min(b,end), 'outage' if b-a >= MIN_OUTAGE else 'degraded',
+                    min(b,end)-max(a,start)) for a, b in intervals if max(a,start)<min(b,end)]
     stations = {}
     day = first
     while day <= last:
@@ -84,5 +83,5 @@ def build_coverage(first, last, now, station_ids, rows, failures, runtime, cron)
                 else:
                     history.append(item)
     return dict(common=common, stations=stations, runtime_available=live,
-                cron_available=cron is not None, errors_available=failures is not None,
+                errors_available=failures is not None,
                 threshold_minutes=MIN_OUTAGE)

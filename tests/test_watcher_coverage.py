@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from unittest.mock import patch
 
 import pytest
@@ -7,9 +7,9 @@ from features.cso_history import page
 from features.cso_history.coverage import build_coverage
 
 
-def coverage(rows, failures=(), runtime=None, cron=None, now='2026-12-25T10:00:00Z'):
+def coverage(rows, failures=(), runtime=None, now='2026-12-25T10:00:00Z'):
     d = date.fromisoformat(rows[0]['day'] if rows else '2026-12-22')
-    return build_coverage(d, d, datetime.fromisoformat(now), ['4601'], rows, failures, runtime, cron)
+    return build_coverage(d, d, datetime.fromisoformat(now), ['4601'], rows, failures, runtime)
 
 
 def saved(ticks=1440, first='2026-12-22T08:00:00Z', last='2026-12-23T07:59:00Z'):
@@ -18,7 +18,7 @@ def saved(ticks=1440, first='2026-12-22T08:00:00Z', last='2026-12-23T07:59:00Z')
 
 def test_disabled_staging_job_and_partial_copy_are_not_outages():
     with patch.object(page.sb, 'select', return_value=[{'value':'off'}]), patch.object(page.sb,'rpc') as rpc:
-        assert page._watcher_clock(None, None) == (None, None)
+        assert page._watcher_clock() is None
         rpc.assert_not_called()
     assert not coverage(saved())['stations']
     assert coverage([])['stations']['4601'][0]['kind'] == 'unknown'
@@ -42,10 +42,9 @@ def test_daily_deficit_does_not_invent_a_timed_outage():
     assert (issue['kind'], issue['missing']) == ('incomplete',33)
 
 
-def test_missed_jobs_and_failed_reads_are_deduplicated_and_timed():
-    cron = [dict(start='2026-12-22T11:01:00Z',end='2026-12-22T11:05:00Z')]
-    failures=['2026-12-22T11:04:05Z','2026-12-22T11:05:35Z','2026-12-22T11:09:05Z']
-    result = coverage(saved(1434), failures, cron=cron)
+def test_failed_reads_are_deduplicated_and_timed():
+    failures = [f'2026-12-22T11:0{m}:05Z' for m in (1,2,3,4,5,5,9)]
+    result = coverage(saved(1434), failures)
     assert not result['stations']
     assert [(r['kind'],r['missing']) for r in result['common']] == [('outage',5),('degraded',1)]
 
@@ -58,8 +57,20 @@ def test_stale_processing_only_affects_current_time_and_skips_open_minute():
     assert not coverage(saved(11,last='2026-12-22T08:10:01Z'),now=now)['stations']
 
 
-def test_optional_cron_reader_does_not_block_runtime():
-    now = datetime.now(timezone.utc)
-    with patch.object(page.sb,'select',side_effect=[[{'value':'live'}],[{'last_processed_at':'saved'}]]), \
-         patch.object(page.sb,'rpc',side_effect=page.sb.SupabaseError('not installed')):
-        assert page._watcher_clock(now,now)==('saved',None)
+def test_runtime_when_live():
+    with patch.object(page.sb,'select',side_effect=[[{'value':'live'}],[{'last_processed_at':'saved'}]]):
+        assert page._watcher_clock() == 'saved'
+
+
+def test_clipped_outage_remains_an_outage_across_midnight():
+    failures = [f'2026-12-22T07:{m}:00Z' for m in range(57,60)]
+    failures += ['2026-12-22T08:00:01Z','2026-12-22T08:01:15Z']
+    issue, = coverage(saved(), failures)['common']
+    assert issue['kind'] == 'outage' and issue['missing'] == 2
+
+
+def test_stale_midnight_warning_is_not_extended():
+    start = datetime(2026,12,23,tzinfo=page._PACIFIC)
+    row, = saved(last='2026-12-23T01:00:00Z')
+    row['status_last'] = 'posted'
+    assert page._boundary_status([row],start,start)[0] == {}

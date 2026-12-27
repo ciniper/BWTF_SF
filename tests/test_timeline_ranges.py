@@ -89,18 +89,19 @@ def test_event_dates_bound_every_layer_and_include_earlier_arrivals():
             return [{'created_at':'2026-11-01T12:00:00Z', 'transitions':[
                 {'station_id':'4601','from':'posted','to':'ok'}]}]
         if table == 'feed_station_days':
-            if 'ticks' in params['select']:
-                assert params['and'] == '(day.gte.2026-11-01,day.lte.2026-11-01)'
-                return []
-            assert params['day'] == 'in.(2026-10-31,2026-11-01)'
-            return [{'day':'2026-10-31','station_id':'4601','status_last':'posted'}]
+            assert params['and'] == '(day.gte.2026-10-31,day.lte.2026-11-01)'
+            return [{'day':'2026-10-31','station_id':'4601','status_last':'posted',
+                     'last_seen_at':'2026-11-01T06:59:00Z'}]
         if 'or' in params:
             assert 'sample_date.gte.2026-11-01,sample_date.lt.2026-11-02' in params['or']
         else:
             assert params['sample_date'] == 'in.(2026-10-30)'
         if table == 'samples':
+            if 'or' in params:
+                assert 'source.eq.refresh,first_seen_at.gte.' in params['or']
+                assert 'first_seen_at.lt.' not in params['or']
             return [{'station_id':'OCEAN#22_SL','sample_date':'2026-10-30','source':'refresh',
-                     'first_seen_at':'2026-11-01T13:00:00Z','exceeds':False}]
+                     'first_seen_at':'2026-11-03T13:00:00Z','exceeds':False}]
         return []
 
     with patch.object(P.sb,'is_configured',return_value=True), patch.object(P.sb,'select',side_effect=select), \
