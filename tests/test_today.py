@@ -141,13 +141,13 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert h.index('id="today-map"') < h.index('id="map-legend"') < h.index('<details class="colour-key">')
     assert "bwtfline" not in board
     legend = h.split('id="map-legend"')[1].split("</div>")[0]
-    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No warning", "Warning posted", "Sewage Discharge", "No data"]
+    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No Warning", "Warning Posted", "Sewage Discharge", "No Data"]
     key = h.split('<details class="colour-key">')[1].split("</details>")[0]
     assert "<summary>What the colors mean</summary>" in key and key.count("<dt>") == 2
     assert "See SFPUC’s official map and legend" in key and "recent combined sewer discharge" in key
     assert "Below 36" in key and "36 through 104" in key and "Above 104" in key
     assert "Over 7 days old (hollow)" in key and "No result (solid gray)" in key
-    assert ".board.replaying .colour-key{display:none}" in board and "All clear" not in h and '"No warning" if status == "safe"' in (ROOT / "app/landing.py").read_text()   # the tiles read "No warning", not "All clear"
+    assert ".board.replaying .colour-key{display:none}" in board and "All clear" not in h and '"No Warning" if status == "safe"' in (ROOT / "app/landing.py").read_text()   # the tiles read "No Warning", not "All clear"
     assert h.count('class="site" data-zone=') == 20 and 'id="zone-sites"' in h and 'data-sample-station=' in h and "{{" not in h        # a chip per station under the zone tiles, each opening the popover
     assert ' hidden>' in h.split('id="zone-sites"')[1][:200] and ".site-chips[hidden]{display:none}" in (ROOT / "app/static/brand.css").read_text()   # chips wait for a zone tap — and the attribute must win over the strip's display:flex
     assert 'id="tg-city" checked' in h and 'id="tg-bwtf">' in h and 'data-layer="bwtf"' not in h and h.index('id="tg-bwtf"') < h.index('data-layer="rain"')   # two source switches: city on, Surfrider off (Chase, 2026-09-30)

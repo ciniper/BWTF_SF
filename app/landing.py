@@ -370,7 +370,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     by_id = {str(getattr(st, "station_id", "")): st for st in stations}   # SFPUC id → live feed row
     # The city's colours say what SFPUC has posted, so the words do too (2026-11-08: "safe" was the one word on the board that
     # claimed the water, and the feed knows only whether a sign is up). "posted" is SFPUC's status word; the cause is not in the feed.
-    status_text = {"safe": "no warning", "posted": "warning posted", "discharge": "Sewage Discharge", "unknown": "not sampled"}
+    status_text = {"safe": "No Warning", "posted": "Warning Posted", "discharge": "Sewage Discharge", "unknown": "Not Sampled"}
     tiles, posted, discharging, n_safe, n_graded = [], [], [], 0, 0
     posted_by_zone: dict[str, list] = {}
     cso_by_zone: dict[str, list] = {}
@@ -399,8 +399,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         if z_cso:
             cso_by_zone[zk] = z_cso
         status = "discharge" if z_cso else "posted" if z_posted else "safe" if z_safe else "unknown"
-        text = ("Sewage Discharge" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
-                else "No warning" if status == "safe" else "Not sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
+        text = ("Sewage Discharge" if status == "discharge" else f"{len(z_posted)} Beach{'es' if len(z_posted) > 1 else ''} Posted" if status == "posted"
+                else "No Warning" if status == "safe" else "Not Sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
         dates = [x["sampled"] for x in sts if x["status"] != "unknown" and x["sampled"]]
         n_pending = sum(1 for x in sts if x["pending"])   # counted, so one waiting station doesn't read as the whole zone
         published_age = f"sampled {days_ago_text(datetime.strptime(max(dates), '%Y-%m-%d').date(), now.date())}" if dates else "no sample date"
@@ -636,7 +636,7 @@ def board_context(sfpuc_api=None, env_context=None, live_facts: bool = True, fac
             for zone in board["zones"]:
                 zone["status_text"] = "Unavailable"
                 for station in zone["stations"]:
-                    station["status_text"] = "status unavailable"
+                    station["status_text"] = "Status Unavailable"
     # Older injected summary-only clients are never used by the Today feed.
     summary = {}
     if sfpuc_api is not None and not stations:

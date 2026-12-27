@@ -286,7 +286,7 @@
         <div id="today-map" role="region" aria-label="Map of the city's beach monitoring stations, colored by the city's posted status"></div>
         <button type="button" class="map-reset" id="map-reset" hidden>Whole city</button>
       </div>
-        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No warning</span><span><i class="status-dot posted"></i>Warning posted</span><span><i class="status-dot discharge"></i>Sewage Discharge</span><span><i class="status-dot unknown"></i>No data</span></div></div></div>
+        <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No Warning</span><span><i class="status-dot posted"></i>Warning Posted</span><span><i class="status-dot discharge"></i>Sewage Discharge</span><span><i class="status-dot unknown"></i>No Data</span></div></div></div>
       </div>
       </div>
     </div>
@@ -297,10 +297,10 @@
           <dd>
             <p>Circles and zone borders summarize the latest status available from SFPUC. Check the station’s sample date for when the water was collected.</p>
             <ul role="list">
-              <li><i class="status-dot safe" aria-hidden="true"></i><span><b>No warning (green):</b> SFPUC’s green status indicates that the last reported water quality result met California’s bacteria standards for water contact recreation. Since testing is not every day, this does not necessarily mean the water is currently clean.</span></li>
-              <li><i class="status-dot posted" aria-hidden="true"></i><span><b>Warning posted (orange):</b> SFPUC can post a warning after detecting elevated bacteria within the past 24 hours or after a recent combined sewer discharge.</span></li>
+              <li><i class="status-dot safe" aria-hidden="true"></i><span><b>No Warning (green):</b> SFPUC’s green status indicates that the last reported water quality result met California’s bacteria standards for water contact recreation. Since testing is not every day, this does not necessarily mean the water is currently clean.</span></li>
+              <li><i class="status-dot posted" aria-hidden="true"></i><span><b>Warning Posted (orange):</b> SFPUC can post a warning after detecting elevated bacteria within the past 24 hours or after a recent combined sewer discharge.</span></li>
               <li><i class="status-dot discharge" aria-hidden="true"></i><span><b>Sewage Discharge (red):</b> SFPUC flags a combined sewer discharge within the previous 24 to 72 hours.</span></li>
-              <li><i class="status-dot unknown" aria-hidden="true"></i><span><b>No data (gray):</b> We have no usable current status for the station. SFPUC marks locations without data as not sampled or not routinely sampled. Tap a gray dot to see the latest available lab results and their collection date; use the arrows to browse older samples. An older result does not change today’s map color.</span></li>
+              <li><i class="status-dot unknown" aria-hidden="true"></i><span><b>No Data (gray):</b> We have no usable current status for the station. SFPUC marks locations without data as not sampled or not routinely sampled. Tap a gray dot to see the latest available lab results and their collection date; use the arrows to browse older samples. An older result does not change today’s map color.</span></li>
             </ul>
             <p><a href="https://webapps.sfpuc.org/sapps/beachesandbay.html">See SFPUC’s official map and legend</a>.</p>
           </dd></div>
@@ -814,10 +814,10 @@ function renderLegend() {
   const rows = [];
   if (CITY_ON) {
     rows.push(row("City", [
-      item("status-dot", "safe", REPLAY_OFFSET ? "Not posted" : "No warning"),
-      item("status-dot", "posted", "Warning posted"),
+      item("status-dot", "safe", REPLAY_OFFSET ? "Not Posted" : "No Warning"),
+      item("status-dot", "posted", "Warning Posted"),
       item("status-dot", "discharge", "Sewage Discharge"),
-      item("status-dot", "unknown", REPLAY_OFFSET ? "Not recorded" : "No data"),
+      item("status-dot", "unknown", REPLAY_OFFSET ? "Not Recorded" : "No Data"),
     ]));
   }
   const {on, data} = LAYER.bwtf;
@@ -878,7 +878,7 @@ function applyReplay() {
     if (RANK_ST[zw] > RANK_ST[worst]) worst = zw;
     if (!t) continue;
     t.b.className = "zone " + zw + (t.b.classList.contains("focus") ? " focus" : "");
-    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Sewage Discharge" : zw === "posted" ? (zc.posted + " beach" + (zc.posted > 1 ? "es" : "") + " posted") : zw === "safe" ? "Not posted" : "Not recorded");
+    t.st.innerHTML = '<i class="status-dot ' + zw + '"></i>' + (zw === "discharge" ? "Sewage Discharge" : zw === "posted" ? (zc.posted + " Beach" + (zc.posted > 1 ? "es" : "") + " Posted") : zw === "safe" ? "Not Posted" : "Not Recorded");
   }
   const n = w => w + " beach" + (w > 1 ? "es" : "");
   const parts = [];
@@ -977,7 +977,7 @@ async function setLayer(key, on, btn) {
 }
 // The day strip: one button per day from the oldest recorded day to Today (offset 0, at the right)
 const dayWorst = day => { let w = "unknown"; for (const z of ZONES) for (const st of z.stations) { const c = day ? (REPLAY.stations[st.source] || {})[day] : st.status; if (c && (w === "unknown" || RANK_ST[c] > RANK_ST[w])) w = c; } return w; };
-const DAY_SAYS = {discharge: "Sewage Discharge", posted: "a beach posted", safe: "no beach posted", caution: "no beach posted", unknown: "not recorded"};
+const DAY_SAYS = {discharge: "Sewage Discharge", posted: "A Beach Posted", safe: "No Beach Posted", caution: "No Beach Posted", unknown: "Not Recorded"};
 function setReplay(offset) {
   const strip = $("day-strip"), riskBtn = document.querySelector('.layer[data-layer="risk"]');
   const max = Math.max(0, strip.children.length - 1);

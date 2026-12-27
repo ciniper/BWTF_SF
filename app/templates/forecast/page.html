@@ -963,7 +963,7 @@ function renderBeaches(beaches) {
     const order = { cso: 0, posted: 1, safe: 2, not_sampled: 3, unknown: 4 };
     beaches = [...beaches].sort((a, b) => (order[beachStatus(a)] ?? 9) - (order[beachStatus(b)] ?? 9));
     const DOT = { cso: 'discharge', posted: 'posted', safe: 'safe', not_sampled: 'unknown', unknown: 'unknown' };
-    const STATUS = { cso: 'Sewage Discharge', posted: 'Bacteria advisory posted', safe: 'No advisory', not_sampled: 'Not routinely sampled', unknown: 'Status unavailable' };
+    const STATUS = { cso: 'Sewage Discharge', posted: 'Warning Posted', safe: 'No Warning', not_sampled: 'Not Routinely Sampled', unknown: 'No Data' };
     beaches.forEach(b => {
         const item = document.createElement(b.source ? 'button' : 'span');
         if (b.source) { item.type = 'button'; item.dataset.sampleStation = b.source; item.dataset.sampleName = b.name; item.dataset.sampleFeedDate = b.sample_date_iso || ''; item.title = 'Latest lab results'; }
@@ -976,7 +976,7 @@ function renderBeaches(beaches) {
 
 // ─── WHAT HAPPENED ──────────────────────────────────────────────────────────
 function zoneActualStatus(z) {
-    if (!z) return { cls: 'unknown', badges: [badge('muted', 'circle-dashed', 'no data')] };
+    if (!z) return { cls: 'unknown', badges: [badge('muted', 'circle-dashed', 'No Data')] };
     const b = [];
     if (z.discharge) b.push(badge('danger', 'octagon-alert', 'discharge'));
     if (z.posted) b.push(badge('warn', 'triangle-alert', 'posted'));

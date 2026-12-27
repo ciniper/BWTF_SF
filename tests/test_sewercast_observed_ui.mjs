@@ -47,7 +47,7 @@ assert.doesNotMatch(elements.detail.innerHTML, />Sewage Discharge<|100%|SFPUC fi
 assert.match(elements.detail.innerHTML, /SFPUC sewage discharge flag posted/); // facts stay visible with model-only toggle
 ctx.renderBeaches(beaches);
 assert.match(elements.beachGrid.children[0].innerHTML, /Baker Beach West.*Sewage Discharge/);
-assert.match(elements.beachGrid.children[1].innerHTML, /Baker Beach East.*Bacteria advisory posted/);
+assert.match(elements.beachGrid.children[1].innerHTML, /Baker Beach East.*Warning Posted/);
 assert.equal(beaches[0].name, 'Ocean Beach at Lincoln Way'); // don't reorder the API object
 ctx.lastLiveData.beach_status = [{name:'<script>bad</script>',zone:'baker_china',has_cso:true}];
 assert.doesNotMatch(ctx.currentDischargeBadge(day,'baker_china'), /<script>/);
