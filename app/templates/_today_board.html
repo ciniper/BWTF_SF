@@ -220,7 +220,7 @@
 {% macro map_controls() -%}
   <div class="layers" id="layers">
     <div class="ctl-group sources" role="group" aria-labelledby="lbl-sources">
-    <span class="ctl-label" id="lbl-sources">Map shows:</span>
+    <span class="ctl-label" id="lbl-sources">Map Shows:</span>
     <label class="switch" title="City Results shows SFPUC's current posting status at twenty monitoring stations"><input type="checkbox" id="tg-city" checked><span class="track"></span><span class="lbl">City Results</span></label>
     <label class="switch" title="Surfrider's latest Enterococcus result at each site the volunteers sample"><input type="checkbox" id="tg-bwtf"><span class="track"></span><span class="lbl">Surfrider Results</span></label>
     <button type="button" class="layers-toggle" id="layers-toggle" aria-expanded="false" aria-controls="layer-group">More<span class="n" id="layers-n"></span></button>
@@ -247,7 +247,7 @@
         <p class="lead"><span class="lead-text">{% if board.status_details is defined %}{% for detail in board.status_details %}<span class="status-detail {{ detail.tone }}"><strong>{{ detail.label }}</strong> {{ detail.text }}</span>{% endfor %}{% if board.posted %}<span class="posting-note">SFPUC posts warnings at beaches with bacteria levels above state standards or as a precaution.</span>{% endif %}{% else %}{{ board.lead }}{% endif %}</span>{% if city_emails %} {{ city_email_trigger() }}{% endif %}</p>
         {% if board.facts or city_emails %}<dl class="facts">
         {% set ns = namespace(has_city=false) %}
-        {% for f in board.facts %}<div><dt>{% if f.label == 'City Samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}{% if board.newest_collection == f.label %}<span class="sample-recency" title="Compares the newest collection date from each source, not every beach.">· Newest</span>{% elif board.newest_collection == 'same' %}<span class="sample-recency">· Same latest date</span>{% endif %}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
+        {% for f in board.facts %}<div><dt>{% if f.label == 'City Samples' %}{% set ns.has_city = true %}{% endif %}{{ f.label }}{% if board.newest_collection == f.label %}<span class="sample-recency" title="Compares the newest collection date from each source, not every beach.">· Newest</span>{% elif board.newest_collection == 'same' %}<span class="sample-recency">· Same Latest Date</span>{% endif %}</dt><dd>{{ f.text[:1]|upper }}{{ f.text[1:] }}</dd></div>{% endfor %}
         {% if city_emails and not ns.has_city %}<div><dt>City Samples</dt><dd>Sample dates unavailable.</dd></div>{% endif %}
         </dl>{% endif %}
         {% if board.zones %}
@@ -284,14 +284,14 @@
       <div class="map-stack">
       <div class="map-wrap">
         <div id="today-map" role="region" aria-label="Map of the city's beach monitoring stations, colored by the city's posted status"></div>
-        <button type="button" class="map-reset" id="map-reset" hidden>Whole city</button>
+        <button type="button" class="map-reset" id="map-reset" hidden>Whole City</button>
       </div>
         <div class="map-legend" id="map-legend" aria-label="Map legend"><div class="legend-row"><strong class="src">City</strong><div class="legend-items"><span><i class="status-dot safe"></i>No Warning</span><span><i class="status-dot posted"></i>Warning Posted</span><span><i class="status-dot discharge"></i>Sewage Discharge</span><span><i class="status-dot unknown"></i>No Data</span></div></div></div>
       </div>
       </div>
     </div>
     <details class="colour-key">
-      <summary>What the colors mean</summary>
+      <summary>What the Colors Mean</summary>
       <dl>
         <div><dt><i class="status-dot safe"></i> City Status</dt>
           <dd>
@@ -320,7 +320,7 @@
     </details>
     {% if sites %}
     <div class="site-chips" id="zone-sites" aria-label="The chosen zone's stations, as the city shows them, and Surfrider's sites there" hidden>
-      {% for z in board.zones %}{% for s in z.stations %}<button type="button" class="site" data-zone="{{ z.key }}" data-station="{{ s.source }}" data-sample-station="{{ s.source }}" data-sample-name="{{ s.full_name }}" data-sample-feed-date="{{ s.sampled }}" title="Latest lab results"><i class="status-dot {{ s.status }}"></i>{{ s.full_name }}<small>{{ s.sampled_text }}</small></button>{% endfor %}{% endfor %}
+      {% for z in board.zones %}{% for s in z.stations %}<button type="button" class="site" data-zone="{{ z.key }}" data-station="{{ s.source }}" data-sample-station="{{ s.source }}" data-sample-name="{{ s.full_name }}" data-sample-feed-date="{{ s.sampled }}" title="Latest Lab Results"><i class="status-dot {{ s.status }}"></i>{{ s.full_name }}<small>{{ s.sampled_text }}</small></button>{% endfor %}{% endfor %}
     </div>
     {% endif %}
   </section>

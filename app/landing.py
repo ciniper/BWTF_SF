@@ -272,7 +272,7 @@ def _forecast_risks() -> dict:
     result = {"zones": zones, "ahead": ahead}
     if today.get("water_quality_advisories"):
         result["advisories"] = {z: ("New Sewage Discharge" if today["date"] in note["dates"]
-                                    else "Lingering advisory effect")
+                                    else "Lingering Sewage Discharge Effect")
                                 for z, note in today["water_quality_advisories"].items()}
     return result
 

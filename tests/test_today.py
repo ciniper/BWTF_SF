@@ -130,7 +130,7 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert 'id="today-map"' in h and 'id="zones"' in h and 'id="layers"' in h and 'id="tg-bwtf"' in h and 'data-layer="replay"' in h and 'id="day-strip"' in h and 'type="range"' not in h and "/api/today/" in h
     assert h.index('class="board') < h.index('id="zones"') < h.index('id="layers"') < h.index('id="today-map"') and 'class="extras"' not in h                                            # map sources sit after zones and immediately before the map
     # Sources and map extras stay separate; forecast and time controls belong to the board.
-    assert '<span class="ctl-label" id="lbl-sources">Map shows:</span>' in h and '>Show<' not in h and 'class="layer-note"' not in h
+    assert '<span class="ctl-label" id="lbl-sources">Map Shows:</span>' in h and '>Show<' not in h and 'class="layer-note"' not in h
     assert h.index('id="tg-bwtf"') < h.index('id="layers-toggle"') < h.index('id="layer-group"') < h.index('data-layer="rain"') < h.index('id="layer-status"')
     assert 'aria-controls="layer-group"' in h and 'aria-expanded="false"' in h.split('id="layers-toggle"')[0][-80:] + h.split('id="layers-toggle"')[1][:120]
     board = (ROOT / "app/templates/_today_board.html").read_text()
@@ -143,7 +143,7 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     legend = h.split('id="map-legend"')[1].split("</div>")[0]
     assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No Warning", "Warning Posted", "Sewage Discharge", "No Data"]
     key = h.split('<details class="colour-key">')[1].split("</details>")[0]
-    assert "<summary>What the colors mean</summary>" in key and key.count("<dt>") == 2
+    assert "<summary>What the Colors Mean</summary>" in key and key.count("<dt>") == 2
     assert "See SFPUC’s official map and legend" in key and "recent combined sewer discharge" in key
     assert ">Past Week</button>" in h and ">Today’s Forecast · Beta</button>" in h
     assert "City Status</dt>" in key and "Surfrider Samples</dt>" in key

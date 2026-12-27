@@ -119,7 +119,7 @@ def test_first_day_linger_midnight_outages_today_and_fixed_checkpoint():
         assert d["zones"]["ocean"] == d["plain"]["zones"]["ocean"] == .316
         assert d["water_quality_advisories"]["baker_china"]["dates"] == ["2026-11-24"]
         assert landing._forecast_risks()["zones"]["baker_china"] == 30
-        assert "Lingering" in landing._forecast_risks()["advisories"]["baker_china"]
+        assert "Lingering Sewage Discharge Effect" == landing._forecast_risks()["advisories"]["baker_china"]
         clock.return_value = NOW+timedelta(hours=4)
         assert not landing._forecast_risks()
     assert snap == expected
