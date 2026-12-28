@@ -26,7 +26,7 @@ create function public.test_capture_feed_colors(p jsonb,r bigint,t timestamptz) 
 `);
 const watcherBefore=await query(`select pg_get_functiondef('public.bwtf_shadow_tick()'::regprocedure) as definition`);
 const jobBefore=await query(`select * from cron.job where jobname='existing-alert-watcher'`);
-const migration=await fs.readFile('db/migrations/20261119080653_feed_color_transitions.sql','utf8');
+const migration=await fs.readFile('db/migrations/20261228195935_feed_color_transitions.sql','utf8');
 assert.ok(!/bwtf_shadow_tick|bwtf_process_payload|bwtf_log_error|watcher_runtime|watcher_config/.test(migration),'no watcher coupling');
 await db.exec(migration);
 assert.equal((await query(`select active from cron.job where jobname='bwtf-feed-color-collector'`))[0].active,false);

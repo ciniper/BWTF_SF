@@ -1,9 +1,17 @@
-# Independent 30-minute map-color collector — staging rollout
+# Independent 30-minute map-color collector — rollout
 
 This replaces the earlier, unapplied watcher-hook draft. It does **not** modify
 or call the alert watcher, its runtime/configuration, alert classification,
-dispatch, forecast refresh, or existing schedules. No production changes have
-been made. Staging has applied this migration. Use a new migration for any schema changes.
+dispatch, forecast refresh, or existing schedules. Production installed the collector on 2026-12-28 with
+both switches off. Activation requires separate approval.
+
+## Migration history
+
+The canonical file is `db/migrations/20261228195935_feed_color_transitions.sql`.
+Supabase recorded identical SQL under production version `20261228195935` and
+staging version `20261218151956`. The original repository prefix
+`20261119080653` was a draft timestamp. Both databases already have the migration.
+Do not replay it on either database. Use a new migration for any schema changes.
 
 ## How it runs
 
@@ -80,14 +88,9 @@ Tested with PGlite 0.5.16. This verifies SQL logic, not real pg_net/pg_cron
 execution or concurrent backend contention. Never run the fixture SQL on a
 hosted database: it deliberately replaces local stubs and injects failures.
 
-## Proposed rollout — only after approval
+## Activation and verification
 
-1. Review `db/migrations/20261119080653_feed_color_transitions.sql`. Confirm the
-   old watcher-hook draft was never applied; do not apply this as a replacement
-   over an already-installed older draft. Use the established migration process.
-2. Apply the migration as its single transaction. The new job and runtime remain
-   off. Confirm no existing watcher functions or schedules changed.
-3. When activation is separately authorized, enable both switches atomically:
+1. When activation is separately authorized, enable both switches atomically:
 
    ```sql
    begin;
@@ -97,7 +100,7 @@ hosted database: it deliberately replaces local stubs and injects failures.
    commit;
    ```
 
-4. After the first read and a later half-hour read, inspect using SELECT only:
+2. After the first read and a later half-hour read, inspect using SELECT only:
 
    ```sql
    select enabled, request_id, requested_at, last_attempt_at,
