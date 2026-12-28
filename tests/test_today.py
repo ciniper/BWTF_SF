@@ -67,7 +67,7 @@ def test_city_sample_summaries_ignore_gray_sites_and_keep_newest_first():
     baseline = today_board(active, now=now)
     board = today_board(active + gray, now=now)
     assert board["facts"] == baseline["facts"] == [
-        {"label": "City samples", "text": "Collected 2–7 days ago (Nov 3–8)"}]
+        {"label": "City Samples", "text": "Collected 2–7 days ago (Nov 3–8)"}]
     assert [z["meta"] for z in board["zones"]] == [z["meta"] for z in baseline["zones"]]
     sites = [s for z in board["zones"] for s in z["stations"]]
     assert any(s["status"] == "unknown" and s["sampled"] == "2026-11-01" for s in sites)
@@ -99,7 +99,7 @@ def test_surfrider_layer_grades_each_site_and_maps_it_to_the_city_beach():
     edge = T.surfrider_layer(types.SimpleNamespace(sites=[_site("Aquatic Park", 20.0, "20", datetime(2026, 9, 24, 18, 30))]), today=date(2026, 10, 1))["sites"][0]
     assert (edge["age_days"], edge["stale"]) == (7, False)   # exactly the threshold is still fresh
     board = (ROOT / "app/templates/_today_board.html").read_text()
-    assert ".bwtf-dot.stale{background:#fff;border:1.5px dashed var(--faint)" in board and '(s.stale ? " stale" : "")' in board and 'item("bwtf-dot", "stale", "Over " + data.stale_after_days + " days old")' in board
+    assert ".bwtf-dot.stale{background:#fff;border:1.5px dashed var(--faint)" in board and '(s.stale ? " stale" : "")' in board and 'item("bwtf-dot", "stale", "Over " + data.stale_after_days + " Days Old")' in board
     assert '" · " + s.age_text + " (" + s.date + ")"' in board and '" · " + s.sampled_text + " ("' in board   # ages remain on the markers
     assert [s["name"] for s in d["sites"]] == sorted(by)                                                      # stable order
     v = by["Ocean Beach at Vicente St"]
@@ -130,7 +130,7 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert 'id="today-map"' in h and 'id="zones"' in h and 'id="layers"' in h and 'id="tg-bwtf"' in h and 'data-layer="replay"' in h and 'id="day-strip"' in h and 'type="range"' not in h and "/api/today/" in h
     assert h.index('class="board') < h.index('id="zones"') < h.index('id="layers"') < h.index('id="today-map"') and 'class="extras"' not in h                                            # map sources sit after zones and immediately before the map
     # Sources and map extras stay separate; forecast and time controls belong to the board.
-    assert '<span class="ctl-label" id="lbl-sources">Map shows:</span>' in h and '>Show<' not in h and 'class="layer-note"' not in h
+    assert '<span class="ctl-label" id="lbl-sources">Map Shows:</span>' in h and '>Show<' not in h and 'class="layer-note"' not in h
     assert h.index('id="tg-bwtf"') < h.index('id="layers-toggle"') < h.index('id="layer-group"') < h.index('data-layer="rain"') < h.index('id="layer-status"')
     assert 'aria-controls="layer-group"' in h and 'aria-expanded="false"' in h.split('id="layers-toggle"')[0][-80:] + h.split('id="layers-toggle"')[1][:120]
     board = (ROOT / "app/templates/_today_board.html").read_text()
@@ -141,13 +141,17 @@ def test_today_page_is_the_board_plus_the_experimental_row_and_the_api_route_exi
     assert h.index('id="today-map"') < h.index('id="map-legend"') < h.index('<details class="colour-key">')
     assert "bwtfline" not in board
     legend = h.split('id="map-legend"')[1].split("</div>")[0]
-    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No warning", "Warning posted", "Discharge advisory", "No data"]
+    assert [t.split("</span>")[0] for t in legend.split("</i>")[1:]] == ["No Warning", "Warning Posted", "Sewage Discharge", "No Data"]
     key = h.split('<details class="colour-key">')[1].split("</details>")[0]
-    assert "<summary>What the colors mean</summary>" in key and key.count("<dt>") == 2
+    assert "<summary>What the Colors Mean</summary>" in key and key.count("<dt>") == 2
     assert "See SFPUC’s official map and legend" in key and "recent combined sewer discharge" in key
+    assert ">Past Week</button>" in h and ">Today’s Forecast · Beta</button>" in h
+    assert "City Status</dt>" in key and "Surfrider Samples</dt>" in key
+    for grade in ("Low Bacteria", "Medium Bacteria", "High Bacteria"):
+        assert f"<b>{grade} (" in key and f'"{grade}"' in board
     assert "Below 36" in key and "36 through 104" in key and "Above 104" in key
-    assert "Over 7 days old (hollow)" in key and "No result (solid gray)" in key
-    assert ".board.replaying .colour-key{display:none}" in board and "All clear" not in h and '"No warning" if status == "safe"' in (ROOT / "app/landing.py").read_text()   # the tiles read "No warning", not "All clear"
+    assert "Over 7 Days Old (hollow)" in key and "No Result (solid gray)" in key
+    assert ".board.replaying .colour-key{display:none}" in board and "All clear" not in h and '"No Warning" if status == "safe"' in (ROOT / "app/landing.py").read_text()   # the tiles read "No Warning", not "All clear"
     assert h.count('class="site" data-zone=') == 20 and 'id="zone-sites"' in h and 'data-sample-station=' in h and "{{" not in h        # a chip per station under the zone tiles, each opening the popover
     assert ' hidden>' in h.split('id="zone-sites"')[1][:200] and ".site-chips[hidden]{display:none}" in (ROOT / "app/static/brand.css").read_text()   # chips wait for a zone tap — and the attribute must win over the strip's display:flex
     assert 'id="tg-city" checked' in h and 'id="tg-bwtf">' in h and 'data-layer="bwtf"' not in h and h.index('id="tg-bwtf"') < h.index('data-layer="rain"')   # two source switches: city on, Surfrider off (Chase, 2026-09-30)
