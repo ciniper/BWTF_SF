@@ -38,7 +38,7 @@
     <div><strong>Admin preview</strong><span>Click “See latest SFPUC update” below the headline to open the latest captured City email.</span></div>
     <a href="{{ url_for('sfpuc-email-admin') }}">Back to SFPUC emails</a>
   </aside>{% endif %}
-  {% if not city_email_preview %}<p id="status-expired" role="status" hidden>Beach statuses have expired. <a href="">Refresh now</a></p>{% endif %}
+  {% if not city_email_preview %}<p id="status-expired" role="status" hidden>Beach statuses have expired. <a href="">Refresh Now</a></p>{% endif %}
   {{ board_section(board, sites=true, controls=true, city_emails=sfpuc_email_enabled()) }}
   <p class="foot-note">Statuses from SFPUC's beach map, checked every minute; modeled discharge-linked beach risk from the <a href="/forecast">Water Quality Forecast</a>; rain from NOAA's two city gauges; outfalls from SFPUC's reports to regulators; Surfrider's results from the volunteers' lab. Updated {{ generated }}.</p>
 

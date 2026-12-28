@@ -15,7 +15,7 @@ vm.runInContext(source.slice(source.indexOf('const labNames ='), source.indexOf(
   source.slice(source.indexOf('let labExpiry;'), source.indexOf('function renderLive(data)')), ctx);
 const render = () => ctx.labPanel({is_today:true}, 'ocean');
 let html = render();
-assert.match(html, /Lab results arriving.*2 elevated · 4 pending/);
+assert.match(html, /Lab Results Arriving.*2 elevated · 4 pending/);
 assert.match(html, /2026-11-19.*3:33 PM PT/);
 assert.match(html, /Lincoln.*Elevated/);
 assert.match(html, /Awaiting Total coliform/);
@@ -25,7 +25,7 @@ station.name = '<script>bad</script>';
 assert.doesNotMatch(render(), /<script>/);
 assert.match(render(), /&lt;script&gt;/);
 zone.counts = {elevated:2,below_limits:4};
-assert.match(render(), /Mixed lab results.*2 elevated · 4 below limits/);
+assert.match(render(), /Mixed Lab Results.*2 elevated · 4 below limits/);
 assert.equal(ctx.labPanel({is_today:false},'ocean'), '');
 ctx.currentMode='check';
 assert.equal(render(),'');
