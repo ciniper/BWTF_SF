@@ -56,6 +56,31 @@ class TodayFeedTests(TestCase):
     def board(self):
         return landing.board_context(fact_keys=landing.BOARD_FACTS)["board"]
 
+    def test_forecasts_share_complete_checks_and_discard_expired_fallback(self):
+        from features.forecast.public_engine import LIVE
+        from features.forecast.alternative_forecast import CandidateForecast
+        from shared import clock
+
+        self.patch(clock, "now_utc", lambda: self.clock)
+        self.patch(F, "feed", self.feed)
+        self.rows = sample(30)
+        statuses = LIVE._fetch_sfpuc()
+        assert len(statuses) == len(STATIONS)
+        self.live.assert_not_called()
+        self.rows = []
+        self.clock += F.EXPIRE
+        self.live.return_value = items(posted=True)
+        candidate = object.__new__(CandidateForecast)
+        fresh = candidate._fetch_sfpuc()
+        assert len(fresh) == len(statuses) and fresh != statuses
+        assert len(LIVE._fetch_sfpuc()) == len(STATIONS)
+        self.live.assert_called_once_with(timeout=3)
+        self.clock += F.EXPIRE
+        self.live.return_value = []
+        assert LIVE._fetch_sfpuc() == []
+        assert candidate._fetch_sfpuc() == []
+        assert self.live.call_count == 2
+
     def test_fresh_watcher_and_actual_check_time_across_midnight(self):
         self.rows = sample(179, True)
         for path in ("/", "/today", "/index.html"):

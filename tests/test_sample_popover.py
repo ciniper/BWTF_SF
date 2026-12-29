@@ -29,6 +29,12 @@ def test_forecast_beach_status_carries_the_datasf_station_id(monkeypatch=None):
         out = ld.LiveData._fetch_sfpuc(types.SimpleNamespace(_beach_status=ld.LiveData._beach_status))
     finally:
         api.SFPUCRealTimeAPI.fetch_stations = orig
+    from unittest.mock import patch
+    from features.forecast.public_engine import LIVE
+    from features.today.feed import Snapshot
+    from shared.clock import now_utc
+    with patch("features.today.feed.feed.read", return_value=Snapshot(now_utc(), feed)):
+        assert LIVE._fetch_sfpuc() == out
     assert len(out) == 20 and all(b["source"] in STATIONS for b in out)
     aq = next(b for b in out if b["name"] == "Aquatic Park")
     assert aq == {"name": "Aquatic Park", "status": "safe", "has_cso": False, "sample_date": "09/22/26",
