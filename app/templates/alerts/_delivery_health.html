@@ -1,0 +1,26 @@
+{% set h = delivery_health %}
+<section class="panel delivery-health" aria-labelledby="delivery-heading">
+    <h3 id="delivery-heading">Automatic email delivery</h3>
+    {% if not h %}
+    <p class="mute">Queue monitoring unavailable. See individual deliveries below.</p>
+    {% elif not h.batch_at %}
+    <p class="mute">No automatic email batches since queue monitoring started.</p>
+    {% else %}
+    <p class="mute">Latest batch · {{ h.batch_time }} Pacific · {{ h.intended }} intended</p>
+    <dl>
+        {% for key, label in [('queued','Queued'), ('sending','Sending'), ('retrying','Retrying'),
+                              ('accepted','Accepted'), ('delivered','Delivered'), ('failed','Failed'),
+                              ('uncertain','Unconfirmed'), ('deferred','Deferred'), ('skipped','Skipped')] %}
+        {% if h[key] or key in ('queued','retrying','accepted','delivered','failed') %}
+        <div><dt>{{ label }}</dt><dd>{{ h[key] }}</dd></div>
+        {% endif %}
+        {% endfor %}
+    </dl>
+    <p>{{ h.retried }} retried in this batch · {{ h.outstanding }} outstanding across all batches{% if h.outstanding %} · oldest {{ h.oldest_minutes }} min{% endif %}</p>
+    <p class="mute">Last 24 hours · {{ h.throttled_24h }} rate-limit responses · {{ h.review_24h }} to review</p>
+    {% if h.review_24h or h.oldest_minutes >= 3 or h.uncertain or h.failed %}
+    <p class="warning" role="status">Check delivery details below. Verify unconfirmed sends in Brevo before resending.</p>
+    {% endif %}
+    <p class="mute">Accepted emails await a delivery event. Delivery updates can take 30 minutes. Skipped emails expired or no longer matched.</p>
+    {% endif %}
+</section>
