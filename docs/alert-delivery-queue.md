@@ -17,12 +17,39 @@ place. Manual Python sends use their existing transport.
 - Only a confirmed HTTP 429 is retried. The three delays are 5, 15 and 60
   seconds, extended by provider hints. A 429 also pauses new submissions.
   Attempts retain the response code and rate-limit headers.
-- A changed subscription, inactive recipient or changed beach status can
-  cancel a queued message. The cutoff is 15 minutes after the original window
-  was due. The selected worst status during the grouping window is preserved.
-- For a timeout, missing reply after two minutes, or 5xx, the outcome is
-  unconfirmed. Verify the delivery tag in Brevo before considering any resend.
-  A successful submission is separate from a delivery event.
+- Before each attempt the worker checks the active subscription, its
+  version and destination. Real alerts keep their original worst transitions
+  separate from the ongoing beach list. If a beach changes after enqueue,
+  the worker removes only the affected entries and renders the remaining
+  alert again. If no trigger remains, it cancels the message. The cutoff is
+  15 minutes after the original window was due.
+- Test sends require the same simulation rows, kinds and recipient eligibility
+  for every beach on each attempt. Stopping, replacing or retargeting a
+  simulation cancels its queued message. Neither cancelling a simulation nor
+  changing a subscription can retract a request already handed to pg_net.
+- A request waiting in pg_net blocks further releases. After two minutes
+  Admin flags it as delayed. If a request disappears without a reply for
+  15 minutes from submission, the worker marks it unconfirmed and the minute
+  checker watches for late replies for up to six hours from submission.
+  A late success can settle the message. An expired alert cannot retry.
+- The delivery ID and attempt number identify the attempt. The pg_net request
+  number can repeat after recovery. The collector checks the server start,
+  WAL replay position and reply timestamp before matching a response. A
+  restart leaves unresolved attempts unconfirmed. A timeout, 5xx or unexpected
+  success response without a valid 201 and message ID also requires review.
+  No ambiguous response causes an automatic resend.
+
+## Admin review
+
+The **Needs attention** list includes recent automatic email failures,
+unconfirmed outcomes, expired messages and overdue requests independently
+of the twelve recent log entries. Follow a message link to the archive and
+check the delivery tag in Brevo before considering a resend. A queued request
+can still be sent by pg_net. Never manually resend a pending request.
+
+The event monitor reads candidates in pages of 500 by delivery ID. It
+processes unresolved delivery outcomes before open tracking. Provider
+acceptance and a confirmed delivery event are separate counts.
 
 ## Rehearsal without email
 
@@ -38,7 +65,7 @@ node db/scripts/test_alert_delivery_queue.mjs --staging-sql
 The second command prints SQL only. For an isolated staging rehearsal, review
 the generated SQL and run it as one transaction on the data-less staging
 branch. It copies table definitions with LIKE, creates temporary functions
-and a temporary view, substitutes a local scheduler and HTTP recorder, and
+and temporary views, substitutes a local scheduler and HTTP recorder, and
 ends with ROLLBACK. The clock advances synthetically. No real network, cron
 jobs or subscriber data are needed. Verify the shared subscriber, delivery,
 pending and alert log counts and the watcher setting and job list before
@@ -47,10 +74,12 @@ and after. Do not run the migration itself as a test.
 The hosted rehearsal covered groups of 19, 50, 100 and 500, nine rejections
 and recoveries in a group of 19, rate-limit exhaustion, provider delays,
 transaction aborts, repeated worker calls, missing credentials, opt-outs,
-changed selections and conditions, stale alerts and legacy failures.
-The Admin summary was checked against synthetic responses. Local tests in
-`tests/test_alert_delivery_health.py` cover the rendered panel and archive
-status handling.
+changed selections and conditions, stale alerts and legacy failures. Additional
+cases cover pruning individual beaches, replaced simulations, delayed replies,
+request number reuse and an unconfirmed row outside the 12 recent logs.
+The 501-row monitoring fixture tests the cursor and review counts. Local tests
+in `tests/test_alert_delivery_health.py` check the rendered panel, archive
+status, pagination and update order with mocked provider events.
 
 ## Native scheduler and HTTP regression test
 

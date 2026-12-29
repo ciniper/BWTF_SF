@@ -156,6 +156,21 @@ def select_status(params: dict, extra: str = "") -> list[dict]:
         return sb.select("alert_deliveries", {**params, "select": extra + delivery_columns().split(",send_state")[0]})
 
 
+def _delivery_pages(table: str, params: dict) -> list[dict]:
+    """Read narrow rows by stable ID, without losing later rows to the REST limit."""
+    rows = []
+    page_size = 500
+    query = {**params, "order": "id.asc", "limit": str(page_size)}
+    while True:
+        page = sb.select(table, query)
+        if rows and page and int(page[0]["id"]) <= int(rows[-1]["id"]):
+            raise RuntimeError("Delivery cursor did not advance")
+        rows.extend(page)
+        if len(page) < page_size:
+            return rows
+        query = {**query, "id": f"gt.{page[-1]['id']}"}
+
+
 def delivery_health(now: datetime | None = None) -> dict | None:
     """Latest real automatic email batch, independent of the 12-event detail limit."""
     try:
@@ -165,9 +180,20 @@ def delivery_health(now: datetime | None = None) -> dict | None:
     if not rows:
         return None
     health = rows[0]
+    issues = []
+    if health.get("review_24h"):
+        try:
+            rows = _delivery_pages("alert_delivery_review", {"select": "*"})
+            for row in reversed(rows):
+                detail = ("Delayed response — still waiting, do not resend"
+                          if row.get("send_state") == "sending" else status_of(row, now)[1])
+                issues.append({**row, "detail": detail, "when": _pacific(row.get("sent_at"))})
+        except Exception:
+            # Keep aggregate health visible even if the details query fails.
+            issues = None
     oldest = _parse_ts(health.get("oldest"))
     age = (now or datetime.now(timezone.utc)) - oldest if oldest else timedelta()
-    return {**health, "batch_time": _pacific(health.get("batch_at")),
+    return {**health, "issues": issues, "batch_time": _pacific(health.get("batch_at")),
             "oldest_minutes": max(0, int(age.total_seconds() // 60))}
 
 
@@ -408,11 +434,14 @@ def poll_brevo(now: datetime | None = None, days: int = POLL_DAYS, dry_run: bool
     ``dry_run`` returns the patches instead of writing them."""
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days)).isoformat()
-    rows = sb.select("alert_deliveries", {
+    rows = _delivery_pages("alert_deliveries", {
         "select": "id,message_id,delivery_state,sent_at,opened_at",
         "message_id": "not.is.null", "sent_at": f"gte.{since}",
         "or": "(delivery_state.is.null,delivery_state.in.(deferred,soft_bounce),opened_at.is.null)",
-        "order": "id.asc", "limit": "500"})
+    })
+    # Resolve deliveries and bounces before updating optional open tracking.
+    # Fetch all IDs first so writes cannot shift later pages.
+    rows.sort(key=lambda row: row.get("delivery_state") not in (None, "deferred", "soft_bounce"))
     if not rows:
         return {"candidates": 0, "updated": 0, "events": 0, "states": {}}
     key = brevo_key()
