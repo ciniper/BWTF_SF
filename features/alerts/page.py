@@ -538,8 +538,10 @@ class AlertsRoutes:
         # Deliveries panel (015): what each subscriber was sent and whether Brevo
         # took it. The table may not exist yet, or Supabase may be down — then
         # the panel says so and the rest of the page renders as before.
+        delivery_health = None
         try:
             from features.alerts import deliveries as _deliveries
+            delivery_health = _deliveries.delivery_health()
             deliveries_html = _deliveries.render_section(_deliveries.fetch_recent())
         except Exception as e:
             from html import escape as _esc
@@ -565,6 +567,7 @@ class AlertsRoutes:
             alerts_html=alerts_html,
             feed_date_html=feed_date_html,
             deliveries_html=deliveries_html,
+            delivery_health=delivery_health,
         )
     
     def _generate_station_card(self, station, status_type, is_simulated=False, lab_result=None):

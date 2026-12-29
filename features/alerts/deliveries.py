@@ -7,7 +7,7 @@ Two sides:
   * write — ``sends_to_deliveries`` / ``record_manual`` for the Python manual
     dispatch (the /alerts send button), which sees Brevo's reply synchronously
     and stores a complete row at once. The pg dispatcher writes its own rows
-    inside ``bwtf_dispatch_live``; ``bwtf_check_deliveries`` fills in the reply.
+    inside ``bwtf_dispatch_live``. The sender collects each attempt separately.
 
 States (``status_of``):
   pending   — sent, no reply read yet, younger than PENDING_MINUTES
@@ -55,7 +55,8 @@ _BOUNCING = ("bounced", "blocked", "spam")
 
 _EVENT_LABEL = {"posted": "bacteria posting", "cso": "CSO discharge",
                 "manual_dispatch": "manual send", "cleared": "cleared"}
-_STATE_CLASS = {"accepted": "ok", "delivered": "ok", "pending": "wait", "deferred": "wait",
+_STATE_CLASS = {"queued": "wait", "retrying": "wait", "expired": "bad", "cancelled": "unk",
+                "accepted": "ok", "delivered": "ok", "pending": "wait", "deferred": "wait",
                 "unknown": "unk", "failed": "bad", "bounced": "bad", "blocked": "bad", "spam": "bad"}
 
 
@@ -103,6 +104,15 @@ def status_of(row: dict, now: datetime | None = None) -> tuple[str, str]:
             return state, f"{state}{tail}"
         return "failed", f"{state}{tail}"
 
+    send = row.get("send_state")
+    if send == "queued":
+        return "queued", "waiting to send"
+    if send == "sending":
+        return "pending", "waiting for Brevo's reply"
+    if send == "retrying":
+        return "retrying", f"HTTP 429 · next attempt no earlier than {_pacific(row.get('next_attempt_at'))}"
+    if send in ("unknown", "cancelled", "expired", "failed"):
+        return send, row.get("error") or send
     http = row.get("http_status")
     if http is not None:
         if 200 <= int(http) < 300:
@@ -131,6 +141,36 @@ def summarize(rows: list[dict], now: datetime | None = None) -> dict:
 
 # ── read side ────────────────────────────────────────────────────────────────
 
+def delivery_columns() -> str:
+    return ("recipient,http_status,checked_at,error,delivery_state,delivery_at,sent_at,opened_at,"
+            "send_state,attempt_count,next_attempt_at,queued_at")
+
+
+def select_status(params: dict, extra: str = "") -> list[dict]:
+    """Support a staged rollout or rollback against the previous schema."""
+    try:
+        return sb.select("alert_deliveries", {**params, "select": extra + delivery_columns()})
+    except sb.SupabaseError as exc:
+        if not any(code in str(exc) for code in ("42703", "PGRST204")):
+            raise
+        return sb.select("alert_deliveries", {**params, "select": extra + delivery_columns().split(",send_state")[0]})
+
+
+def delivery_health(now: datetime | None = None) -> dict | None:
+    """Latest real automatic email batch, independent of the 12-event detail limit."""
+    try:
+        rows = sb.select("alert_delivery_health", {"select": "*", "limit": "1"})
+    except Exception:
+        return None
+    if not rows:
+        return None
+    health = rows[0]
+    oldest = _parse_ts(health.get("oldest"))
+    age = (now or datetime.now(timezone.utc)) - oldest if oldest else timedelta()
+    return {**health, "batch_time": _pacific(health.get("batch_at")),
+            "oldest_minutes": max(0, int(age.total_seconds() // 60))}
+
+
 def fetch_recent(limit: int = RECENT_EVENTS, now: datetime | None = None) -> dict:
     """The last ``limit`` alert events that reached anyone, each with its
     delivery rows, plus a SUMMARY_DAYS tally. Raises on Supabase errors — the
@@ -145,8 +185,7 @@ def fetch_recent(limit: int = RECENT_EVENTS, now: datetime | None = None) -> dic
     since = (now - timedelta(hours=UNLINKED_HOURS)).isoformat()
     unlinked = sb.select("alert_deliveries", {
         "select": "*", "alert_log_id": "is.null", "sent_at": f"gte.{since}", "order": "id.asc"})
-    tally_rows = sb.select("alert_deliveries", {
-        "select": "recipient,http_status,checked_at,error,delivery_state,delivery_at,sent_at,opened_at",
+    tally_rows = select_status({
         "sent_at": f"gte.{(now - timedelta(days=SUMMARY_DAYS)).isoformat()}"})
 
     by_log: dict = {}
@@ -200,7 +239,7 @@ def _event_block(ev: dict, now: datetime, open_: bool) -> str:
         kind = "messages not linked to an alert"
     stations = ", ".join(log.get("station_names") or [])
     tally = summarize(rows, now)
-    chips = "".join(_chip(s, f"{tally[s]} {s}") for s in ("accepted", "delivered", "pending", "unknown", "failed", "bounced") if tally.get(s))
+    chips = "".join(_chip(s, f"{tally[s]} {s}") for s in ("queued", "retrying", "accepted", "delivered", "pending", "unknown", "failed", "bounced", "expired", "cancelled") if tally.get(s))
     head = (f"<span class='dwhen'>{html.escape(_pacific(log.get('created_at')))}</span> "
             f"<span class='dkind'>{html.escape(kind)}</span>"
             + (f" <span class='dsites'>{html.escape(stations)}</span>" if stations else "")
@@ -214,6 +253,8 @@ def _event_block(ev: dict, now: datetime, open_: bool) -> str:
         trs = []
         for d in rows:
             state, detail = status_of(d, now)
+            if d.get("attempt_count"):
+                detail += f" · {d['attempt_count']} of 4 attempts"
             if d.get("opened_at"):
                 detail += f" · opened {_pacific(d['opened_at'])}"
             trs.append("<tr>"
@@ -225,7 +266,7 @@ def _event_block(ev: dict, now: datetime, open_: bool) -> str:
                        f"<td>{_message_details(d)}</td>"
                        "</tr>")
         body = ("<table class='dtable'><thead><tr><th>To</th><th>Channel</th><th>Status</th>"
-                "<th>Subject</th><th>Sent</th><th></th></tr></thead><tbody>" + "".join(trs) + "</tbody></table>")
+                "<th>Subject</th><th>Recorded</th><th></th></tr></thead><tbody>" + "".join(trs) + "</tbody></table>")
     return f"<details class='devent'{' open' if open_ else ''}><summary>{head}</summary>{body}</details>"
 
 
@@ -235,7 +276,7 @@ def render_section(data: dict, now: datetime | None = None) -> str:
     s = data.get("summary") or {}
     days = data.get("days", SUMMARY_DAYS)
     parts = [f"{s.get('messages', 0)} message{'s' if s.get('messages', 0) != 1 else ''}"]
-    for key in ("accepted", "delivered", "opened", "pending", "unknown", "failed", "bounced"):
+    for key in ("queued", "retrying", "accepted", "delivered", "opened", "pending", "unknown", "failed", "bounced", "expired", "cancelled"):
         if s.get(key):
             parts.append(f"{s[key]} {key}")
     line = f"<p class='dsummary'>Last {days} days: {' · '.join(parts)}.</p>"
