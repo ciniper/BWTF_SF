@@ -141,7 +141,7 @@ begin
   perform pg_temp.fixture(1);
   for i in 1..4 loop
     assert bwtf_send_alerts()=1;
-    perform pg_temp.respond(429,case when i=1 then '{"retry-after":"12"}'::jsonb else '{}' end);
+    perform pg_temp.respond(429,case when i=1 then '{"Retry-After":"12"}'::jsonb else '{}' end);
     assert bwtf_send_alerts()=0;
     perform pg_temp.advance((array[12,15,60,100])[i]-1);
     assert bwtf_send_alerts()=0;
@@ -150,6 +150,7 @@ begin
   assert bwtf_send_alerts()=0;
   assert (select failed=1 and review_24h=1 from alert_delivery_health);
   assert (select count(*)=4 from pg_temp.requests);
+  assert (select retry_after='12' from alert_delivery_attempts where attempt=1);
   assert bwtf_retry_delay('Fri, 01 Jan 2027 00:00:30 GMT','2027-01-01 00:00Z')=interval '30 seconds';
 
   perform pg_temp.fixture(5);
