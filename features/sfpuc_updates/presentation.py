@@ -102,6 +102,7 @@ def fetch_image(url):
 
 _MARKER = re.compile(r"^\s*(?:-{3,}\s*(?:Forwarded message|Original Message)\s*-{3,}|Begin forwarded message:)\s*$", re.I)
 _HEADER = re.compile(r"^(From|Date|Sent|Subject|To|Cc|Bcc|Reply-To):", re.I)
+_FORWARD_PREFIX = re.compile(r"^(?:\s*fw(?:d)?\s*:\s*)+", re.I)
 
 
 def _unquote(line, depth):
@@ -110,8 +111,24 @@ def _unquote(line, depth):
     return line
 
 
+def _subject_end(lines, start, limit, title):
+    """Accept unindented Gmail wraps only when they reconstruct the outer title."""
+    subject = lines[start].partition(":")[2].strip()
+    for index in range(start + 1, limit):
+        if not title.startswith(subject + " "):
+            break
+        continuation = lines[index].strip()
+        if not continuation or _HEADER.match(continuation):
+            break
+        subject += " " + continuation
+        if subject == title:
+            return index
+    return start
+
+
 def clean_forward(title, body):
     """Remove confirmed forwarding envelopes, never guess where a bulletin ends."""
+    original_title = _FORWARD_PREFIX.sub("", title).strip()
     cleaned, removed = body, 0
     for _ in range(5):
         original_lines = cleaned.splitlines()
@@ -125,11 +142,15 @@ def clean_forward(title, body):
             # contain greater-than thresholds or intentional quoted passages.
             lines = [_unquote(value, depth) for value in original_lines]
             fields, end = set(), start + 1
-            while end < min(len(lines), start + 40):
+            limit = min(len(lines), start + 40)
+            while end < limit:
                 current = lines[end]
                 header = _HEADER.match(current)
                 if header:
-                    fields.add(header[1].lower())
+                    name = header[1].lower()
+                    fields.add(name)
+                    if name == "subject":
+                        end = _subject_end(lines, end, limit, original_title)
                 elif not current.strip():
                     if end + 1 < len(lines) and _HEADER.match(lines[end + 1]):
                         end += 1
@@ -147,5 +168,5 @@ def clean_forward(title, body):
         if not found:
             break
     if removed:
-        title = re.sub(r"^(?:\s*fw(?:d)?\s*:\s*)+", "", title, flags=re.I).strip()
+        title = original_title
     return {"title": title, "body": cleaned, "removed": removed}
