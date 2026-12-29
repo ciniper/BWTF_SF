@@ -134,6 +134,26 @@ def test_setup_unknown_and_rejected_messages_are_excluded(client, monkeypatch):
     assert not L.eligible(row(sender_matches=False, body_text=forward.replace("beachwaterquality@sfwater.org", "spoof@example.test")))
 
 
+@pytest.mark.parametrize("subject", [
+    "SF BEACH UPDATE: Baker Beach, China Beach, Ocean Beach, Crissy\nField Beach, and Crane Cove Park (12/28/2026)",
+    "SF BEACH CSD: Baker Beach 12/28/2026",
+    "SF BEACH CSD: Mission Creek, Crane Cove Park, Crissy Field,\nAquatic Park, Hyde St Pier, and Islais Creek (12/28/2026)",
+])
+def test_gmail_forward_in_public_viewer(client, monkeypatch, subject):
+    title = subject.replace("\n", " ")
+    body = ("Private note\n---------- Forwarded message ---------\n"
+            "From: SFPUC Beach Water Quality <beachwaterquality@sfwater.org>\n"
+            "Date: Mon, Dec 28, 2026\n"
+            f"Subject: {subject}\nTo: private@example.test\n\nBeach bulletin")
+    message = row(subject="Fwd: " + title, sender_matches=False, body_text=body, raw_payload={})
+    monkeypatch.setattr(S, "captured", lambda cursor: [message])
+    update = client.get(API).json["update"]
+    assert update and update["title"] == title
+    assert update["text"] == "Beach bulletin"
+    assert update["html"] is None
+    assert not L.eligible(dict(message, body_text=body.replace("\nTo:", "\nUnrelated text\nTo:")))
+
+
 def test_image_route_rechecks_eligibility_and_returns_only_raster(client, monkeypatch):
     rows = [row()]
     monkeypatch.setattr(S, "captured", lambda *a, **k: rows)
