@@ -17,9 +17,28 @@
         {% endfor %}
     </dl>
     <p>{{ h.retried }} retried in this batch · {{ h.outstanding }} outstanding across all batches{% if h.outstanding %} · oldest {{ h.oldest_minutes }} min{% endif %}</p>
-    <p class="mute">Last 24 hours · {{ h.throttled_24h }} rate-limit responses · {{ h.review_24h }} to review</p>
+    <p class="mute">{{ h.throttled_24h }} rate-limit responses in 24 hours · {{ h.review_24h }} to review</p>
     {% if h.review_24h or h.oldest_minutes >= 3 or h.uncertain or h.failed %}
-    <p class="warning" role="status">Check delivery details below. Verify unconfirmed sends in Brevo before resending.</p>
+    <p class="warning" role="status">Verify unconfirmed sends in Brevo before resending. Never resend a pending request.</p>
+    {% endif %}
+    {% if h.review_24h %}
+    <details class="delivery-issues" open>
+        <summary>Needs attention · Last 24 hours and overdue requests</summary>
+        {% if h.issues is none %}
+        <p>Delivery details are temporarily unavailable. Refresh to retry.</p>
+        {% elif not h.issues %}
+        <p>Delivery status changed. Refresh to see the current count.</p>
+        {% else %}
+        <ul>
+        {% for issue in h.issues %}
+            <li><a href="/alerts/emails/surfrider?message={{ issue.id }}">{{ issue.recipient }}</a>
+                · {{ issue.when }} Pacific · {{ issue.subject or 'Beach alert' }}<br>
+                {{ issue.detail }} · {{ issue.attempt_count }} of 4 attempts
+                · <code>bwtf-delivery-{{ issue.id }}</code></li>
+        {% endfor %}
+        </ul>
+        {% endif %}
+    </details>
     {% endif %}
     <p class="mute">Accepted emails await a delivery event. Delivery updates can take 30 minutes. Skipped emails expired or no longer matched.</p>
     {% endif %}

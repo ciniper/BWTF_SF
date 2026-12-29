@@ -27,12 +27,18 @@ do $$ begin
     or exists(select from cron.job where active and jobname in ('bwtf-check-deliveries','bwtf-shadow-tick','bwtf-send-alerts'))
   then raise exception 'Use only the empty staging branch with no sender credentials'; end if;
 end $$;
-create temporary table requests(id bigserial primary key, body jsonb, posted_at timestamptz);
+create temporary table requests(id bigserial primary key, body jsonb, posted_at timestamptz,
+  picked_up boolean default false);
 create temporary table replies(id bigint primary key,status_code integer,content text,headers jsonb,
   error_msg text,timed_out boolean default false);
-create temporary table ticks(t timestamptz);
+create temporary view pending_http as
+  select id from pg_temp.requests q where not picked_up and not exists(
+    select from pg_temp.replies r where r.id=q.id);
+create temporary table ticks(t timestamptz,boot timestamptz default now());
 insert into ticks values(now());
 create function pg_temp.test_time() returns timestamptz language sql as 'select t from pg_temp.ticks';
+create function pg_temp.test_boot() returns timestamptz language sql as 'select boot from pg_temp.ticks';
+alter table pg_temp.replies add column created timestamptz default pg_temp.test_time();
 create function pg_temp.fake_post(url text,body jsonb,headers jsonb,timeout_milliseconds int)
 returns bigint language plpgsql as $$
 declare req bigint;
@@ -81,11 +87,12 @@ begin
   assert (select active from cron.job where jobname='bwtf-send-alerts');
 end $$;
 do $test$
-declare n int; i int; remaining int;
+declare n int; i int; remaining int; last_id bigint; later_id bigint;
 begin
   assert not has_function_privilege('anon','public.bwtf_send_alerts()','execute');
   assert not has_function_privilege('authenticated','public.bwtf_collect_attempts()','execute');
   assert not has_table_privilege('anon','public.alert_delivery_health','select');
+  assert not has_table_privilege('authenticated','public.alert_delivery_review','select');
   assert not has_table_privilege('authenticated','public.alert_delivery_attempts','select');
   assert (select not active from cron.job where jobname='bwtf-send-alerts');
   foreach n in array array[19,50,100,500] loop
@@ -155,12 +162,13 @@ begin
 
   perform pg_temp.fixture(5);
   assert bwtf_send_alerts()=5;
-  insert into pg_temp.replies(id,status_code,timed_out) select id,
-    (array[400,503,null,201])[rn],rn=3 from
+  insert into pg_temp.replies(id,status_code,timed_out,content) select id,
+    (array[400,503,null,201])[rn],rn=3,'{"messageId":"test"}' from
     (select id,row_number() over(order by id) rn from pg_temp.requests) t where rn<=4;
   perform pg_temp.advance(121);
   assert bwtf_send_alerts()=0;
-  assert (select failed=1 and uncertain=3 and accepted=1 from alert_delivery_health);
+  assert (select failed=1 and uncertain=2 and accepted=1 and sending=1 and review_24h=4
+          from alert_delivery_health);
   assert (select count(*)=5 from pg_temp.requests);
   -- A delayed provider response cannot release a duplicate. A transaction
   -- aborted mid-batch leaves no phantom requests or attempts.
@@ -231,11 +239,213 @@ begin
   assert bwtf_send_alerts()=0;
   assert (select send_state='expired' from alert_deliveries);
   assert not exists(select from pg_temp.requests);
+  -- 1. A contextual beach clearing must not cancel a valid trigger. A
+  -- second primary clearing only prunes that transition, including the HTML.
+  for i in 1..2 loop
+    delete from alert_deliveries;
+    delete from subscribers;
+    delete from watcher_state_shadow;
+    delete from alert_status_day;
+    delete from pg_temp.requests;
+    delete from pg_temp.replies;
+    update alert_send_clock set ready_at='-infinity';
+    update pg_temp.ticks set t=now();
+    insert into subscribers(email,station_ids)
+      values ('test-1@example.invalid',array['4608','4609']);
+    perform bwtf_process_payload(jsonb_build_array(
+      jsonb_build_object('stationid','4608','stationname','Beach-A','s_color','G'),
+      jsonb_build_object('stationid','4609','stationname','Beach-B','s_color',case when i=1 then 'R' else 'G' end)
+    ),'live');
+    perform bwtf_process_payload('[{"stationid":"4608","stationname":"Beach-A","s_color":"R"},
+      {"stationid":"4609","stationname":"Beach-B","s_color":"R"}]','live');
+    update alert_pending set due_at=now()-interval '1 second';
+    perform bwtf_flush_alerts(now());
+    assert bwtf_send_alerts()=1;
+    assert (select body->>'htmlContent' like '%Beach-B%' and
+      (body->>'subject' like '%Beach-B%')=(i=2) from pg_temp.requests);
+    perform pg_temp.respond(429);
+    assert bwtf_send_alerts()=0;
+    perform bwtf_process_payload('[{"stationid":"4608","stationname":"Beach-A","s_color":"R"},
+      {"stationid":"4609","stationname":"Beach-B","s_color":"G"}]','live');
+    perform pg_temp.advance(5);
+    assert bwtf_send_alerts()=1;
+    assert (select subject='Beach Alert: Beach-A' and html_body like '%Beach-A%'
+      and html_body not like '%Beach-B%' and text_body not like '%Beach-B%'
+      and attempt_count=2 from alert_deliveries);
+    assert (select count(distinct body#>>'{tags,1}')=1 from pg_temp.requests);
+    assert (select body::text not like '%Beach-B%' from pg_temp.requests order by id desc limit 1);
+    perform pg_temp.respond(201);
+    assert bwtf_send_alerts()=0;
+    assert (select accepted=1 and retried=1 from alert_delivery_health);
+  end loop;
+
+  -- 2. Stopping, retargeting, replacing or editing a simulation invalidates
+  -- the old test send. Keeping the exact same simulation allows one retry.
+  for i in 1..6 loop
+    delete from simulated_cso;
+    perform pg_temp.fixture(1);
+    delete from alert_deliveries;
+    update subscribers set station_ids=array['4608','4609'];
+    insert into simulated_cso(station_id,kind,recipients)
+      values('4608','cso',array['test-1@example.invalid']);
+    perform bwtf_process_payload('[{"stationid":"4608","stationname":"Test-A","s_color":"R"}]','live');
+    assert (select simulated and subject like 'TEST %' from alert_deliveries);
+    assert bwtf_send_alerts()=1;
+    perform pg_temp.respond(429);
+    assert bwtf_send_alerts()=0;
+    if i=1 then delete from simulated_cso;
+    elsif i=2 then update simulated_cso set recipients=array['other@example.invalid'];
+    elsif i=3 then
+      delete from simulated_cso;
+      insert into simulated_cso(station_id,kind,recipients)
+        values('4609','cso',array['test-1@example.invalid']);
+    elsif i=4 then update simulated_cso set kind='posted';
+    elsif i=5 then
+      delete from simulated_cso;
+      insert into simulated_cso(station_id,kind,recipients,created_at)
+        values('4608','cso',array['test-1@example.invalid'],now()+interval '1 second');
+    end if;
+    perform pg_temp.advance(5);
+    if i=6 then
+      assert bwtf_send_alerts()=1;
+      perform pg_temp.respond(201);
+      assert bwtf_send_alerts()=0;
+      assert (select send_state='accepted' from alert_deliveries);
+    else
+      assert bwtf_send_alerts()=0;
+      assert (select send_state='cancelled' from alert_deliveries);
+      assert (select count(*)=1 from pg_temp.requests);
+    end if;
+    assert not exists(select from alert_delivery_review);
+  end loop;
+  delete from simulated_cso;
+
+  -- 3. Never issue a second batch on the two-minute timer. After pickup
+  -- a slow response still blocks. Late replies must settle exactly once.
+  perform pg_temp.fixture(15);
+  assert bwtf_send_alerts()=5;
+  perform pg_temp.advance(121);
+  assert bwtf_send_alerts()=0;
+  assert (select sending=5 and queued=10 and review_24h=5 from alert_delivery_health);
+  update pg_temp.requests set picked_up=true;
+  perform pg_temp.advance(121);
+  assert bwtf_send_alerts()=0;
+  assert (select count(*)=5 from pg_temp.requests);
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  assert (select accepted=5 and uncertain=0 and review_24h=0 from alert_delivery_health);
+  perform pg_temp.advance(1);
+  assert bwtf_send_alerts()=5;
+  perform pg_temp.respond(201);
+  perform pg_temp.advance(1);
+  assert bwtf_send_alerts()=5;
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  assert (select accepted=15 and outstanding=0 and retried=0 from alert_delivery_health);
+  perform pg_temp.fixture(1);
+  assert bwtf_send_alerts()=1;
+  perform pg_temp.advance(122);
+  perform pg_temp.respond(429,'{"Retry-After":"10"}');
+  assert bwtf_send_alerts()=0;
+  perform pg_temp.advance(9);
+  assert bwtf_send_alerts()=0;
+  perform pg_temp.advance(1);
+  assert bwtf_send_alerts()=1;
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  assert (select accepted=1 and retried=1 from alert_delivery_health);
+
+  -- Still in pg_net after expiry, then lost, then recovered by the minute
+  -- checker. A late rejection can never create a stale resend.
+  perform pg_temp.fixture(6);
+  assert bwtf_send_alerts()=5;
+  perform pg_temp.advance(901);
+  assert bwtf_send_alerts()=0;
+  assert (select sending=5 and skipped=1 from alert_delivery_health);
+  update pg_temp.requests set picked_up=true;
+  assert bwtf_send_alerts()=0;
+  assert (select uncertain=5 and outstanding=0 from alert_delivery_health);
+  insert into pg_temp.replies(id,status_code) select min(id),429 from pg_temp.requests;
+  perform pg_temp.respond(201);
+  perform bwtf_check_deliveries();
+  assert (select accepted=4 and skipped=2 and uncertain=0 and throttled_24h=1 from alert_delivery_health);
+  assert bwtf_send_alerts()=0;
+  assert (select count(*)=5 from pg_temp.requests);
+
+  -- 4. Simulate losing unlogged requests and their sequence at recovery.
+  -- A foreign reply for the old ID cannot mark the old delivery accepted
+  -- or cause a retry. Reusing an already recorded ID must not abort work.
+  perform pg_temp.fixture(6);
+  assert bwtf_send_alerts()=5;
+  update pg_temp.ticks set boot=boot+interval '1 second';
+  delete from pg_temp.requests;
+  insert into pg_temp.replies(id,status_code,content)
+    select request_id,case when request_id%2=1 then 201 else 429 end,'{"messageId":"foreign"}'
+    from alert_deliveries where send_state='sending';
+  perform pg_temp.advance(2);
+  assert bwtf_send_alerts()=1;
+  assert (select uncertain=5 and sending=1 and accepted=0 and retrying=0 and throttled_24h=0
+    from alert_delivery_health);
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  assert (select accepted=1 and uncertain=5 from alert_delivery_health);
+  perform pg_temp.fixture(6);
+  assert bwtf_send_alerts()=5;
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  update pg_temp.ticks set boot=boot+interval '1 second';
+  -- Explicitly reset only the fake transport's temporary sequence.
+  perform setval('pg_temp.requests_id_seq'::regclass,(select min(id) from pg_temp.requests),false);
+  delete from pg_temp.requests;
+  delete from pg_temp.replies;
+  perform pg_temp.advance(2);
+  assert bwtf_send_alerts()=1;
+  perform pg_temp.respond(201);
+  assert bwtf_send_alerts()=0;
+  assert (select accepted=6 from alert_delivery_health);
+  assert (select count(*)=6 and count(distinct request_id)=5 from alert_delivery_attempts);
+  perform pg_temp.fixture(1);
+  assert bwtf_send_alerts()=1;
+  perform pg_temp.respond(200);
+  assert bwtf_send_alerts()=0;
+  assert (select uncertain=1 and accepted=0 from alert_delivery_health);
+
+  -- 5. The dedicated review list includes failures beyond the 12-log panel.
+  perform pg_temp.fixture(19);
+  update alert_deliveries set send_state='accepted',delivery_state='delivered';
+  update alert_deliveries set send_state='unknown',delivery_state=null
+    where id=(select min(id) from alert_deliveries);
+  update alert_deliveries set delivery_state='hard_bounce',delivery_at=now()
+    where id=(select max(id) from alert_deliveries);
+  assert (select count(distinct alert_log_id)=19 from alert_deliveries);
+  assert (select review_24h=2 and failed=1 and uncertain=1 from alert_delivery_health);
+  assert (select count(*)=2 and min(id)=(select min(id) from alert_deliveries) from alert_delivery_review);
+  -- 6. Mirror the REST cursor on a synthetic 501-row set. The Python
+  -- monitor test supplies the provider event and checks actual patch order.
+  delete from alert_deliveries;
+  insert into alert_deliveries(recipient,channel,queued_at,sent_at,send_state,message_id,delivery_state)
+    select 'monitor-'||x||'@example.invalid','email',now(),now(),'accepted','fake-'||x,
+      case when x<=500 then 'delivered' end from generate_series(1,501) x order by x;
+  select max(id) into last_id from (
+    select id from alert_deliveries where message_id is not null and sent_at>=now()-interval '7 days'
+      and (delivery_state is null or delivery_state in ('deferred','soft_bounce') or opened_at is null)
+      order by id limit 500
+  ) first_page;
+  select id into strict later_id from alert_deliveries where id>last_id and message_id is not null
+    and sent_at>=now()-interval '7 days'
+    and (delivery_state is null or delivery_state in ('deferred','soft_bounce') or opened_at is null)
+    order by id limit 500;
+  assert (select message_id='fake-501' from alert_deliveries where id=later_id);
+  update alert_deliveries set delivery_state='hard_bounce',delivery_at=now() where id=later_id;
+  assert (select intended=501 and delivered=500 and failed=1 and review_24h=1 from alert_delivery_health);
+  assert (select id=later_id from alert_delivery_review);
 end $test$;
-select 'queue assertions passed' as result;
+select 'queue assertions passed' as result,intended,delivered,failed,review_24h from alert_delivery_health;
 rollback;
 `.replaceAll('net.http_post(', 'pg_temp.fake_post(')
   .replaceAll('net._http_response','pg_temp.replies')
+  .replaceAll('net.http_request_queue','pg_temp.pending_http')
+  .replaceAll('pg_postmaster_start_time()', 'pg_temp.test_boot()')
   .replaceAll('https://api.brevo.com/v3/smtp/email','mock://disabled');
 assert(!/\bnet\.|https:\/\/api\.brevo|^commit;/mi.test(sql));
 // Use only session-local copies of the schema on hosted staging. No table
@@ -305,6 +515,7 @@ if(hosted) {
       ${slice('013_forecast_cadence_and_error_log.sql','create table if not exists public.watcher_errors','-- ── forecast refresh')}
       ${slice('015_alert_deliveries.sql','create table if not exists public.alert_deliveries','create or replace function public.bwtf_dispatch_live')}
       ${slice('015_alert_deliveries.sql','create or replace function public.bwtf_link_deliveries','-- ── read Brevo')}
+      ${read('016_alert_deliveries_opened.sql')}
       ${read('021_live_status_to_today.sql')}
       ${read('20261118051745_alerts_frequency.sql')}
       ${read('20261121171413_sfpuc_posted_precedence.sql')}
