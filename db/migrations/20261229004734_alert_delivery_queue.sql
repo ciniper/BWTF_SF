@@ -165,7 +165,7 @@ create function public.bwtf_collect_attempts() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   d record; observed timestamptz := clock_timestamp(); outcome text; detail text;
-  mid text; retry_at timestamptz; pause interval;
+  mid text; retry_at timestamptz; pause interval; hints jsonb;
 begin
   for d in
     select a.id,a.attempt_count,a.sent_at,r.status_code,r.content,r.headers,r.error_msg,r.timed_out
@@ -174,14 +174,19 @@ begin
      for update of a
   loop
     mid := null; retry_at := null; detail := null;
+    -- pg_net can preserve HTTP/1 header casing. HTTP field names are
+    -- case-insensitive. Only collect the four rate-limit fields.
+    select jsonb_object_agg(lower(key),value) into hints
+      from jsonb_each_text(d.headers) where lower(key) in
+        ('retry-after','x-sib-ratelimit-limit','x-sib-ratelimit-remaining','x-sib-ratelimit-reset');
     if d.timed_out or d.error_msg is not null or d.status_code is null or d.status_code>=500 then
       outcome := 'unknown'; detail := 'Unconfirmed outcome. Check Brevo before resending.';
     elsif d.status_code between 200 and 299 then
       outcome := 'accepted';
       begin mid := d.content::jsonb->>'messageId'; exception when invalid_text_representation then null; end;
     elsif d.status_code=429 then
-      pause := greatest(bwtf_retry_delay(d.headers->>'retry-after',observed),
-                        bwtf_retry_delay(d.headers->>'x-sib-ratelimit-reset',observed),
+      pause := greatest(bwtf_retry_delay(hints->>'retry-after',observed),
+                        bwtf_retry_delay(hints->>'x-sib-ratelimit-reset',observed),
                         interval '1 second');
       update alert_send_clock set ready_at=greatest(ready_at,observed+pause);
       if d.attempt_count<4 then
@@ -194,10 +199,10 @@ begin
       outcome := 'failed'; detail := format('Brevo rejected request (HTTP %s)',d.status_code);
     end if;
     update alert_delivery_attempts set checked_at=observed,http_status=d.status_code,
-      rate_limit=left(d.headers->>'x-sib-ratelimit-limit',64),
-      remaining=left(d.headers->>'x-sib-ratelimit-remaining',64),
-      reset_after=left(d.headers->>'x-sib-ratelimit-reset',64),
-      retry_after=left(d.headers->>'retry-after',64)
+      rate_limit=left(hints->>'x-sib-ratelimit-limit',64),
+      remaining=left(hints->>'x-sib-ratelimit-remaining',64),
+      reset_after=left(hints->>'x-sib-ratelimit-reset',64),
+      retry_after=left(hints->>'retry-after',64)
       where delivery_id=d.id and attempt=d.attempt_count;
     update alert_deliveries set checked_at=observed,http_status=d.status_code,
       message_id=mid,error=detail,send_state=outcome,next_attempt_at=retry_at where id=d.id;
