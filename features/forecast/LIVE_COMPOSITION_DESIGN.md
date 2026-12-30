@@ -2,9 +2,12 @@
 
 Today and Forecast use the same local correction. A real SFPUC station
 transition into a sewage discharge advisory qualifies on its Pacific reporting
-day only if the previous day has observations for every station in the zone
-and no sewage advisory there. A continuing sign or another station joining on
-a later day cannot restart the correction. Routine bacterial postings and lab
+day only if every station in the zone ended the previous Pacific day without
+a sewage advisory. A final clear reading counts even when the daily maximum
+still records an earlier advisory. The date-only historical replay still
+requires a blank day because it lacks final station readings. A continuing sign
+or another station joining on a later day cannot restart the correction.
+See the [reset comparison](../../docs/review/live-corrections/README.md). Routine bacterial postings and lab
 results never trigger it. The map shows current advisories separately. An
 advisory does not establish the timing, volume or duration of actual flow.
 
