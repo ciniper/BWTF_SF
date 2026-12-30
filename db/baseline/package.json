@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.16",
+    "@electric-sql/pglite-tools": "0.2.21"
+  },
+  "name": "bwtf-staging-baseline",
+  "private": true,
+  "scripts": {
+    "test": "node baseline.mjs",
+    "build": "node baseline.mjs --write"
+  }
+}
