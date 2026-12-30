@@ -120,8 +120,9 @@ def update(table: str, filters: dict, patch: dict) -> list[dict]:
 
 
 def rpc(function: str, payload: dict):
-    """POST /rest/v1/rpc/<function> — call a Postgres function; returns its JSON."""
-    return _request("POST", f"rpc/{function}", json_body=payload).json()
+    """Return the function's JSON, or None for a successful void RPC."""
+    response = _request("POST", f"rpc/{function}", json_body=payload)
+    return None if response.status_code == 204 else response.json()
 
 
 def delete(table: str, filters: dict) -> int:

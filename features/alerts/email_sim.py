@@ -259,21 +259,22 @@ def run(changes: list[Change], settings: dict) -> dict:
             "previews_cut": max(0, len(plan["emails"]) - MAX_PREVIEWS)}
 
 
-def load_changes() -> tuple[list[Change], str | None]:
-    """The timeline's history as changes, and a note when it's unavailable or cut short."""
+def load_changes(settings: dict) -> tuple[list[Change], str | None]:
+    """Use the timeline's paginated event log, including context for the running list."""
     from shared import supabase as sb
     from features.cso_history import page as H
     if not sb.is_configured():
         return [], "Alert history isn't available in this environment (no database configured)."
+    # A posting can predate the selected days and a held email can go out after
+    # midnight. Only simulate() restricts which changes can trigger an email.
+    start = datetime.fromtimestamp(0, timezone.utc)
+    end = datetime.combine(settings["to"] + timedelta(days=1), time.min, PACIFIC)
+    stop = end.astimezone(timezone.utc) + timedelta(minutes=max(settings["hold"], BATCH_WINDOW_MINUTES))
     try:
-        rows = H._fetch_event_rows()
+        rows = H._fetch_event_rows(start, stop)
     except Exception as exc:  # noqa: BLE001 — a flaky backend shows a note, not an error page
         return [], f"Alert history is temporarily unavailable ({type(exc).__name__})."
-    note = None
-    if len(rows) >= H._ROW_LIMIT:
-        note = f"The alert log returned its limit of {H._ROW_LIMIT} rows, so the newest changes may be missing."
-    windows = H.build_station_windows(rows, {}, datetime.now(timezone.utc))
-    return changes_from_windows(windows), note
+    return changes_from_windows(H.build_station_windows(rows, {})), None
 
 
 def fmt_time(dt: datetime) -> str:
@@ -292,8 +293,8 @@ def render_page(changes: list[Change], settings: dict, note: str | None = None) 
 
 def handle_page(query, body):
     from shared.clock import today_pacific
-    changes, note = load_changes()
     settings = parse_settings(query, today_pacific())
+    changes, note = load_changes(settings)
     return 200, "text/html; charset=utf-8", render_page(changes, settings, note).encode()
 
 

@@ -1,0 +1,45 @@
+{% set h = delivery_health %}
+<section class="panel delivery-health" aria-labelledby="delivery-heading">
+    <h3 id="delivery-heading">Automatic email delivery</h3>
+    {% if not h %}
+    <p class="mute">Queue monitoring unavailable. See individual deliveries below.</p>
+    {% elif not h.batch_at %}
+    <p class="mute">No automatic email batches since queue monitoring started.</p>
+    {% else %}
+    <p class="mute">Latest batch · {{ h.batch_time }} Pacific · {{ h.intended }} intended</p>
+    <dl>
+        {% for key, label in [('queued','Queued'), ('sending','Sending'), ('retrying','Retrying'),
+                              ('accepted','Accepted'), ('delivered','Delivered'), ('failed','Failed'),
+                              ('uncertain','Unconfirmed'), ('deferred','Deferred'), ('skipped','Skipped')] %}
+        {% if h[key] or key in ('queued','retrying','accepted','delivered','failed') %}
+        <div><dt>{{ label }}</dt><dd>{{ h[key] }}</dd></div>
+        {% endif %}
+        {% endfor %}
+    </dl>
+    <p>{{ h.retried }} retried in this batch · {{ h.outstanding }} outstanding across all batches{% if h.outstanding %} · oldest {{ h.oldest_minutes }} min{% endif %}</p>
+    <p class="mute">{{ h.throttled_24h }} rate-limit responses in 24 hours · {{ h.review_24h }} to review</p>
+    {% if h.review_24h or h.oldest_minutes >= 3 or h.uncertain or h.failed %}
+    <p class="warning" role="status">Verify unconfirmed sends in Brevo before resending. Never resend a pending request.</p>
+    {% endif %}
+    {% if h.review_24h %}
+    <details class="delivery-issues" open>
+        <summary>Needs attention · Last 24 hours and overdue requests</summary>
+        {% if h.issues is none %}
+        <p>Delivery details are temporarily unavailable. Refresh to retry.</p>
+        {% elif not h.issues %}
+        <p>Delivery status changed. Refresh to see the current count.</p>
+        {% else %}
+        <ul>
+        {% for issue in h.issues %}
+            <li><a href="/alerts/emails/surfrider?message={{ issue.id }}">{{ issue.recipient }}</a>
+                · {{ issue.when }} Pacific · {{ issue.subject or 'Beach alert' }}<br>
+                {{ issue.detail }} · {{ issue.attempt_count }} of 4 attempts
+                · <code>bwtf-delivery-{{ issue.id }}</code></li>
+        {% endfor %}
+        </ul>
+        {% endif %}
+    </details>
+    {% endif %}
+    <p class="mute">Accepted emails await a delivery event. Delivery updates can take 30 minutes. Skipped emails expired or no longer matched.</p>
+    {% endif %}
+</section>

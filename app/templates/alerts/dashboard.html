@@ -703,7 +703,19 @@
         }
 
         /* Deliveries (015) */
-        .deliveries-panel { margin-top: 18px; }
+        .deliveries-panel { margin-top: 10px; }
+        .delivery-health { margin-top: 18px; }
+        .delivery-health h3 { margin: 0 0 6px; }
+        .delivery-health p { margin: 6px 0 0; line-height: 1.5; }
+        .delivery-health dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; margin: 14px 0; }
+        .delivery-health dl div { background: #f3f6f8; border-radius: 10px; padding: 10px; }
+        .delivery-health dt { font-size: .85em; color: #54576F; }
+        .delivery-health dd { font-weight: 700; font-size: 1.4em; margin: 3px 0 0; }
+        .delivery-issues { margin-top: 12px; overflow-wrap: anywhere; }
+        .delivery-issues summary { cursor: pointer; font-weight: 700; }
+        .delivery-issues ul { padding-left: 1.2em; max-height: 22rem; overflow-y: auto; }
+        .delivery-issues li { margin: 10px 0; line-height: 1.5; }
+        .delivery-health .warning { color: #9a390e; background: #fff2e8; padding: 8px 12px; border-radius: 8px; }
         .deliveries-panel > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
         .deliveries-panel > summary::-webkit-details-marker { display: none; }
         .deliveries-panel > summary h3 { margin: 0; }
@@ -805,6 +817,7 @@
                 </div>
             </div>
 
+            {% include "alerts/_delivery_health.html" %}
             <details class="panel deliveries-panel">
                 <summary><h3>Deliveries <small class="mute">what each subscriber was sent, and whether Brevo took it</small></h3></summary>
                 {{ deliveries_html|safe }}

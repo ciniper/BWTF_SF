@@ -9,12 +9,8 @@ The ML engine (pandas/scikit-learn + the pickled models) is imported lazily so
 the rest of the app runs even when those heavy deps aren't installed; the
 forecast page then degrades to an "unavailable" notice.
 
-Predictions are compute-on-visit: the latest snapshot lives in Supabase
-(``forecast_predictions``, single row) and ``/forecast/api/data`` serves it
-directly while it's fresh (<30 min). A stale/missing snapshot is recomputed by
-the visit that finds it stale — ``refresh_started_at`` is a claim guard so
-concurrent visitors never double-compute. There is no background refresh
-thread anymore, which is what lets this run on serverless hosts.
+Supabase schedules independent refreshes of the official model and enabled
+alternatives. Only the official forecast retains compute-on-visit recovery.
 
 Each route handler returns ``(status, content_type, body_bytes)`` — the simple
 response contract ``app/wsgi.py`` dispatches.
@@ -23,10 +19,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -36,6 +34,7 @@ from features.forecast import live_policy, sample_evidence
 from features.today.feed import EXPIRE, feed
 from shared import supabase as sb
 from shared.clock import now_utc, today_pacific
+from . import live_options
 
 # Treat this directory as the forecaster's project root (preserves its
 # `from src.models...` imports and __file__-relative data/config paths).
@@ -64,9 +63,9 @@ def is_available() -> bool:
     return _engine is not None
 
 
-# ─── Supabase-cached predictions (compute-on-visit) ──────────────────────────
+# ─── Supabase-cached predictions ──────────────────────────
 
-_TABLE = "forecast_predictions"
+_TABLE = live_options.TABLE
 FRESH_SECONDS = 30 * 60   # a snapshot younger than this is served as-is
 # Since migration 013 the production forecast recomputes on a clock (pg_cron
 # every 30 min, plus a real feed transition) and visitors are served the
@@ -116,12 +115,18 @@ def _parse_ts(value):
 
 
 def _read_row():
-    """The single cache row, or None (missing table / network hiccup / no row)."""
+    """The official cache row, or None (missing table / network hiccup / no row)."""
     if not sb.is_configured():
         return None
     try:
         rows = sb.select(_TABLE, {"select": "*", "id": "eq.1"})
-        return rows[0] if rows else None
+        if not rows:
+            return None
+        row = rows[0]
+        # During a promotion the old result must not wear the new model's label.
+        if "model_id" in row and row["model_id"] != live_options.served()["name"]:
+            return {**row, "snapshot": None, "generated_at": None}
+        return row
     except Exception:
         return None
 
@@ -139,21 +144,26 @@ def _claim_refresh(now: datetime) -> bool:
         return False
 
 
-def _release_claim() -> None:
+def _release_claim(now: datetime) -> None:
     try:
-        sb.update(_TABLE, {"id": "eq.1"}, {"refresh_started_at": None})
+        sb.update(_TABLE, {"id": "eq.1", "refresh_started_at": "eq." + _iso(now)}, {"refresh_started_at": None})
     except Exception:
         pass
 
 
-def _store_snapshot(snap: dict, now: datetime) -> bool:
+def _store_snapshot(snap: dict, now: datetime, *, registry=False) -> bool:
     try:
         clean = json.loads(json.dumps(snap, default=str))
-        sb.update(_TABLE, {"id": "eq.1"},
-                  {"snapshot": clean, "generated_at": _iso(now), "refresh_started_at": None})
-        return True
+        patch = {"snapshot": clean, "generated_at": _iso(now), "refresh_started_at": None}
+        if registry:
+            official = live_options.served()
+            if clean["model"]["name"] != official["name"]:
+                raise ValueError("Official snapshot and served.json differ")
+            patch.update(model_id=official["name"], lineup=official["lineup"])
+        return bool(sb.update(_TABLE, {"id": "eq.1", "refresh_started_at": "eq." + _iso(now)}, patch))
     except Exception:
-        _release_claim()
+        logging.getLogger(__name__).exception("Official forecast publication failed")
+        _release_claim(now)
         return False
 
 
@@ -350,7 +360,7 @@ def _compute_and_store(row, now: datetime):
     if snap.get("error"):
         # Failed refresh: keep the stored snapshot, free the claim for a retry.
         if row is not None:
-            _release_claim()
+            _release_claim(now)
         if stored_snap:
             fallback = dict(stored_snap, beach_status=snap.get("beach_status") or [])
             return _json(_with_meta(fallback, stored_at,
@@ -366,7 +376,7 @@ def _compute_and_store(row, now: datetime):
     # jobs unguarded once (2026-09-29: junk forecast_changes rows), so the gate
     # lives here too.
     if row is not None and _cache_writable():
-        if _store_snapshot(snap, now):
+        if _store_snapshot(snap, now, registry="model_id" in row):
             _record_history(snap, now)   # the production host is the only writer (migrations 023, 024)
             _record_change(snap, now)    # capture on change (migration 013)
             _mirror_samples()
@@ -435,6 +445,7 @@ def _render_page() -> str:
         served_name=served,
         comparison=_live_comparison(served),
         correction_policy=live_policy.VERSION,
+        live_models=live_options.options(),
         min_date="2016-03-19",   # Poo Bot archive floor (discharges + samples); DataSF bacteria from 2020-07-27
         max_date=today,
         default_date=today,
@@ -544,9 +555,93 @@ def handle_data(query, body):
     return _compute_and_store(row, now)
 
 
+def handle_alternative(query, body):
+    """Visitors only read enabled snapshots. Missing or stale data never starts a run."""
+    ids = query.get("model") or []
+    if len(ids) != 1 or not live_options.MODEL_ID.fullmatch(ids[0]):
+        return _json({"error": "Invalid model"}, status=400)
+    model_id = ids[0]
+    try:
+        manifest = live_options.candidate(model_id)
+    except (KeyError, ValueError, OSError, TypeError):
+        return _json({"error": "Unknown alternative"}, status=404)
+    try:
+        rows = sb.select(_TABLE, {"select": "lineup,snapshot,generated_at", "enabled": "eq.true",
+                                  "promoted": "eq.false", "model_id": "eq." + model_id})
+        if not rows:
+            return _json({"error": "Disabled or missing model"}, status=404)
+        row = rows[0]
+        snap = row.get("snapshot") or {}
+        stamp = snap.get("model") or {}
+        generated = _parse_ts(row.get("generated_at"))
+        if (not generated or stamp.get("name") != model_id or not stamp.get("alternative")
+                or stamp.get("lineup") != manifest["lineup"] or row["lineup"] != manifest["lineup"]
+                or len(snap.get("predictions") or {}) != 6):
+            return _json({"error": "No matching forecast available"}, status=503)
+        age = (_utcnow() - generated).total_seconds()
+        note = f"Last updated {int(age // 60)} minutes ago" if age >= STALE_NOTE_SECONDS else None
+        return _json(_with_meta(snap, generated, stale_note=note))
+    except Exception:
+        logging.getLogger(__name__).exception("Could not read alternative forecast")
+        return _json({"error": "Forecast unavailable"}, status=503)
+
+
+def handle_refresh_alternative(query, body):
+    """Consume one short-lived dispatch from pg_cron before loading any models."""
+    if not _cache_writable():
+        return _json({"error": "Refresh disabled"}, status=403)
+    try:
+        job = json.loads(body) if len(body) <= 512 else {}
+        model_id = job["model"]
+        token = str(UUID(job["token"]))
+        if not live_options.MODEL_ID.fullmatch(model_id):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return _json({"error": "Invalid dispatch"}, status=400)
+
+    now = _utcnow()
+    cutoff = _iso(now - timedelta(seconds=GUARD_SECONDS))
+    filters = {"model_id": "eq." + model_id, "promoted": "eq.false", "enabled": "eq.true"}
+    try:
+        claimed = sb.update(_TABLE, {
+            **filters, "dispatch_token": "eq." + token, "dispatched_at": "gte." + cutoff,
+            "or": f"(refresh_started_at.is.null,refresh_started_at.lt.{cutoff})",
+        }, {"dispatch_token": None, "refresh_started_at": _iso(now)})
+    except Exception:
+        return _json({"error": "Registry unavailable"}, status=503)
+    if not claimed:
+        return _json({"error": "Invalid or expired dispatch"}, status=403)
+
+    # A delayed worker cannot overwrite a newer run, even after lock recovery.
+    owner = {**filters, "refresh_started_at": "eq." + _iso(now)}
+    try:
+        manifest = live_options.candidate(model_id)
+        if claimed[0]["lineup"] != manifest["lineup"]:
+            raise ValueError("Registry and packaged lineup differ")
+        from .alternative_forecast import compute
+        snapshot = compute(model_id)
+        if _forecast_date(snapshot, now) != now.astimezone(_PACIFIC).date().isoformat():
+            raise ValueError("Forecast crossed Pacific midnight")
+        snapshot = live_policy.checkpoint(snapshot, now, previous=claimed[0].get("snapshot"))
+        # The table trigger records the checkpoint in this same transaction.
+        stored = sb.update(_TABLE, owner, {
+            "snapshot": json.loads(json.dumps(snapshot, default=str, allow_nan=False)),
+            "generated_at": _iso(now), "refresh_started_at": None,
+        })
+        if not stored:
+            return _json({"error": "Refresh superseded"}, status=409)
+        return _json({"updated": model_id})
+    except Exception:
+        logging.getLogger(__name__).exception("Scheduled forecast failed for %s", model_id)
+        try:
+            sb.update(_TABLE, owner, {"refresh_started_at": None})
+        except Exception:
+            logging.getLogger(__name__).exception("Could not release alternative lock")
+        return _json({"error": "Scheduled forecast failed"}, status=503)
+
+
 def handle_refresh(query, body):
-    """Force a recompute (manual button today; the pg_cron ping target later).
-    Still honors the claim guard so a stampede can't double-compute."""
+    """Official scheduled and feed-triggered refresh, protected by the row claim."""
     err = _require_engine()
     if err:
         return err
@@ -662,6 +757,7 @@ def handle_stage_builder(query, body):
 
 
 GET_ROUTES = {
+    "/forecast/api/alternative": handle_alternative,
     "/forecast": handle_page,
     "/forecast/api/data": handle_data,
     "/forecast/api/refresh": handle_refresh,
@@ -672,4 +768,4 @@ GET_ROUTES = {
     "/forecast/api/models": handle_models,
     "/forecast/api/stage-builder": handle_stage_builder,
 }
-POST_ROUTES = {}
+POST_ROUTES = {"/forecast/api/refresh-alternative": handle_refresh_alternative}

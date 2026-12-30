@@ -271,8 +271,8 @@ def _forecast_risks() -> dict:
              for d in days if (d.get("day_offset") or 0) > 0]
     result = {"zones": zones, "ahead": ahead}
     if today.get("water_quality_advisories"):
-        result["advisories"] = {z: ("New discharge advisory" if today["date"] in note["dates"]
-                                    else "Lingering advisory effect")
+        result["advisories"] = {z: ("New Sewage Discharge" if today["date"] in note["dates"]
+                                    else "Lingering Sewage Discharge Effect")
                                 for z, note in today["water_quality_advisories"].items()}
     return result
 
@@ -328,7 +328,7 @@ def hubs_with_facts(facts: dict | None, skip: tuple = ()) -> list[dict]:
 # The zone tiles' 2×2 grid, read like a mini map of the city (Chase, 2026-11-08): Baker & China top left (the northwest
 # corner), North Beaches top right (the north shore), Ocean Beach bottom left (the west coast), East Beaches bottom right
 # (the bay). Display only: board["zones"] keeps registry order, which the map, its labels, the layers and the lead's
-# "Discharge advisory: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
+# "Sewage Discharge: …" list all read. The DOM follows this order, so a screen reader or Tab meets the tiles row by row.
 TILE_GRID = ZONE_GRID_ORDER
 assert set(TILE_GRID) == set(ZONES) and len(TILE_GRID) == len(ZONES), "the tile grid must place every zone once"
 
@@ -370,7 +370,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     by_id = {str(getattr(st, "station_id", "")): st for st in stations}   # SFPUC id → live feed row
     # The city's colours say what SFPUC has posted, so the words do too (2026-11-08: "safe" was the one word on the board that
     # claimed the water, and the feed knows only whether a sign is up). "posted" is SFPUC's status word; the cause is not in the feed.
-    status_text = {"safe": "no warning", "posted": "warning posted", "discharge": "discharge advisory", "unknown": "not sampled"}
+    status_text = {"safe": "No Warning", "posted": "Warning Posted", "discharge": "Sewage Discharge", "unknown": "Not Sampled"}
     tiles, posted, discharging, n_safe, n_graded = [], [], [], 0, 0
     posted_by_zone: dict[str, list] = {}
     cso_by_zone: dict[str, list] = {}
@@ -399,8 +399,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
         if z_cso:
             cso_by_zone[zk] = z_cso
         status = "discharge" if z_cso else "posted" if z_posted else "safe" if z_safe else "unknown"
-        text = ("Discharge advisory" if status == "discharge" else f"{len(z_posted)} beach{'es' if len(z_posted) > 1 else ''} posted" if status == "posted"
-                else "No warning" if status == "safe" else "Not sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
+        text = ("Sewage Discharge" if status == "discharge" else f"{len(z_posted)} Beach{'es' if len(z_posted) > 1 else ''} Posted" if status == "posted"
+                else "No Warning" if status == "safe" else "Not Sampled")   # "All clear" until 2026-11-08: the tile reports the city's posting, not the water
         dates = [x["sampled"] for x in sts if x["status"] != "unknown" and x["sampled"]]
         n_pending = sum(1 for x in sts if x["pending"])   # counted, so one waiting station doesn't read as the whole zone
         published_age = f"sampled {days_ago_text(datetime.strptime(max(dates), '%Y-%m-%d').date(), now.date())}" if dates else "no sample date"
@@ -431,7 +431,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     # state standards today" claimed today's water from a sample up to a week old).
     if n_cso:
         tone = "danger"
-        parts = [("discharge", f"Discharge advisory at {n_cso} {plural(n_cso, 'beach', 'beaches')}.")]
+        parts = [("discharge", f"Sewage discharge at {n_cso} {plural(n_cso, 'beach', 'beaches')}.")]
         if n_posted:
             parts.append(("posted", f"Posted at {n_posted} {plural(n_posted, 'beach', 'beaches')}."))   # parallel to the discharge phrase, so two counts never sit side by side (Chase, 2026-09-30)
         if n_safe:
@@ -453,8 +453,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     lead = []
     status_details = []
     if n_cso:
-        status_details.append({"label": "Discharge advisory", "tone": "discharge", "text": describe(cso_by_zone)})
-        lead.append("Discharge advisory: " + describe(cso_by_zone) + ".")
+        status_details.append({"label": "Sewage Discharge", "tone": "discharge", "text": describe(cso_by_zone)})
+        lead.append("Sewage Discharge: " + describe(cso_by_zone) + ".")
     if n_posted:   # the status word is SFPUC's; the reason, in their terms, follows — the feed does not say which applies
         status_details.append({"label": "Posted", "tone": "posted", "text": describe(posted_by_zone)})
         lead.append("Posted: " + describe(posted_by_zone) + ". SFPUC posts a beach when samples show bacteria above State standards, and sometimes as a precaution.")
@@ -483,7 +483,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
     newest_d = now.date() - timedelta(days=ages[0]) if ages else None
     unpublished = sum(s["pending"] is not None for tile in tiles for s in tile["stations"])
     if unpublished:
-        facts.append({"label": "City samples", "text": f"{unpublished} new {plural(unpublished, 'sample', 'samples')} not published yet"})
+        facts.append({"label": "City Samples", "text": f"{unpublished} new {plural(unpublished, 'sample', 'samples')} not published yet"})
     elif ages and n_graded:
         oldest_d = now.date() - timedelta(days=ages[-1])
         if len(ages) == 1:
@@ -497,7 +497,7 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             else:
                 date_text = f"{oldest_d:%b %-d}–{newest_d:%-d}"
             age_text = f"{ages[0]}–{ages[-1]} days ago"
-        facts.append({"label": "City samples", "text": f"Collected {age_text} ({date_text})"})
+        facts.append({"label": "City Samples", "text": f"Collected {age_text} ({date_text})"})
     newest_collection = ""
     bw = re.search(r"Surfrider (\d{1,2})/(\d{1,2})", samples_fact or "")   # the volunteers' newest sample, by age too
     if bw:
@@ -506,8 +506,8 @@ def today_board(stations: list, risks: dict | None = None, samples_fact: str = "
             d = d.replace(year=now.year - 1)
         # Compare collection dates only when both displayed summaries have dates.
         if newest_d and not unpublished:
-            newest_collection = "City samples" if newest_d > d else "Surfrider samples" if d > newest_d else "same"
-        facts.append({"label": "Surfrider samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
+            newest_collection = "City Samples" if newest_d > d else "Surfrider Samples" if d > newest_d else "same"
+        facts.append({"label": "Surfrider Samples", "text": f"Collected {days_ago_text(d, now.date())} ({d:%b %-d})"})
     return {"tone": tone, "headline": headline, "headline_html": headline_html, "lead": " ".join(lead), "status_details": status_details, "risk_lead": risk_lead, "facts": facts, "newest_collection": newest_collection, "zones": tiles, "feed_ok": bool(stations),
             "tiles": sorted(tiles, key=lambda t: TILE_GRID.index(t["key"])),   # the same tiles, in the grid's map order
             "posted": posted, "discharging": discharging, "n_safe": n_safe, "n_graded": n_graded,
@@ -636,7 +636,7 @@ def board_context(sfpuc_api=None, env_context=None, live_facts: bool = True, fac
             for zone in board["zones"]:
                 zone["status_text"] = "Unavailable"
                 for station in zone["stations"]:
-                    station["status_text"] = "status unavailable"
+                    station["status_text"] = "Status Unavailable"
     # Older injected summary-only clients are never used by the Today feed.
     summary = {}
     if sfpuc_api is not None and not stations:

@@ -15,7 +15,7 @@
  "family": "logit",
  "spec_version": "2e03a1eae7",
  "protocol": "stages_v3@22a2695e2e950188d37b753928932c6f6f2dc83296482a4fddf5a373ce86df3f",
- "built_at": "2026-12-14T22:44:29+00:00",
+ "built_at": "2026-12-23T17:12:31+00:00",
  "windows": {
   "holdout_start": "2023-07-01",
   "post_start": "2025-11-01",
@@ -70,8 +70,8 @@
  },
  "inputs": {
   "features/forecast/STAGES_PROTOCOL.md": "a75d6e6b1779819f66cab2c2d43e64fc753c44530526a2d308225e856751aa23",
-  "features/forecast/live_dashboard.py": "d60334171760765e15cc1b77ca23b1f2b13f13f4585f5869d7d7b3e96df3741c",
-  "features/forecast/data/models/stages/_s1/s1_scores.json": "582b857a4528099d505d8ef3bc46de5e4f9ca98e39df4c1f130a0e51400acffb",
+  "features/forecast/live_dashboard.py": "7de6fc53b3cad857bc798637f274d37bf1f8035d2cc9051e8647defba8f56e3b",
+  "features/forecast/data/models/stages/_s1/s1_scores.json": "afbade1f76fe46889174ca4a150feb767f967e7c6281889fd5c83689a8251d95",
   "features/forecast/data/models/stages/_s1/icon_seamless.csv.gz": "77df2c795f8eb5edca83694198dcc236af4da9ec42098ba307e103ebf40600bb",
   "features/forecast/data/raw/historical_rain.csv": "c4742eb23766ee048bd91a035a769270e207e21d0e39adf140c8b4153afdc7ed",
   "features/forecast/data/raw/hourly_rain_openmeteo.csv": "52b80a86463925937e5fc603b651fd66da4b505c39eb1a045bff70e9a061c256",
@@ -108,8 +108,8 @@
   "features/forecast/data/csd/pre2018/bayside_legacy_monthly_coverage_2011-03_2016-09.csv": "dd8f5e764badc10f05cfdcca0e21799c888c1059c1c76900612f14fe06fce701",
   "features/forecast/data/raw/historical_rain_2011-2015.csv": "08b06fdf02eb9e43ef522fa7b346c9fb9df02d49e82615b6b5efe89a0be71848",
   "features/forecast/data/raw/hourly_rain_openmeteo_2011-2015.csv": "14fdafd24e6ea66e2ce10d7ebf871adc24b31393d14a49ed5f8f89e96fc8b9ca",
-  "features/forecast/data/models/stages/icon-t9wind3h-osplit-lt2more-bflags/rows.csv.gz": "33d34dcf750bf08e6a7010922098312c27ebe9c0e55ff9b932af472f4eb4f369",
-  "features/forecast/data/models/stages/icon-t9wind3h-osplit-lt2more-bflags/scores.json": "6c6f5db2bfc8b548c90b3124c099497b7943a908d3c633f6766b357d11af1d6f",
+  "features/forecast/data/models/stages/icon-t9wind3h-osplit-lt2more-bflags/rows.csv.gz": "017e5a9e7ebf4531ea299f1663b38a942e2c22b7325faade738f459bbe08ca65",
+  "features/forecast/data/models/stages/icon-t9wind3h-osplit-lt2more-bflags/scores.json": "d6e5157dc0e3f79ff3f1b52e1dd50bb6a04eb3dcc24962cc981f16afc022b595",
   "features/forecast/data/beachwatch/sf_posted_zone_days.csv": "4a1a75ddc5041998b4cd0bb5bb94f0c7bbe5e81c5c86ddb805f37126c38c3bdb",
   "features/forecast/data/beachwatch/manifest.json": "a111149248682e23b4abb44e0b0efbec0d72927d142c9f5734e256eed969babb"
  },

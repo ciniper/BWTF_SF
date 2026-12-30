@@ -4,6 +4,7 @@ import json
 import pathlib
 import sys
 from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -41,6 +42,35 @@ def test_the_storm_week_audit_14_original_10_with_the_same_day_rule_5_with_a_15_
     skipped = [(x.station_id, x.at.astimezone(PT).strftime("%m/%d %H:%M")) for x in rule["skipped"]]
     assert skipped == [("4602", "11/15 18:58"), ("4604", "11/15 18:58"), ("4603", "11/15 19:03"), ("4605", "11/17 09:11"), ("4601", "11/17 09:27")]   # Vicente, Lincoln, Fort Funston
     assert held["longest_wait"] == 15
+
+
+def test_page_loads_paginated_timeline_and_keeps_alerts_from_before_the_range():
+    from shared import supabase as sb
+    from features.cso_history import page as timeline
+
+    events = []
+    for when, sid in [(at(12, 20, 0), "4602"), (at(13, 8, 0), "4605"), (at(13, 8, 5), "4603")]:
+        events.append({"created_at": when.isoformat(), "transitions": [
+            {"station_id": sid, "station_name": E.NAME_OF[sid], "from": "ok", "to": "posted"}]})
+
+    settings = E.parse_settings({"from": "2026-11-13"}, date(2026, 11, 13))
+    with (
+        patch.object(sb, "is_configured", return_value=True),
+        patch.object(timeline, "_PAGE_SIZE", 2),
+        patch.object(sb, "select", side_effect=[events[:2], events[2:]]) as select,
+    ):
+        changes, note = E.load_changes(settings)
+    assert note is None, note
+    assert [call.args[1]["offset"] for call in select.call_args_list] == ["0", "2"]
+    # Include the final batch through 00:15 Pacific the following morning.
+    assert select.call_args.args[1]["and"].endswith("created_at.lt.2026-11-14T08:15:00Z)")
+    assert all(call.args[0] == "alert_log" and call.args[1]["simulated"] == "eq.false"
+               for call in select.call_args_list)
+    result = E.run(changes, settings)
+    assert result["now"]["total"] == result["plan"]["total"] == 1
+    assert result["rows"][0]["at"] == at(13, 8, 15)
+    assert len(result["rows"][0]["email"].changes) == 2
+    assert result["rows"][0]["still"] == [(E.NAME_OF["4602"], "posted")]
 
 
 def test_zero_hold_groups_worsening_changes_by_minute():

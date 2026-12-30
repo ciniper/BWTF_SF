@@ -2,7 +2,7 @@
 from flask import abort, redirect, render_template, request, url_for
 import nh3
 
-from features.alerts.deliveries import status_of
+from features.alerts.deliveries import select_status, status_of
 from features.sfpuc_updates.routes import enabled, fmt_time, offset_arg
 from shared import supabase as sb
 
@@ -42,9 +42,8 @@ def archive():
     try:
         if not sb.is_configured():
             raise RuntimeError()
-        rows = sb.select("alert_deliveries", {
-            "select": "id,subject,recipient,sent_at,simulated,http_status,checked_at,error,delivery_state,delivery_at,opened_at",
-            "channel": "eq.email", "order": "sent_at.desc,id.desc", "limit": str(PAGE_SIZE), "offset": str(offset)})
+        rows = select_status({"channel": "eq.email", "order": "sent_at.desc,id.desc",
+                              "limit": str(PAGE_SIZE), "offset": str(offset)}, "id,subject,simulated,")
         selected = selected or (rows[0]["id"] if rows else None)
         if selected:
             found = sb.select("alert_deliveries", {"select": "*", "channel": "eq.email",

@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,13 +23,39 @@ def test_exclude_files_fits_vercels_schema():
 
 
 def test_the_skip_rule_compares_with_the_last_deployment():
-    """Build when the last deployment is missing, matches HEAD, or cannot be read.
-    Otherwise compare the entire push with the last deployment, including earlier app edits."""
+    """Exercise the configured shell command against an isolated commit history."""
     cmd = CONFIG["ignoreCommand"]
-    guard = 'if [ -z "$VERCEL_GIT_PREVIOUS_SHA" ] || [ "$VERCEL_GIT_PREVIOUS_SHA" = "$VERCEL_GIT_COMMIT_SHA" ]; then exit 1; fi; '
-    assert cmd.startswith(guard + 'git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . '), cmd
-    assert cmd.endswith(" || exit 1"), "an error exit other than 1 fails the deployment"
     assert len(cmd) <= 256, len(cmd)
+    with tempfile.TemporaryDirectory() as folder:
+        env = {"PATH": os.environ["PATH"], "HOME": folder, "GIT_CONFIG_NOSYSTEM": "1"}
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=folder, env=env, text=True).strip()
+
+        def commit(file):
+            path = Path(folder, file)
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("change")
+            git("add", file)
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", file)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        base = commit("initial.py")
+        app = commit("app.py")
+        head = commit("docs/notes.txt")
+        for previous, expected in [
+            (base, 1),        # An app change earlier in the push must still build.
+            (app, 0),         # Only documentation changed since the last deployment.
+            ("", 1),          # No previous deployment.
+            (head, 1),        # Explicit redeployment of the same commit.
+            ("f" * 40, 1),    # A shallow checkout can lack the previous commit.
+        ]:
+            result = subprocess.run(
+                ["sh", "-c", cmd], cwd=folder, capture_output=True, text=True,
+                env={**env, "VERCEL_GIT_PREVIOUS_SHA": previous, "VERCEL_GIT_COMMIT_SHA": head},
+            )
+            assert result.returncode == expected, (previous, result.returncode, result.stderr)
 
 
 def test_offline_stage_data_is_not_bundled():
