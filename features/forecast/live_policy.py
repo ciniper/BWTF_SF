@@ -59,7 +59,7 @@ def _transitions(rows, start, now):
 
 
 def zone_starts(transitions, history):
-    """A new start requires a prior Pacific day with no CSO anywhere in the zone.
+    """A new start requires the zone to have ended the prior Pacific day clear.
 
     The log has interpreted station IDs. The daily summaries retain raw carrier
     IDs, including the Dogpatch flag filed at Aquatic Park. A daily maximum
@@ -67,13 +67,19 @@ def zone_starts(transitions, history):
     """
     covered = defaultdict(set)
     posted = defaultdict(set)
+    cleared = defaultdict(set)
     for row in history:
         sid = str(row.get("station_id"))
         if sid not in _BY_ID or row.get("status_max") not in ("ok", "posted", "cso"):
             continue
         d = date.fromisoformat(row["day"])
         covered[d].add(sid)
-        if row.get("cso") or row["status_max"] == "cso":
+        if row.get("cso") or row["status_max"] == "cso" or row.get("status_last") == "cso":
+            # A morning clearance still leaves the daily maximum at CSO.
+            # Require evidence of both states before overriding a logged onset.
+            if row.get("status_last") in ("ok", "posted") and not row.get("last_cso"):
+                cleared[d].add(sid)
+                continue
             if sid == "4613":
                 if row.get("last_cso") == DOGPATCH_CSO:
                     sid = "4620"
@@ -83,7 +89,7 @@ def zone_starts(transitions, history):
                     posted[d].add(ZONE_OF_STATION["4620"])
             posted[d].add(ZONE_OF_STATION[sid])
     for d, ids in transitions.items():
-        posted[d].update(ZONE_OF_STATION[sid] for sid in ids)
+        posted[d].update(ZONE_OF_STATION[sid] for sid in ids if sid not in cleared[d])
     starts = {}
     for d, ids in transitions.items():
         prev = d - timedelta(days=1)
@@ -112,7 +118,7 @@ def onsets(now):
         if not transitions:
             return {}
         history = sb.select("feed_station_days", {
-            "select": "day,station_id,cso,status_max,last_cso:raw_last->>cso",
+            "select": "day,station_id,cso,status_max,status_last,last_cso:raw_last->>cso",
             "day": f"gte.{min(transitions) - timedelta(days=1)}", "limit": "200",
         }, timeout=1.5)
         return zone_starts(transitions, history)

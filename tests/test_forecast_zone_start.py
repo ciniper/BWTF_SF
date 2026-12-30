@@ -52,6 +52,48 @@ def test_continuation_station_changes_clear_day_and_incomplete_coverage():
     assert policy.zone_starts({}, history(DAY, {"4608"})) == {}
 
 
+def test_ocean_restarts_after_december_28_morning_clearance():
+    old, new = date(2026, 12, 26), date(2026, 12, 29)
+    stations = {"4601", "4603", "4605"}
+    prior = history(new-ONE, stations)
+    for row in prior:
+        row["status_last"] = "ok"
+    rows = history(old-ONE) + prior
+    log = [{"created_at": stamp, "results": {"transitions": [
+        {"station_id": sid, "from": "posted", "to": "cso"} for sid in stations]}}
+           for stamp in ("2026-12-26T19:31:00Z", "2026-12-30T04:05:00Z")]
+    now = datetime(2026, 12, 29, 22, tzinfo=PACIFIC)
+    with patch.object(policy.sb, "is_configured", return_value=True), \
+         patch.object(policy.sb, "select", side_effect=[log, rows]) as select:
+        starts = policy.onsets(now)
+    assert starts == {str(old): sorted(stations), str(new): sorted(stations)}
+    assert "status_last" in select.call_args.args[1]["select"]
+
+    engine, dates, probs, vols = model_case()
+    raw = snapshot(engine, [new + (d - DAY) for d in dates], probs, vols)
+    with patch.object(policy, "onsets", return_value=starts):
+        days = policy.public_snapshot(raw, now, live=True)["predictions"]
+    today = days[str(new)]
+    assert today["zones"]["ocean"] == today["stage3_zones"]["ocean"] == 1.
+    assert today["water_quality_advisories"]["ocean"]["dates"] == [str(new)]
+    assert str(new) in days[str(new+ONE)]["water_quality_advisories"]["ocean"]["dates"]
+
+    # One continuing sign anywhere in the zone still blocks the restart.
+    next(r for r in prior if r["station_id"] == "4601")["status_last"] = "cso"
+    assert policy.zone_starts({new: stations}, rows) == {}
+
+
+def test_previous_day_onset_must_have_evidence_of_clearance():
+    rows = history(DAY, {"4603"})
+    transitions = {DAY: {"4603"}, DAY+ONE: {"4605"}}
+    station = next(r for r in rows if r["station_id"] == "4603")
+    assert policy.zone_starts(transitions, rows) == {}
+    station["status_last"] = "posted"  # Routine bacteria posting remains.
+    assert policy.zone_starts(transitions, rows) == {str(DAY+ONE): ["4605"]}
+    station["status_max"] = "posted"  # Summary missed the logged flag entirely.
+    assert policy.zone_starts(transitions, rows) == {}
+
+
 def test_dogpatch_carrier_blocks_east_not_north():
     rows = history(DAY-ONE, {"4613"})
     next(r for r in rows if r["station_id"] == "4613")["last_cso"] = "BAY#211_SL"
@@ -87,7 +129,7 @@ def snapshot(engine, dates, probs, vols):
         plain = ld._C.payload_blocks(ld._GEO, engine.specs["s4"], comp, stamp)
         plain.update(stage3_zones=comp.s3.zone_p.loc[stamp].to_dict(), discharge_probs=probs[7+i])
         data[str(d)] = dict(date=str(d), is_today=i == 0, day_offset=i, plain=plain, **plain)
-    data[str(DAY)]["_impact_terms"] = terms
+    data[str(dates[7])]["_impact_terms"] = terms
     return {"predictions": data, "live_corrections": {"enabled": True}}
 
 
