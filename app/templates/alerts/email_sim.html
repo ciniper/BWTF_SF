@@ -62,12 +62,12 @@
 {{ topbar() }}
 <div class="wrap">
   {{ admin_tabs("email-sim") }}
-  {% call page_head("BWTF email analysis", "How many alert emails one subscriber would have got over a past stretch: from the sender as it works today, and with a hold, a window rule and the same-day rule. Nothing here changes what is sent.") %}
-    <p><b>Today's sender</b> sends a subscriber one email for each minute in which any of their stations got worse: clear → posted, clear → discharge, or posted → discharge. Clears send nothing.</p>
-    <p><b>Hold</b> waits that many minutes after a change and sends one email for everything that changed meanwhile. <b>From the first change</b> keeps the window fixed, so an alert waits at most the hold. <b>Restart on each change</b> sends once things have been quiet for the hold, which can wait longer.</p>
-    <p><b>Running list</b> includes other alerts still in effect for this subscription. Choose only new alerts to see the same messages without ongoing sites.</p>
-    <p><b>Same-day rule</b>: a station that already had a discharge flag earlier the same Pacific day doesn't email a discharge again that day. A flag that comes back the next day emails as usual.</p>
-    <p>History is the <a href="/cso-history">Online Postings Timeline</a>'s: the alert log's real (not simulated) changes, with duplicate detections merged.</p>
+  {% call page_head("BWTF email analysis", "Replay past changes for one subscriber. Compare today’s sender with your settings. This analysis never sends email.") %}
+    <p><b>Today's sender</b> starts a fixed {{ current_hold }}-minute window when a station first gets worse. Later changes through the deadline join the same email without extending the wait. Each station appears at its worst status. Clears alone send nothing.</p>
+    <p><b>Same-day rule</b> skips a repeat posting or discharge at the same station on the same Pacific day. A first escalation from posted to discharge still qualifies.</p>
+    <p><b>Running list</b> includes the subscriber’s other active postings and discharges under “Alerts Still in Effect.” Choose “Only new alerts” to hide those sites without changing the count.</p>
+    <p>To compare with the original sender, set the hold to zero and turn off the same-day rule. To wait for a quiet period, select <b>Restart on each change</b>.</p>
+    <p>The <a href="/cso-history">Online Postings Timeline</a> supplies observed changes with duplicate detections merged. The replay estimates scheduled sends and excludes delivery retries.</p>
   {% endcall %}
 
   <form class="panel sim-form" method="get" action="/alerts/email-sim">
@@ -90,7 +90,7 @@
     </fieldset>
     <fieldset><legend>Each email lists</legend>
       <label class="opt"><input type="radio" name="content" value="new"{% if s.content == 'new' %} checked{% endif %}> Only new alerts</label>
-      <label class="opt"><input type="radio" name="content" value="running"{% if s.content == 'running' %} checked{% endif %}> Running list <small>(+ still in effect)</small></label>
+      <label class="opt"><input type="radio" name="content" value="running"{% if s.content == 'running' %} checked{% endif %}> Running list <small>(today)</small></label>
     </fieldset>
     <fieldset><legend>Rules</legend>
       <label class="opt"><input type="checkbox" name="same_day" value="on"{% if s.same_day %} checked{% endif %}> Same-day rule <small>(no repeat posting or discharge email)</small></label>
@@ -101,12 +101,12 @@
   {% if note %}<p class="warn">{{ note }}</p>{% endif %}
 
   <div class="totals">
-    <div class="total"><div class="n">{{ r.now.total }}</div><div class="k">emails from today's sender</div></div>
+    <div class="total"><div class="n">{{ r.now.total }}</div><div class="k">emails from today's sender<br>{{ current_hold }}-minute hold, same-day rule on</div></div>
     <div class="total plan">
       <div class="n">{{ r.plan.total }}</div>
       <div class="k">with {% if s.hold %}a {{ s.hold }}-minute hold ({{ 'from the first change' if s.window == 'first' else 'restarting on each change' }}){% else %}no hold{% endif %}{% if s.same_day %} and the same-day rule{% endif %}</div>
       {%- set diff = r.plan.total - r.now.total %}
-      {% if diff %}<div class="delta">{{ "%+d" % diff }} ({{ "%+d" % ((diff * 100 / r.now.total) | round | int) if r.now.total else "" }}%)</div>{% endif %}
+      {% if diff %}<div class="delta">{{ "%+d" % diff }}{% if r.now.total %} ({{ "%+d" % ((diff * 100 / r.now.total) | round | int) }}%){% endif %}</div>{% endif %}
     </div>
     <div class="total"><div class="n">{{ r.plan.longest_wait }} min</div><div class="k">longest an alert waits</div></div>
     <div class="total"><div class="n">{{ r.plan.skipped | length }}</div><div class="k">status repeats the same-day rule skips</div></div>
@@ -114,6 +114,7 @@
 
   <section class="panel">
     <h2>By day · {{ r.label }}</h2>
+    <p class="note">Counts use changes in the selected dates, grouped by scheduled send day in Pacific time. A late change can send the next day.</p>
     <div class="scroll"><table class="t">
       <thead><tr><th>Day</th><th>Today's sender</th><th>With these settings</th></tr></thead>
       <tbody>

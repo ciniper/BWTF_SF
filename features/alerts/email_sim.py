@@ -10,9 +10,9 @@ History is the Online Postings Timeline's (features/cso_history/page.py): the al
 parallel sources' duplicate detections already merged. That's the stream the live sender (the Postgres tick,
 db/migrations/004 and later) acted on.
 
-The current sender, as modelled here: each minute's tick sends a subscriber one email listing their stations
-that moved to a worse status in that minute (ok → posted, ok → discharge, posted → discharge). Clears send
-nothing. The policy knobs (production activation requires the alert-frequency migration):
+Today's sender groups eligible changes for 15 minutes from the first change and suppresses
+same-day repeats. The replay models scheduled sends, without feed outages or delivery retries.
+The comparison settings can vary independently:
 
   hold        wait this many minutes after a change and send one email for everything that changed meanwhile.
   window      "first": the window starts at the first change and doesn't move, so an alert waits at most the hold.
@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from flask import render_template
 
+from features.alerts import BATCH_WINDOW_MINUTES
 from shared.stations import STATIONS
 from shared.zones import ZONES
 
@@ -106,7 +107,7 @@ def simulate(changes: list[Change], station_ids, start: datetime, end: datetime,
              hold_minutes: int = 0, window: str = "first", same_day: bool = False) -> dict:
     """The emails one subscriber to ``station_ids`` gets for changes in [start, end).
 
-    hold_minutes=0 is the current sender: one email per minute that has a worse status in it.
+    hold_minutes=0 replays the original sender, with one email per minute that has a worse status in it.
     Changes before ``start`` still count for the same-day rule (a flag that was up that morning)."""
     wanted = set(station_ids)
     hold = timedelta(minutes=max(0, int(hold_minutes)))
@@ -174,16 +175,16 @@ def _date(text, default: date) -> date:
 
 
 def parse_settings(query, today: date) -> dict:
-    """The form's settings, with the proposal (15 minutes from the first change, same-day rule on) as the default."""
+    """Default the comparison to the current sender's settings."""
     submitted = _first(query, "go") is not None
     end_day = _date(_first(query, "to"), today)
     start_day = _date(_first(query, "from"), end_day - timedelta(days=DEFAULT_DAYS - 1))
     if start_day > end_day:
         start_day, end_day = end_day, start_day
     try:
-        hold = min(MAX_HOLD, max(0, int(_first(query, "hold", 15))))
+        hold = min(MAX_HOLD, max(0, int(_first(query, "hold", BATCH_WINDOW_MINUTES))))
     except ValueError:
-        hold = 15
+        hold = BATCH_WINDOW_MINUTES
     window = _first(query, "window", "first")
     content = _first(query, "content", "running")
     opts = {o["value"]: o for o in subscription_options()}
@@ -192,7 +193,7 @@ def parse_settings(query, today: date) -> dict:
         "from": start_day, "to": end_day, "hold": hold,
         "window": window if window in ("first", "restart") else "first",
         "same_day": (_first(query, "same_day") == "on") if submitted else True,
-        "content": content if content in ("new", "running") else "new",
+        "content": content if content in ("new", "running") else "running",
         "sub": sub if sub in opts else "all",
     }
 
@@ -236,11 +237,13 @@ def run(changes: list[Change], settings: dict) -> dict:
     zone = ZONES[settings["sub"].split(":", 1)[1]].label if settings["sub"].startswith("zone:") else None
     start = datetime.combine(settings["from"], time.min, PACIFIC)
     end = datetime.combine(settings["to"] + timedelta(days=1), time.min, PACIFIC)
-    now = simulate(changes, ids, start, end)
+    now = simulate(changes, ids, start, end, hold_minutes=BATCH_WINDOW_MINUTES, window="first", same_day=True)
     plan = simulate(changes, ids, start, end, settings["hold"], settings["window"], settings["same_day"])
     days = []
     d = settings["from"]
-    while d <= settings["to"]:
+    # A late change may be sent the next Pacific day. Include it in the daily totals.
+    last_send_day = max([settings["to"], *now["by_day"], *plan["by_day"]])
+    while d <= last_send_day:
         days.append({"day": d, "now": now["by_day"].get(d, 0), "plan": plan["by_day"].get(d, 0)})
         d += timedelta(days=1)
     # one list in time order: the proposal's emails, and the status repeats the same-day rule skipped
@@ -256,21 +259,22 @@ def run(changes: list[Change], settings: dict) -> dict:
             "previews_cut": max(0, len(plan["emails"]) - MAX_PREVIEWS)}
 
 
-def load_changes() -> tuple[list[Change], str | None]:
-    """The timeline's history as changes, and a note when it's unavailable or cut short."""
+def load_changes(settings: dict) -> tuple[list[Change], str | None]:
+    """Use the timeline's paginated event log, including context for the running list."""
     from shared import supabase as sb
     from features.cso_history import page as H
     if not sb.is_configured():
         return [], "Alert history isn't available in this environment (no database configured)."
+    # A posting can predate the selected days and a held email can go out after
+    # midnight. Only simulate() restricts which changes can trigger an email.
+    start = datetime.fromtimestamp(0, timezone.utc)
+    end = datetime.combine(settings["to"] + timedelta(days=1), time.min, PACIFIC)
+    stop = end.astimezone(timezone.utc) + timedelta(minutes=max(settings["hold"], BATCH_WINDOW_MINUTES))
     try:
-        rows = H._fetch_event_rows()
+        rows = H._fetch_event_rows(start, stop)
     except Exception as exc:  # noqa: BLE001 — a flaky backend shows a note, not an error page
         return [], f"Alert history is temporarily unavailable ({type(exc).__name__})."
-    note = None
-    if len(rows) >= H._ROW_LIMIT:
-        note = f"The alert log returned its limit of {H._ROW_LIMIT} rows, so the newest changes may be missing."
-    windows = H.build_station_windows(rows, {}, datetime.now(timezone.utc))
-    return changes_from_windows(windows), note
+    return changes_from_windows(H.build_station_windows(rows, {})), None
 
 
 def fmt_time(dt: datetime) -> str:
@@ -282,14 +286,15 @@ def render_page(changes: list[Change], settings: dict, note: str | None = None) 
     result = run(changes, settings)
     since = min((c.at for c in changes), default=None)
     return render_template("alerts/email_sim.html", s=settings, r=result, note=note,
+                           current_hold=BATCH_WINDOW_MINUTES,
                            options=subscription_options(), labels=STATUS_LABEL, fmt_time=fmt_time,
                            history_since=fmt_time(since) if since else None)
 
 
 def handle_page(query, body):
     from shared.clock import today_pacific
-    changes, note = load_changes()
     settings = parse_settings(query, today_pacific())
+    changes, note = load_changes(settings)
     return 200, "text/html; charset=utf-8", render_page(changes, settings, note).encode()
 
 
